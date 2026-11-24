@@ -60,6 +60,7 @@ from painel.dados.modelo import (
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
+    ConversasNoDia,
     CpuELatencia,
     Credencial,
     DefeitoDoQA,
@@ -75,7 +76,6 @@ from painel.dados.modelo import (
     Estado,
     EstadoDoAlarme,
     FimDaConversa,
-    FluxoNoDia,
     Fonte,
     GastoDeIA,
     GastoDoAssunto,
@@ -157,6 +157,20 @@ PROBLEMAS_POR_EVENTO = (
     "whatsapp_bridge_erro",
 )
 FUNCOES_DE_IA = ("classificar", "desambiguar", "extrair", "reescrever", "sumarizar")
+
+# O histórico dos fluxos (tela Fluxos), numa consulta só: cada conversa é juntada
+# pelo chatId e contada no dia em que começou, pelo fluxo e por como terminou. Dentro
+# de um `stats`, o `min(@timestamp)` vem em milissegundos; menos 3 horas (Brasília,
+# sem horário de verão), dividido por um dia, dá o número do dia desde 01/01/1970.
+CONSULTA_DO_HISTORICO = (
+    'filter evento in ["atendimento_criado", "atendimento_finalizado", "atendimento_expirado"]'
+    ' | stats sum(evento = "atendimento_criado") as criou, min(@timestamp) as ini, earliest(fluxoId) as fluxo,'
+    ' sum(evento = "atendimento_finalizado") as fim, sum(evento = "atendimento_finalizado" and destino = "atendimento_humano") as humano,'
+    ' sum(evento = "atendimento_expirado") as expirou by chatId'
+    " | filter criou > 0"
+    " | fields floor((ini - 10800000) / 86400000) as dia"
+    " | stats count(*) as conversas by dia, fluxo, fim > 0 as terminou, humano > 0 as encaminhou, expirou > 0 as expirada"
+)
 SUBIDAS_DO = {Ambiente.PRODUCAO: "deploy-prod.yml", Ambiente.RELEASE: "deploy-release.yml"}
 # Resultados do comando de renovação em que o token foi trocado (o segundo, com o redeploy que falhou).
 RENOVOU = {"renovada", "redeploy_falhou"}
@@ -1760,32 +1774,32 @@ class FonteReal:
 
         return self._ler(fontes.fonte_triagem(ambiente, dia), gerar)
 
-    def fluxos_por_dia(self, ambiente: Ambiente) -> Leitura[list[FluxoNoDia]]:
-        def gerar(agora: datetime) -> list[FluxoNoDia] | None:
-            primeiro = agora.date() - timedelta(days=fontes.DIAS_DO_REGISTRO - 1)
-            linhas = self._consultar(
-                [ambiente],
-                inicio_do_dia(primeiro),
-                agora,
-                'filter evento in ["atendimento_criado", "atendimento_finalizado"]'
-                ' | stats sum(evento = "atendimento_criado") as comecaram, sum(evento = "atendimento_finalizado") as terminaram,'
-                ' sum(evento = "atendimento_finalizado" and destino = "atendimento_humano") as encaminhadas'
-                " by datefloor(@timestamp - 3h, 1d) as dia, fluxoId",
-            )
-            dias = [
-                FluxoNoDia(
-                    date.fromisoformat(linha["dia"][:10]),
-                    linha.get("fluxoId", ""),
-                    _inteiro(linha, "comecaram"),
-                    _inteiro(linha, "terminaram"),
-                    _inteiro(linha, "encaminhadas"),
-                )
-                for linha in linhas
-                if linha.get("dia")
-            ]
-            return sorted(dias, key=lambda d: (d.dia, d.fluxo)) or None
+    def historico_dos_fluxos(self, ambiente: Ambiente) -> Leitura[list[ConversasNoDia]]:
+        """Uma consulta só para o histórico inteiro: junta os eventos de cada conversa
+        pelo chatId (que não sai da consulta) e conta as conversas por dia em que
+        começaram, fluxo e fim. O dia sai do começo da conversa em milissegundos,
+        menos 3 horas (Brasília), dividido pelos milissegundos de um dia."""
 
-        return self._ler(fontes.fonte_fluxos_por_dia(ambiente), gerar)
+        def gerar(agora: datetime) -> list[ConversasNoDia] | None:
+            primeiro = agora.date() - timedelta(days=fontes.DIAS_DO_REGISTRO - 1)
+            linhas = self._consultar([ambiente], inicio_do_dia(primeiro), agora, CONSULTA_DO_HISTORICO, limite=10000)
+            resultado = []
+            for linha in linhas:
+                if linha.get("dia") in (None, ""):
+                    continue
+                if _inteiro(linha, "encaminhou"):
+                    fim_da_conversa = FimDaConversa.ENCAMINHOU
+                elif _inteiro(linha, "terminou"):
+                    fim_da_conversa = FimDaConversa.CONCLUIU
+                elif _inteiro(linha, "expirada"):
+                    fim_da_conversa = FimDaConversa.EXPIROU
+                else:
+                    fim_da_conversa = FimDaConversa.PAROU
+                dia = date(1970, 1, 1) + timedelta(days=_inteiro(linha, "dia"))
+                resultado.append(ConversasNoDia(dia, linha.get("fluxo", ""), fim_da_conversa, _inteiro(linha, "conversas")))
+            return sorted(resultado, key=lambda c: (c.dia, c.fluxo, c.fim)) or None
+
+        return self._ler(fontes.fonte_historico_dos_fluxos(ambiente), gerar)
 
     def problemas_por_dia(self, ambiente: Ambiente) -> Leitura[list[ProblemaNoDia]]:
         def gerar(agora: datetime) -> list[ProblemaNoDia] | None:

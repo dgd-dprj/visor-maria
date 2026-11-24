@@ -23,6 +23,7 @@ from painel.dados.modelo import (
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
+    ConversasNoDia,
     CpuELatencia,
     Credencial,
     Desfecho,
@@ -34,7 +35,6 @@ from painel.dados.modelo import (
     EncaminhamentoNoDia,
     EnvioDoWhatsapp,
     ErroDaIA,
-    FluxoNoDia,
     Fonte,
     GastoDeIA,
     GastoDoAssunto,
@@ -463,11 +463,18 @@ def fonte_triagem(ambiente: Ambiente, dia: date | None = None) -> Fonte:
     )
 
 
-def fonte_fluxos_por_dia(ambiente: Ambiente) -> Fonte:
+# O histórico dos fluxos: o período escolhido na tela, entre estes, até onde os
+# logs guardam (DIAS_DO_REGISTRO). A comparação com o período anterior precisa do
+# dobro: com 30 dias de logs, só 7 e 15 dias têm com o que comparar.
+PERIODOS_DO_HISTORICO = tuple(p for p in (7, 15, 30, 90) if p <= DIAS_DO_REGISTRO)
+PERIODO_PADRAO_DO_HISTORICO = 15
+
+
+def fonte_historico_dos_fluxos(ambiente: Ambiente) -> Fonte:
     return _logs(
         ambiente,
-        f"conversas por fluxo e por dia, últimos {DIAS_DO_REGISTRO} dias",
-        "eventos atendimento_criado e atendimento_finalizado (destino), campo fluxoId",
+        f"conversas por dia em que começaram, por fluxo e por como terminaram, últimos {DIAS_DO_REGISTRO} dias",
+        "eventos atendimento_criado, atendimento_finalizado (destino) e atendimento_expirado, juntados por conversa (chatId) e só contados",
     )
 
 
@@ -695,7 +702,8 @@ class FonteDeDados(Protocol):
 
     def triagem(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[RodadaDaTriagem]]: ...
 
-    def fluxos_por_dia(self, ambiente: Ambiente) -> Leitura[list[FluxoNoDia]]: ...
+    # O histórico dos fluxos: os 30 dias de logs, por dia, fluxo e fim da conversa
+    def historico_dos_fluxos(self, ambiente: Ambiente) -> Leitura[list[ConversasNoDia]]: ...
 
     def problemas_por_dia(self, ambiente: Ambiente) -> Leitura[list[ProblemaNoDia]]: ...
 

@@ -2,6 +2,45 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-11-24: o histórico dos fluxos
+
+**Decisão (Nicole).** Na tela Fluxos, o quadro "Histórico, conversas por dia" dá
+lugar ao "Histórico dos fluxos", que mostra como cada fluxo mudou com o tempo, em
+três partes:
+
+- **Conversas por dia, em cada fluxo:** uma linha por fluxo (os 5 de mais
+  conversas; os outros juntos em "Outros fluxos"). O clique num ponto filtra a
+  tela pelo dia e pelo fluxo, como antes.
+- **Como terminaram as conversas de um fluxo, dia a dia:** barras empilhadas
+  (concluiu na Maria, atendimento humano, parou no meio, expirou) do fluxo escolhido
+  na lista do quadro; sem escolha, o fluxo escolhido na tela ou, sem ele, o mais
+  usado no período. Cada conversa conta no dia em que começou.
+- **Comparado com o período anterior:** por fluxo, as conversas, a parte que
+  concluiu na Maria e a que foi para o atendimento humano, contra o período
+  anterior do mesmo tamanho, com a mudança em palavras ("subiu", "caiu", "igual").
+
+**O período.** 7, 15 ou 30 dias, escolhidos no próprio quadro (15 de saída). O
+filtro de dia da tela não muda o período: o dia escolhido fica em destaque. O teto
+é de 30 dias porque é o que os logs da Maria guardam (`retention_in_days = 30` nos
+grupos `/ecs/maria-langgraph-pp/api`, `/ecs/maria-langgraph-pp-prod-sp/api` e do
+release em São Paulo, nos .tf da Maria; `DIAS_DO_REGISTRO` no Visor). Pela mesma
+razão a comparação só existe em 7 e 15 dias: em 30, o período anterior já saiu dos
+logs, e o quadro diz isso. Se a retenção crescer, o período de 90 dias aparece sozinho
+(`PERIODOS_DO_HISTORICO`, em `dados/fontes.py`).
+
+**De onde sai.** Uma consulta só, `historico_dos_fluxos`, que junta os eventos de
+cada conversa pelo `chatId` (que não sai da consulta) e devolve contagens por dia
+em que a conversa começou, fluxo e fim. O período escolhido recorta essa leitura,
+sem consulta nova. Ela substitui a `fluxos_por_dia` do quadro antigo. Nenhum
+campo novo no contrato: os eventos e campos já eram lidos pela tela.
+
+**Custo.** Uma consulta de 30 dias por janela de cache, que vale 1 hora (o
+histórico muda devagar). Com 4,5 a 8 MB de logs por dia em produção (medidos em
+10/11 e 23/10), cada leitura varre de 135 a 240 MB, cerca de US$ 0,001; aberta o
+tempo todo nas 88 horas de uso por mês, cerca de US$ 0,10. Como ela troca a
+`fluxos_por_dia`, que varria os mesmos 30 dias a cada 15 minutos, a tela passa a
+gastar menos com o histórico do que gastava.
+
 ## 2026-11-24: login com a conta Google, só para os e-mails da lista
 
 **Decisão (Nicole).** O painel deixa de abrir para qualquer pessoa com o endereço:

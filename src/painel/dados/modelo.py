@@ -656,12 +656,14 @@ class RodadaDaTriagem:
 
 
 @dataclass(frozen=True)
-class FluxoNoDia:
+class ConversasNoDia:
+    """Conversas que começaram num dia (em Brasília) num fluxo, juntas por como
+    terminaram: o histórico dos fluxos. A conversa conta no dia em que começou."""
+
     dia: date
     fluxo: str
-    comecaram: int
-    terminaram: int
-    encaminhadas: int
+    fim: FimDaConversa
+    conversas: int
 
 
 @dataclass(frozen=True)

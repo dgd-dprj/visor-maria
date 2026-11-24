@@ -15,29 +15,33 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, cast
 
 import dash
 import plotly.graph_objects as go
 from dash import Input, Output, callback, dcc, html
 
+from painel import historico_dos_fluxos as historico
 from painel import lateral
 from painel.componentes import filtro_de_dia, graficos
-from painel.componentes.blocos import Valor, indicador, lista_de_fontes, quadro, texto_de_falha
+from painel.componentes.blocos import Valor, aria, indicador, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
 from painel.componentes.cabecalho import cabecalho, filtro_de_ambiente
 from painel.componentes.filtro_de_dia import Filtro
 from painel.componentes.formato import data_curta, numero
-from painel.dados.fontes import DIAS_DOS_FLUXOS
+from painel.dados import obter_fonte
+from painel.dados.fontes import DIAS_DO_REGISTRO, DIAS_DOS_FLUXOS, PERIODO_PADRAO_DO_HISTORICO, PERIODOS_DO_HISTORICO
 from painel.dados.modelo import (
     FAIXAS_DE_DURACAO,
     FUSO,
     NOME_DO_PROBLEMA,
     Ambiente,
     ConversasDoFluxo,
+    ConversasNoDia,
     Desfecho,
     Destino,
     Estado,
     FimDaConversa,
+    Leitura,
     SaidaDaTriagem,
     nome_do_desfecho,
     nome_do_fluxo,
@@ -51,7 +55,7 @@ dash.register_page(__name__, path="/fluxos", name="Fluxos", order=2, title="Flux
 TELA = "fluxos"
 ID_DO_AMBIENTE = "fluxos-ambiente"
 FILTRADO = "Os números, os fluxos, a triagem, onde as conversas param e como terminam mostram o que foi escolhido."
-DE_AGORA = "O histórico, quanto a Maria resolve e os problemas mostram os 30 dias, com o dia em destaque."
+DE_AGORA = "O histórico dos fluxos mostra o período escolhido nele; quanto a Maria resolve e os problemas mostram os 30 dias. Todos com o dia em destaque."
 filtro_de_dia.registrar(TELA, FILTRADO, DE_AGORA)
 
 # Como a conversa terminou: o rótulo e o tom de cada fim, na ordem das barras.
@@ -393,57 +397,246 @@ def _meio_dia(dia: date) -> datetime:
     return datetime.combine(dia, time(12), tzinfo=FUSO)
 
 
-def _historico(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.Section:
-    leitura, c = d.por_dia, graficos.cores(tema)
-    dias = leitura.valor or []
-    if leitura.estado is Estado.INDISPONIVEL:
-        corpo: Any = texto_de_falha(leitura)
-    elif not any(x.comecaram for x in dias):
-        corpo = html.P("Nenhuma conversa começou nos últimos 30 dias.", className="texto-vazio")
-    else:
-        fluxos = sorted({x.fluxo for x in dias}, key=lambda f: -sum(x.comecaram for x in dias if x.fluxo == f))
-        todos_os_dias = sorted({x.dia for x in dias})
-        figura = go.Figure()
-        for n, fluxo in enumerate(fluxos):
-            do_fluxo = {x.dia: x for x in dias if x.fluxo == fluxo}
-            figura.add_bar(
-                x=[_meio_dia(dia) for dia in todos_os_dias],
-                y=[do_fluxo[dia].comecaram if dia in do_fluxo else 0 for dia in todos_os_dias],
-                name=nome_do_fluxo(fluxo),
-                marker_color=c[CORES_EM_ORDEM[n % len(CORES_EM_ORDEM)]],
-                customdata=[[nome_do_fluxo(fluxo), do_fluxo[dia].terminaram if dia in do_fluxo else 0] for dia in todos_os_dias],
-                hovertemplate="%{x|%d/%m}, %{customdata[0]}: %{y} começaram, %{customdata[1]} terminaram<extra></extra>",
-            )
-        series = tuple(f"{filtro_de_dia.FLUXO}{f}" for f in fluxos)
-        _layout(figura, tema, 220)
-        figura.update_layout(barmode="stack", barcornerradius=2)
-        figura.update_xaxes(tickformat="%d/%m")
-        graficos.marcar_corte_de_versao(
-            figura, _meio_dia(todos_os_dias[0]) - timedelta(hours=12), _meio_dia(todos_os_dias[-1]) + timedelta(hours=12), c["suave"]
+# ── Histórico dos fluxos ──────────────────────────────────────────────────
+# Uma leitura só, de 30 dias (os logs não guardam mais): o período escolhido
+# recorta essa leitura. Os controles ficam fora da parte refeita pelo relógio,
+# para a escolha não se perder a cada minuto.
+
+ID_DO_PERIODO = "fluxos-historico-periodo"
+ID_DO_FLUXO = "fluxos-historico-fluxo"
+ID_DO_HISTORICO = "fluxos-historico"
+TEXTOS_DA_LISTA_DE_FLUXOS = {
+    "search": "Procurar um fluxo",
+    "clear_search": "Limpar a busca",
+    "no_options_found": "Nenhum fluxo com esse texto",
+    "clear_selection": "Voltar ao mais usado",
+}
+
+
+def _tom_da_serie(n: int, fluxo: str) -> str:
+    return "suave" if fluxo == historico.OUTROS else CORES_EM_ORDEM[n % len(CORES_EM_ORDEM)]
+
+
+def _opcoes_de_fluxo(linhas: list[ConversasNoDia]) -> list[dict[str, str]]:
+    return [{"label": nome_do_fluxo(f), "value": f} for f in historico.fluxos_por_volume(linhas) if f]
+
+
+def _so_os_que_cabem() -> str:
+    cabem = [str(p) for p in PERIODOS_DO_HISTORICO if historico.cabe_o_anterior(p)]
+    return " ou ".join(cabem) + " dias" if cabem else ""
+
+
+def _linhas_por_fluxo(linhas: list[ConversasNoDia], dias: list[date], tema: str | None, escolha: Filtro) -> list[Any]:
+    c = graficos.cores(tema)
+    series_do_grafico = historico.conversas_por_dia(linhas, dias)
+    figura = go.Figure()
+    for n, (fluxo, contas) in enumerate(series_do_grafico):
+        aceso = escolha.fluxo in (None, fluxo)
+        figura.add_scatter(
+            x=[_meio_dia(dia) for dia in dias],
+            y=contas,
+            mode="lines+markers",
+            name=historico.nome(fluxo),
+            line={"color": c[_tom_da_serie(n, fluxo)], "width": 3 if aceso else 1},
+            opacity=1.0 if aceso else filtro_de_dia.APAGADO,
+            marker={"size": 6},
+            customdata=[historico.nome(fluxo)] * len(dias),
+            hovertemplate="%{x|%d/%m}, %{customdata}: %{y} conversas<extra></extra>",
         )
-        figura = filtro_de_dia.destacar(figura, escolha, tema, series)
-        por_dia = Counter[date]()
-        for x in dias:
-            if escolha.fluxo is None or x.fluxo == escolha.fluxo:
-                por_dia[x.dia] += x.comecaram
-        if por_dia and any(por_dia.values()):
-            pico = max(por_dia, key=lambda k: por_dia[k])
-            resumo = f"Em média, {numero(round(sum(por_dia.values()) / len(por_dia)))} conversas por dia; o dia com mais foi {data_curta(pico)}, com {numero(por_dia[pico])}."
-        else:
-            # O fluxo escolhido não roda neste ambiente.
-            resumo = f"O {filtro_de_dia.nome_da_serie(escolha.serie or '')} não teve conversa neste ambiente nos últimos 30 dias."
-        corpo = [
-            filtro_de_dia.grafico(TELA, "historico", figura, series=series),
-            html.Div(
-                [
-                    html.Span([html.Span(className=f"legenda-cor tom-{CORES_EM_ORDEM[n % len(CORES_EM_ORDEM)]}"), nome_do_fluxo(f)])
-                    for n, f in enumerate(fluxos)
-                ],
-                className="legenda",
+    # "Outros fluxos" vem por último e fica sem categoria: o clique nele escolhe só o dia.
+    series = tuple(f"{filtro_de_dia.FLUXO}{f}" for f, _ in series_do_grafico if f != historico.OUTROS)
+    _layout(figura, tema, 240)
+    inicio, fim = _meio_dia(dias[0]) - timedelta(hours=12), _meio_dia(dias[-1]) + timedelta(hours=12)
+    figura.update_xaxes(tickformat="%d/%m", range=[inicio, fim])
+    graficos.marcar_corte_de_versao(figura, inicio, fim, c["suave"])
+    figura = filtro_de_dia.destacar(figura, escolha, tema, series)
+    por_dia = [sum(contas[i] for _, contas in series_do_grafico) for i in range(len(dias))]
+    total = sum(por_dia)
+    pico = max(range(len(dias)), key=lambda i: por_dia[i])
+    mais, do_mais = series_do_grafico[0][0], sum(series_do_grafico[0][1])
+    resumo = (
+        f"{numero(total)} conversas começaram nos últimos {len(dias)} dias, em média {numero(round(total / len(dias)))} por dia; "
+        f"{historico.nome(mais)} recebeu {round(do_mais / total * 100)}% delas. O dia com mais foi {data_curta(dias[pico])}, com {numero(por_dia[pico])}."
+    )
+    return [
+        html.H3("Conversas por dia, em cada fluxo", className="historico-subtitulo"),
+        filtro_de_dia.grafico(TELA, "historico", figura, series=series),
+        html.Div(
+            [html.Span([html.Span(className=f"legenda-cor tom-{_tom_da_serie(n, f)}"), historico.nome(f)]) for n, (f, _) in enumerate(series_do_grafico)],
+            className="legenda",
+        ),
+        html.P(resumo, className="quadro-explicacao miolo"),
+    ]
+
+
+def _fins_do_fluxo(linhas: list[ConversasNoDia], fluxo: str, dias: list[date], tema: str | None, escolha: Filtro) -> list[Any]:
+    c = graficos.cores(tema)
+    titulo = html.H3(f"Como terminaram as conversas de {nome_do_fluxo(fluxo)}, dia a dia", className="historico-subtitulo")
+    por_fim = historico.fins_por_dia(linhas, fluxo, dias)
+    total = sum(sum(v) for v in por_fim.values())
+    if not total:
+        texto = f"{nome_do_fluxo(fluxo)} não teve conversa nos últimos {len(dias)} dias neste ambiente."
+        return [titulo, html.P(texto, className="texto-vazio miolo")]
+    figura = go.Figure()
+    for fim, (rotulo, tom) in FINS.items():
+        figura.add_bar(
+            x=[_meio_dia(dia) for dia in dias],
+            y=por_fim[fim],
+            name=rotulo,
+            marker_color=c[tom],
+            customdata=[rotulo] * len(dias),
+            hovertemplate="%{x|%d/%m}: %{y} %{customdata}<extra></extra>",
+        )
+    _layout(figura, tema, 220)
+    figura.update_layout(barmode="stack", barcornerradius=2)
+    figura.update_xaxes(tickformat="%d/%m", range=[_meio_dia(dias[0]) - timedelta(hours=12), _meio_dia(dias[-1]) + timedelta(hours=12)])
+    figura = filtro_de_dia.destacar(figura, escolha, tema)
+    concluiram, humano = sum(por_fim[FimDaConversa.CONCLUIU]), sum(por_fim[FimDaConversa.ENCAMINHOU])
+    pararam = sum(por_fim[FimDaConversa.PAROU]) + sum(por_fim[FimDaConversa.EXPIROU])
+    resumo = (
+        f"Das {numero(total)} conversas de {nome_do_fluxo(fluxo)} nos últimos {len(dias)} dias, {round(concluiram / total * 100)}% concluíram na Maria "
+        f"e {round(humano / total * 100)}% foram para o atendimento humano; {numero(pararam)} pararam no meio ou expiraram. "
+        "Cada conversa conta no dia em que começou; nos dias mais recentes, parar no meio inclui as que ainda estão em andamento."
+    )
+    return [titulo, filtro_de_dia.grafico(TELA, "historico-fins", figura), _legenda_dos_fins(), html.P(resumo, className="quadro-explicacao miolo")]
+
+
+def _celula(agora: str, antes: str) -> html.Td:
+    return html.Td(html.Div([html.Span(agora), html.Small(antes, className="tom-suave")], className="celula-empilhada"), className="numero")
+
+
+def _celula_de_conversas(agora: int, antes: int) -> html.Td:
+    if not antes:
+        return _celula(numero(agora), "nenhuma antes")
+    return _celula(numero(agora), f"eram {numero(antes)}; {historico.mudanca(agora, antes)}")
+
+
+def _celula_de_parte(agora: int | None, antes: int | None) -> html.Td:
+    if agora is None:
+        return _celula("sem conversa", f"eram {antes}%" if antes is not None else "")
+    if antes is None:
+        return _celula(f"{agora}%", "sem conversa antes")
+    return _celula(f"{agora}%", f"eram {antes}%; {historico.mudanca(agora, antes)}")
+
+
+def _comparacao(linhas: list[ConversasNoDia], hoje: date, dias: int) -> list[Any]:
+    titulo = html.H3(f"Comparado com os {dias} dias anteriores", className="historico-subtitulo")
+    if not historico.cabe_o_anterior(dias):
+        texto = (
+            f"Os logs da Maria guardam {DIAS_DO_REGISTRO} dias: o período anterior a estes {dias} dias já saiu deles. "
+            f"Para comparar, escolha {_so_os_que_cabem()}."
+        )
+        return [titulo, html.P(texto, className="texto-vazio miolo")]
+    agora, antes = historico.dias_do_periodo(hoje, dias), historico.dias_do_periodo(hoje, dias, para_tras=1)
+    linhas_da_tabela = historico.comparar(linhas, hoje, dias)
+    if not any(c.antes.conversas for c in linhas_da_tabela):
+        texto = f"De {data_curta(antes[0])} a {data_curta(antes[-1])}, nenhuma conversa começou neste ambiente: não há com o que comparar."
+        return [titulo, html.P(texto, className="texto-vazio miolo")]
+    tabela = html.Table(
+        [
+            html.Thead(
+                html.Tr(
+                    [
+                        html.Th("Fluxo"),
+                        html.Th("Conversas", className="numero"),
+                        html.Th("Concluíram na Maria", className="numero"),
+                        html.Th("Atendimento humano", className="numero"),
+                    ]
+                )
             ),
-            html.P(resumo, className="quadro-explicacao miolo"),
+            html.Tbody(
+                [
+                    html.Tr(
+                        [
+                            html.Th(historico.nome(c.fluxo)),
+                            _celula_de_conversas(c.agora.conversas, c.antes.conversas),
+                            _celula_de_parte(c.agora.parte(c.agora.concluiram), c.antes.parte(c.antes.concluiram)),
+                            _celula_de_parte(c.agora.parte(c.agora.humano), c.antes.parte(c.antes.humano)),
+                        ]
+                    )
+                    for c in linhas_da_tabela
+                ]
+            ),
+        ],
+        className="tabela tabela-compacta",
+    )
+    explicacao = (
+        f"De {data_curta(agora[0])} a {data_curta(agora[-1])}, contra {data_curta(antes[0])} a {data_curta(antes[-1])}. "
+        "A porcentagem é das conversas do fluxo no período; hoje conta até agora."
+    )
+    return [titulo, html.P(explicacao, className="quadro-explicacao historico-explicacao"), tabela]
+
+
+def conteudo_do_historico(
+    leitura: Leitura[list[ConversasNoDia]], agora: datetime, tema: str | None, escolha: Filtro, dias: int, fluxo: str | None
+) -> tuple[list[Any], list[dict[str, str]], str]:
+    """O miolo do quadro, as opções da lista de fluxos e o texto dela sem escolha.
+    O fluxo do segundo gráfico: o da lista, senão o escolhido na tela, senão o mais usado."""
+    linhas = leitura.valor or []
+    periodo = historico.dias_do_periodo(agora.date(), dias)
+    no_periodo = [x for x in linhas if x.dia in set(periodo)]
+    opcoes = _opcoes_de_fluxo(linhas)
+    codigos = [o["value"] for o in opcoes]
+    mais_usado = next((f for f in historico.fluxos_por_volume(no_periodo) if f), codigos[0] if codigos else None)
+    placeholder = f"{nome_do_fluxo(mais_usado)}, o mais usado" if mais_usado else "Nenhum fluxo"
+    if leitura.estado is Estado.INDISPONIVEL:
+        corpo: list[Any] = [texto_de_falha(leitura)]
+    elif not no_periodo:
+        corpo = [html.P(f"Nenhuma conversa começou nos últimos {dias} dias neste ambiente.", className="texto-vazio")]
+    else:
+        escolhido = next((f for f in (fluxo, escolha.fluxo, mais_usado) if f and f in codigos), mais_usado or "")
+        corpo = [
+            *_linhas_por_fluxo(linhas, periodo, tema, escolha),
+            *_fins_do_fluxo(linhas, escolhido, periodo, tema, escolha),
+            *_comparacao(linhas, agora.date(), dias),
         ]
-    return quadro("Histórico, conversas por dia", corpo, [leitura], d.agora, lateral="30 dias; clique num dia ou num fluxo")
+    miolo = [html.Div(corpo, className="quadro-corpo"), html.Footer(nota_de_fonte([leitura], agora), className="quadro-pe")]
+    return miolo, opcoes, placeholder
+
+
+def quadro_do_historico(
+    leitura: Leitura[list[ConversasNoDia]], agora: datetime, tema: str | None, escolha: Filtro, dias: int = PERIODO_PADRAO_DO_HISTORICO
+) -> html.Section:
+    """O quadro inteiro: o título e os controles, que o relógio não refaz, e o miolo."""
+    miolo, opcoes, placeholder = conteudo_do_historico(leitura, agora, tema, escolha, dias, None)
+    controles = html.Div(
+        [
+            html.Span("Período", className="rotulo-filtro"),
+            dcc.RadioItems(
+                id=ID_DO_PERIODO,
+                options=cast(Any, [{"label": f"{p} dias", "value": p} for p in PERIODOS_DO_HISTORICO]),
+                value=dias,
+                inline=True,
+                className="filtro-ambiente",
+                inputClassName="filtro-ambiente-entrada",
+                labelClassName="filtro-ambiente-opcao",
+            ),
+            html.Span("Fluxo", className="rotulo-filtro"),
+            html.Div(
+                dcc.Dropdown(
+                    id=ID_DO_FLUXO,
+                    options=cast(Any, opcoes),
+                    value=None,
+                    clearable=True,
+                    searchable=False,
+                    placeholder=placeholder,
+                    labels=cast(Any, TEXTOS_DA_LISTA_DE_FLUXOS),
+                    className="filtro-data",
+                ),
+                className="filtro-data-caixa",
+            ),
+        ],
+        className="quadro-lateral historico-controles",
+        role="group",
+        **aria(label="Período e fluxo do histórico"),
+    )
+    return html.Section(
+        [
+            html.Header([html.H2("Histórico dos fluxos"), controles], className="quadro-topo"),
+            html.Div(miolo, id=ID_DO_HISTORICO, className="historico-dos-fluxos"),
+        ],
+        className="quadro",
+    )
 
 
 def _resolucao(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.Section:
@@ -572,13 +765,17 @@ NOTA_DO_PE = html.P(
 )
 
 
-def _corpo(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> list[Any]:
+def _de_cima(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> list[Any]:
     return [
         _indicadores(d, escolha),
         html.Div([_fluxos(d, tema, escolha), _triagem(d, tema, escolha)], className="grade-dupla"),
         _onde_param(d, tema, escolha),
         html.Div([_como_terminam(d, tema, escolha), _quanto_leva(d, tema, escolha)], className="grade-dupla"),
-        _historico(d, tema, escolha),
+    ]
+
+
+def _de_baixo(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> list[Any]:
+    return [
         _resolucao(d, tema, escolha),
         _problemas(d, tema, escolha),
         NOTA_DO_PE,
@@ -586,8 +783,11 @@ def _corpo(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> list[Any]
     ]
 
 
-def blocos(ambiente: Ambiente, escolha: Filtro = Filtro(), tema: str | None = None) -> list[Any]:
-    return _corpo(ler_fluxos(ambiente, escolha.quando), tema, escolha)
+def blocos(ambiente: Ambiente, escolha: Filtro = Filtro(), tema: str | None = None, dias: int = PERIODO_PADRAO_DO_HISTORICO) -> list[Any]:
+    """A tela inteira, na ordem em que aparece. Na tela, o histórico fica entre as duas
+    partes, com os controles fora do que o relógio refaz (`layout`)."""
+    d = ler_fluxos(ambiente, escolha.quando)
+    return [*_de_cima(d, tema, escolha), quadro_do_historico(d.historico, d.agora, tema, escolha, dias), *_de_baixo(d, tema, escolha)]
 
 
 def layout(dia: str | None = None, **_: str) -> html.Div:
@@ -598,6 +798,7 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
         for consulta in ("conversas_por_fluxo", "desfechos_por_fluxo", "triagem", "duracao_das_conversas", "envios_do_whatsapp"):
             preparar(consulta, Ambiente.PRODUCAO, passado)
     lado = montar_ja(partial(lateral.dos_fluxos, Ambiente.PRODUCAO, None, escolha))
+    d = ler_fluxos(Ambiente.PRODUCAO, escolha.quando)
     tela = html.Div(
         [
             cabecalho(
@@ -607,7 +808,14 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
             ),
             filtro_de_dia.armazem(TELA, escolha),
             filtro_de_dia.faixa(TELA, escolha),
-            html.Div(blocos(Ambiente.PRODUCAO, escolha), id="fluxos-corpo", className="tela-corpo"),
+            html.Div(
+                [
+                    html.Div(_de_cima(d, None, escolha), id="fluxos-corpo", className="tela-corpo"),
+                    quadro_do_historico(d.historico, d.agora, None, escolha),
+                    html.Div(_de_baixo(d, None, escolha), id="fluxos-fim", className="tela-corpo"),
+                ],
+                className="tela-corpo",
+            ),
         ],
         className="tela",
     )
@@ -617,13 +825,37 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
 # Sem prevent_initial_call: na subida, aplica o tema guardado no navegador.
 @callback(
     Output("fluxos-corpo", "children"),
+    Output("fluxos-fim", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DO_AMBIENTE, "value"),
     Input("tema", "data"),
     filtro_de_dia.entrada(TELA),
 )
-def atualizar(_: int | None, ambiente: str | None, tema: str | None, guardado: Any) -> list[Any]:
-    return blocos(Ambiente(ambiente or Ambiente.PRODUCAO.value), filtro_de_dia.filtro(guardado), tema)
+def atualizar(_: int | None, ambiente: str | None, tema: str | None, guardado: Any) -> tuple[list[Any], list[Any]]:
+    escolha = filtro_de_dia.filtro(guardado)
+    d = ler_fluxos(Ambiente(ambiente or Ambiente.PRODUCAO.value), escolha.quando)
+    return _de_cima(d, tema, escolha), _de_baixo(d, tema, escolha)
+
+
+# O histórico: refeito com o relógio, o ambiente, o tema e o filtro da tela, e com o
+# período e o fluxo escolhidos nele. Lê só a consulta do histórico (guardada por 1 hora).
+@callback(
+    Output(ID_DO_HISTORICO, "children"),
+    Output(ID_DO_FLUXO, "options"),
+    Output(ID_DO_FLUXO, "placeholder"),
+    Input("relogio", "n_intervals"),
+    Input(ID_DO_AMBIENTE, "value"),
+    Input("tema", "data"),
+    filtro_de_dia.entrada(TELA),
+    Input(ID_DO_PERIODO, "value"),
+    Input(ID_DO_FLUXO, "value"),
+)
+def atualizar_o_historico(_: int | None, ambiente: str | None, tema: str | None, guardado: Any, dias: Any, fluxo: str | None) -> tuple[list[Any], Any, str]:
+    leitura = obter_fonte().historico_dos_fluxos(Ambiente(ambiente or Ambiente.PRODUCAO.value))
+    miolo, opcoes, placeholder = conteudo_do_historico(
+        leitura, datetime.now(FUSO), tema, filtro_de_dia.filtro(guardado), historico.periodo(dias), fluxo or None
+    )
+    return miolo, opcoes, placeholder
 
 
 @callback(

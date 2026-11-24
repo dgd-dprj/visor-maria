@@ -901,3 +901,15 @@ code, .mono { font-family: var(--fonte-mono); }
 .botao-pequeno { align-self: flex-start; margin-top: auto; font: inherit; font-size: 0.78rem; color: var(--azul); background: none; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 .botao-pequeno:hover { border-color: var(--azul); }
 @media (max-width: 899px) { .cartoes-graves { grid-template-columns: minmax(0, 1fr); } }
+
+/* Fluxos: o histórico dos fluxos. Os controles no topo do quadro; três partes no
+   miolo (as linhas por fluxo, os fins de um fluxo e a comparação), separadas por linha. */
+.historico-controles { flex-wrap: wrap; }
+.historico-controles .filtro-data-caixa { width: 240px; }
+.historico-dos-fluxos { display: flex; flex-direction: column; flex: 1; }
+.historico-subtitulo { margin: 0; padding: 18px 22px 0; font-size: 0.95rem; font-weight: 600; color: var(--texto); }
+.historico-dos-fluxos .quadro-corpo > .historico-subtitulo ~ .historico-subtitulo { margin-top: 4px; border-top: 1px solid var(--borda); }
+.historico-dos-fluxos .quadro-corpo > .texto-vazio,
+.historico-dos-fluxos .quadro-corpo > .texto-aviso { padding: 18px 22px; }
+.historico-explicacao { padding: 8px 22px 0; margin-bottom: 4px; }
+.historico-dos-fluxos .tabela { margin-bottom: 8px; }

@@ -31,6 +31,7 @@ from painel.dados.modelo import (
     Assunto,
     ContagemPorDia,
     ConversasDoFluxo,
+    ConversasNoDia,
     CpuELatencia,
     Credencial,
     Desfecho,
@@ -42,7 +43,6 @@ from painel.dados.modelo import (
     EncaminhamentoNoDia,
     EnvioDoWhatsapp,
     ErroDaIA,
-    FluxoNoDia,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -639,13 +639,14 @@ class LeiturasDosFluxos:
     triagem: Leitura[list[RodadaDaTriagem]]
     duracao: Leitura[list[DuracaoDasConversas]]
     envios: Leitura[list[EnvioDoWhatsapp]]
-    por_dia: Leitura[list[FluxoNoDia]]
+    # O histórico dos fluxos: os 30 dias de logs, recortados no período escolhido no quadro.
+    historico: Leitura[list[ConversasNoDia]]
     problemas: Leitura[list[ProblemaNoDia]]
     # Para onde os atendimentos foram, dia a dia: quanto a Maria resolve sozinha.
     encaminhamentos: Leitura[list[EncaminhamentoNoDia]] | None = None
 
     def todas(self) -> list[Leitura[Any]]:
-        leituras: list[Leitura[Any]] = [self.conversas, self.desfechos, self.triagem, self.duracao, self.envios, self.por_dia, self.problemas]
+        leituras: list[Leitura[Any]] = [self.conversas, self.desfechos, self.triagem, self.duracao, self.envios, self.historico, self.problemas]
         return [*leituras, self.encaminhamentos] if self.encaminhamentos is not None else leituras
 
 
@@ -654,7 +655,7 @@ def ler_fluxos(ambiente: Ambiente, dia: date | None = None) -> LeiturasDosFluxos
     conversas, desfechos = ler_ja(partial(fonte.conversas_por_fluxo, ambiente, dia)), ler_ja(partial(fonte.desfechos_por_fluxo, ambiente, dia))
     triagem, duracao = ler_ja(partial(fonte.triagem, ambiente, dia)), ler_ja(partial(fonte.duracao_das_conversas, ambiente, dia))
     envios = ler_ja(partial(fonte.envios_do_whatsapp, ambiente, dia))
-    por_dia, problemas = ler_ja(partial(fonte.fluxos_por_dia, ambiente)), ler_ja(partial(fonte.problemas_por_dia, ambiente))
+    historico, problemas = ler_ja(partial(fonte.historico_dos_fluxos, ambiente)), ler_ja(partial(fonte.problemas_por_dia, ambiente))
     encaminhamentos = ler_ja(partial(fonte.encaminhamentos_por_dia, ambiente))
     return LeiturasDosFluxos(
         agora=datetime.now(FUSO),
@@ -665,7 +666,7 @@ def ler_fluxos(ambiente: Ambiente, dia: date | None = None) -> LeiturasDosFluxos
         triagem=triagem.result(),
         duracao=duracao.result(),
         envios=envios.result(),
-        por_dia=por_dia.result(),
+        historico=historico.result(),
         problemas=problemas.result(),
         encaminhamentos=encaminhamentos.result(),
     )
