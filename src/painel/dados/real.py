@@ -159,16 +159,18 @@ PROBLEMAS_POR_EVENTO = (
 FUNCOES_DE_IA = ("classificar", "desambiguar", "extrair", "reescrever", "sumarizar")
 
 # O histórico dos fluxos (tela Fluxos), numa consulta só: cada conversa é juntada
-# pelo chatId e contada no dia em que começou, pelo fluxo e por como terminou. Dentro
-# de um `stats`, o `min(@timestamp)` vem em milissegundos; menos 3 horas (Brasília,
-# sem horário de verão), dividido por um dia, dá o número do dia desde 01/01/1970.
+# pelo chatId e contada no dia em que começou, pelo fluxo e por como terminou. O
+# `min(@timestamp)` continua sendo um horário: sem o `toMillis`, a conta dá "Type
+# Mismatch" no Logs Insights (conferido na AWS em 24/11). Em milissegundos, menos 3 horas
+# (Brasília, sem horário de verão), dividido por um dia, dá o número do dia desde
+# 01/01/1970. Linha sem humano no stats vem sem o campo `encaminhou`: vale zero.
 CONSULTA_DO_HISTORICO = (
     'filter evento in ["atendimento_criado", "atendimento_finalizado", "atendimento_expirado"]'
     ' | stats sum(evento = "atendimento_criado") as criou, min(@timestamp) as ini, earliest(fluxoId) as fluxo,'
     ' sum(evento = "atendimento_finalizado") as fim, sum(evento = "atendimento_finalizado" and destino = "atendimento_humano") as humano,'
     ' sum(evento = "atendimento_expirado") as expirou by chatId'
     " | filter criou > 0"
-    " | fields floor((ini - 10800000) / 86400000) as dia"
+    " | fields floor((toMillis(ini) - 10800000) / 86400000) as dia"
     " | stats count(*) as conversas by dia, fluxo, fim > 0 as terminou, humano > 0 as encaminhou, expirou > 0 as expirada"
 )
 SUBIDAS_DO = {Ambiente.PRODUCAO: "deploy-prod.yml", Ambiente.RELEASE: "deploy-release.yml"}

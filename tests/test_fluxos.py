@@ -401,3 +401,10 @@ def test_o_historico_vazio_e_com_falha_tem_texto_proprio() -> None:
     # O quadro inteiro, montado na tela, também tem a fonte e a hora.
     quadro = tela["quadro_do_historico"](vazio, agora, None, Filtro())
     assert "lido " in " ".join(_textos([c for c in _componentes(quadro) if "fonte-curta" in _classes(c)]))
+
+
+def test_a_consulta_do_historico_converte_o_horario_antes_da_conta() -> None:
+    # Sem o toMillis, o Logs Insights recusa a consulta ("Type Mismatch"), conferido na AWS em 24/11.
+    from painel.dados.real import CONSULTA_DO_HISTORICO
+
+    assert "floor((toMillis(ini) - 10800000) / 86400000) as dia" in CONSULTA_DO_HISTORICO
