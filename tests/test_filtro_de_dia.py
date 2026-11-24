@@ -31,7 +31,7 @@ from tests.test_cache import Contadora
 from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hifen, _textos
 
 # A tela financeira tem o filtro de período dela, que já filtra pelo clique.
-COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome != "Relatório da Aplicação"]
+COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome != "Custos da Aplicação"]
 HOJE = datetime.now(FUSO).date()
 ONTEM = HOJE - timedelta(days=1)
 

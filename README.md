@@ -18,7 +18,7 @@ da leitura ao lado:
 | Sistema | Por que está assim? | `/sistema` |
 | Infra | A infraestrutura está estável? | `/infra` |
 | Relatório do dia | Como foi o dia? | `/dia` |
-| Relatório da Aplicação | De onde vem o gasto, em que dia e em que mês? | `/aplicacao` |
+| Custos da Aplicação | De onde vem o gasto, em que dia e em que mês? | `/aplicacao` |
 | Observatório da IA | A IA está respondendo bem, e onde ela erra? | `/ia` |
 | QA | O QA está pegando os defeitos, e quanto custa? | `/qa` |
 
@@ -307,7 +307,7 @@ da Maria (as três regras estão em `docs/decisoes.md`).
 
 ### O Ícaro decide
 
-3. **Ler o custo da conta: `ce:GetCostAndUsage`.** É decisão, e não só execução, porque a conta tem outros projetos (coilab, tesseract, a API de consulta de processo, Amplify, knowledge bases), e a permissão lê o custo de todos. Se a resposta for sim, a execução vem junto: ativar a etiqueta `Project` como etiqueta de custo no Billing, e, se preferir no lugar do Cost Explorer, uma exportação CUR 2.0 para o S3. Se for não, a tela Relatório da Aplicação continua mostrando só o consumo de IA, com a fatura em espaço reservado.
+3. **Ler o custo da conta: `ce:GetCostAndUsage`.** É decisão, e não só execução, porque a conta tem outros projetos (coilab, tesseract, a API de consulta de processo, Amplify, knowledge bases), e a permissão lê o custo de todos. Se a resposta for sim, a execução vem junto: ativar a etiqueta `Project` como etiqueta de custo no Billing, e, se preferir no lugar do Cost Explorer, uma exportação CUR 2.0 para o S3. Se for não, a tela Custos da Aplicação continua mostrando só o consumo de IA, com a fatura em espaço reservado.
 
 ### O Ícaro executa
 

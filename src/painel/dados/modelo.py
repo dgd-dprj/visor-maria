@@ -299,7 +299,7 @@ class SistemaNoDia:
     testes_com_falha: int = 0
 
 
-# ── Relatório da Aplicação (gasto) ────────────────────────────────────────
+# ── Custos da Aplicação (gasto) ────────────────────────────────────────
 
 
 @dataclass(frozen=True)
@@ -674,7 +674,7 @@ class ProblemaNoDia:
     vezes: int
 
 
-# ── Atendimento humano (Relatório da Aplicação) ───────────────────────────
+# ── Atendimento humano (Custos da Aplicação) ───────────────────────────
 
 
 class Destino(StrEnum):

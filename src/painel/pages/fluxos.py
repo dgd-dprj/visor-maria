@@ -508,7 +508,7 @@ def _resolucao(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.
             ),
             html.P(
                 f"Em 30 dias, a parte resolvida sem pessoa: {'; '.join(frase(f) for f in fluxos)}. "
-                'O resto foi para atendimento humano, ou a pessoa saiu; os motivos estão em "Como terminam" e no Relatório da Aplicação.',
+                'O resto foi para atendimento humano, ou a pessoa saiu; os motivos estão em "Como terminam" e na tela Custos da Aplicação.',
                 className="quadro-explicacao miolo",
             ),
         ]

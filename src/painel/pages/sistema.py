@@ -4,7 +4,7 @@ Segue o rascunho: o tempo de resposta, quanto o Verde demora, se o Verde
 falhou ou só não achou, cada parte da arquitetura (uso, demora, erros e custo),
 as respostas com erro e as entregas e rotinas. O ambiente é filtro, no
 cabeçalho, fora da área que se refaz a cada minuto. O gasto de IA dia a dia fica
-no Relatório da Aplicação, e as requisições por hora, na Agora: aqui não se repetem.
+na tela Custos da Aplicação, e as requisições por hora, na Agora: aqui não se repetem.
 
 Duas diferenças do rascunho, por falta de fonte:
 - "Prazo para a Tykhe" não tem número: o contrato não define prazo
@@ -444,7 +444,7 @@ def _arquitetura(dados: LeiturasDoSistema) -> html.Section:
     )
     explicacao = html.P(
         "Cada peça por onde o atendimento passa, com o que dá para medir dela. O custo de servidores, balanceador e banco está na fatura da AWS, "
-        "que o painel ainda não lê (pendência no Relatório da Aplicação); o modelo e a busca por semelhança são da conta inteira e não seguem o filtro.",
+        "que o painel ainda não lê (pendência na tela Custos da Aplicação); o modelo e a busca por semelhança são da conta inteira e não seguem o filtro.",
         className="quadro-explicacao miolo",
     )
     leituras: list[Leitura[Any]] = [x for x in dados.todas() if x is not dados.tokens]

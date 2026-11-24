@@ -597,7 +597,7 @@ def etapas(dados: LeiturasDaAgora) -> list[Etapa]:
             "os sistemas que a Maria chama para concluir",
             opcionais["desfechos"],
             partial(_falhas_no_meio, dados),
-            ("Relatório da Aplicação", "/aplicacao"),
+            ("Custos da Aplicação", "/aplicacao"),
             "nenhum atendimento terminou na janela",
         ),
         Etapa(

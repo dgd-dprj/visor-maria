@@ -703,7 +703,7 @@ class FonteDeDados(Protocol):
 
     def envios_do_whatsapp(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[EnvioDoWhatsapp]]: ...
 
-    # Relatório da Aplicação: atendimento humano
+    # Custos da Aplicação: atendimento humano
     def encaminhamentos_por_dia(self, ambiente: Ambiente) -> Leitura[list[EncaminhamentoNoDia]]: ...
 
     # Atendimento: cada problema, uma linha por ocorrência
@@ -719,7 +719,7 @@ class FonteDeDados(Protocol):
 
     def alertas_de_codigo(self) -> Leitura[list[AlertaDeCodigo]]: ...
 
-    # Observatório da IA e Relatório da Aplicação: a comparação de tom mais nova e as notas da equipe
+    # Observatório da IA e Custos da Aplicação: a comparação de tom mais nova e as notas da equipe
     def tom_da_ia(self) -> Leitura[TomDaIA]: ...
 
     # O tom das perguntas de verdade, nos 30 dias de logs, por lugar e modelo

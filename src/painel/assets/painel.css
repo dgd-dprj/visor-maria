@@ -480,7 +480,7 @@ code, .mono { font-family: var(--fonte-mono); }
 .tabela-do-caminho tr.etapa-atencao { background: var(--fundo-atencao); }
 .tabela-do-caminho .ponto-texto { white-space: nowrap; }
 
-/* Relatório da Aplicação: os tipos de problema que levaram ao atendimento humano. */
+/* Custos da Aplicação: os tipos de problema que levaram ao atendimento humano. */
 .tabela tbody th.com-explicacao { white-space: normal; }
 .tipo-de-problema { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
 .tipo-de-problema-explicacao { color: var(--suave); font-size: 0.8rem; font-weight: 400; margin-top: 3px; }
@@ -751,7 +751,7 @@ code, .mono { font-family: var(--fonte-mono); }
 .frase-rotulo { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bom); margin-bottom: 10px; }
 .frase-texto { font-size: 1.3rem; font-weight: 500; line-height: 1.5; max-width: 860px; }
 
-/* Relatório da Aplicação */
+/* Custos da Aplicação */
 
 .linha-total th, .linha-total td { border-top: 2px solid var(--borda); }
 .lista-de-precos, .lista-simples { margin: 0; padding-left: 18px; color: var(--suave); font-size: 0.86rem; display: grid; gap: 8px; }

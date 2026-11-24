@@ -109,7 +109,7 @@ def test_a_faixa_de_simulado_esta_na_moldura() -> None:
 
 def test_tela_financeira_sem_nome_tecnico_nos_rotulos(layout_da_tela: Callable[[str], Any]) -> None:
     """Para quem lê de finanças: os nomes técnicos só aparecem em "De onde vem cada número"."""
-    layout = layout_da_tela("Relatório da Aplicação")
+    layout = layout_da_tela("Custos da Aplicação")
     textos = list(_textos(layout))
     # A lista do pé fica de fora: ela é o lugar dos nomes técnicos.
     lista = next(c for c in _componentes(layout) if "lista-de-fontes" in str(_props(c).get("className") or ""))
@@ -121,7 +121,7 @@ def test_tela_financeira_sem_nome_tecnico_nos_rotulos(layout_da_tela: Callable[[
 
 
 def test_tela_financeira_mostra_o_que_falta_e_os_avisos(layout_da_tela: Callable[[str], Any]) -> None:
-    texto = _texto(layout_da_tela("Relatório da Aplicação"))
+    texto = _texto(layout_da_tela("Custos da Aplicação"))
     for esperado in ("Servidores e rede", "Espera a fatura", "#230", "#340", "O que ainda não dá para medir", "Gasto de hoje, até"):
         assert esperado in texto, esperado
 
@@ -165,7 +165,7 @@ def test_clique_no_grafico_muda_o_filtro() -> None:
     from dash._callback_context import context_value
     from dash._utils import AttributeDict
 
-    pagina = next(p for p in dash.page_registry.values() if p["name"] == "Relatório da Aplicação")
+    pagina = next(p for p in dash.page_registry.values() if p["name"] == "Custos da Aplicação")
     modulo = __import__(pagina["module"], fromlist=["escolher_no_grafico"])
 
     def clicar(id_: str, clique: Any) -> Any:
@@ -232,7 +232,7 @@ def test_cada_periodo_mostra_numeros_proprios() -> None:
     """O defeito de 29/10: em 7 dias, 30 dias e mês, os três números saíam iguais aos de hoje."""
     import dash
 
-    pagina = next(p for p in dash.page_registry.values() if p["name"] == "Relatório da Aplicação")
+    pagina = next(p for p in dash.page_registry.values() if p["name"] == "Custos da Aplicação")
     tela = pagina["layout"].__globals__
 
     def indicadores(escolha: str) -> str:

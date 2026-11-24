@@ -100,7 +100,7 @@ CONSULTAS: dict[str, Consulta] = {
     "orquestrador": Consulta("os últimos 7 dias" + COM_DIA, UM_MINUTO, _dia_escolhido),
     # Relatório do dia
     "sistema_no_dia": Consulta("hoje, de 0h até agora" + COM_DIA, UM_MINUTO, _dia_escolhido),
-    # Relatório da Aplicação
+    # Custos da Aplicação
     "gasto_do_dia": Consulta("o dia pedido, de 0h a 24h em Brasília", UM_MINUTO, fim_do_dia),
     "gasto_do_mes": Consulta("o mês pedido, do dia 1 ao último dia, em Brasília", UM_MINUTO, fim_do_mes),
     # Hoje relê a cada 5 minutos: cada leitura varre o dia inteiro de logs.

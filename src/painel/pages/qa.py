@@ -6,7 +6,7 @@ defeito para acertar, sem repetir o que as outras telas já mostram. Por isso:
 - a contagem das execuções do CI ("Testes a cada mudança") fica na Agora, no
   Sistema e no Relatório do dia; aqui entra só o que o QA conferiu, conferência
   por conferência;
-- o gasto total do release fica no Relatório da Aplicação; aqui entra só o gasto de
+- o gasto total do release fica na tela Custos da Aplicação; aqui entra só o gasto de
   cada rodada de QA, contra o teto de US$ 0,10 por rodada.
 
 As duas rodadas de QA da Maria (maria-langgraph-pp #502): o ponta a ponta do CI,
@@ -281,7 +281,7 @@ def _dias(dados: LeiturasDoQA, tema: str | None) -> html.Section:
 NOTA_DO_PE = html.P(
     "O ponta a ponta roda no CI com o Verde, a IA e o email simulados, e por isso não gasta nada. O gasto de cada rodada "
     "da staging é o que o roteiro somou pelos tokens, no preço do Haiku, o teto seguro: o Qwen do release custa menos. "
-    "O gasto total do release fica no Relatório da Aplicação.",
+    "O gasto total do release fica na tela Custos da Aplicação.",
     className="nota-do-pe",
 )
 

@@ -25,7 +25,7 @@ TELAS = (
     ("Sistema", "Sistema", "servidor"),
     ("Infra", "Infra", "alerta"),
     ("Relatório do dia", "Relatório do dia", "arquivo"),
-    ("Relatório da Aplicação", "Relatório da Aplicação", "carteira"),
+    ("Custos da Aplicação", "Custos da Aplicação", "carteira"),
     ("Observatório da IA", "Observatório da IA", "ia"),
     ("QA", "QA", "certo"),
 )

@@ -459,7 +459,7 @@ class FonteSimulada:
         chamadas = int(chamadas * _parte_do_dia(dia, momento))
         return chamadas * 1_150, chamadas * 42, chamadas
 
-    # ── Relatório da Aplicação ────────────────────────────────────────────
+    # ── Custos da Aplicação ────────────────────────────────────────────
 
     def _gasto_do_dia(self, dia: date, momento: datetime) -> GastoDeIA:
         lido, escrito, _ = self._tokens_do_dia(dia, momento)
