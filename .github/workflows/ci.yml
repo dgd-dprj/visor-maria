@@ -91,9 +91,11 @@ jobs:
           docker run -d --name painel-login -p 8051:8050 visor-maria:ci
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost:8050/ > /dev/null && curl -s -o /dev/null http://localhost:8051/login; then
-              for tela in /credencial /atendimento /fluxos /sistema /infra /dia /aplicacao /ia /qa; do
+              for tela in /credencial /atendimento /fluxos /sistema /dia /aplicacao /ia /qa; do
                 curl -fsS "http://localhost:8050$tela" > /dev/null
               done
+              # A Infra virou parte do Sistema (24/11): o endereço antigo leva a ele, com o filtro do link.
+              test "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' 'http://localhost:8050/infra?dia=hoje')" = "301 http://localhost:8050/sistema?dia=hoje"
               test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8051/login)" = 200
               test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8051/login/google)" = 503
               test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8051/)" = 302

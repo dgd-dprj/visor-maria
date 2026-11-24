@@ -13,6 +13,8 @@ from pathlib import Path
 
 import dash
 from dash import ALL, Dash, Input, Output, State, callback, clientside_callback, dcc, html
+from flask import redirect, request
+from werkzeug.wrappers import Response
 
 from painel import login, navegador
 from painel.componentes.cabecalho import TEMAS
@@ -22,6 +24,7 @@ from painel.dados.telas import aquecer
 
 PASTA = Path(__file__).parent
 ATUALIZACAO_MS = 60_000
+ENDERECO_DA_INFRA, ENDERECO_DO_SISTEMA = "/infra", "/sistema"
 
 # Archivo é a fonte do painel (painel-maria-LEIA.md, confirmada em 26/10); a mono,
 # JetBrains Mono, é provisória. Sem internet, o CSS cai nas fontes do sistema.
@@ -62,6 +65,17 @@ app = Dash(
     suppress_callback_exceptions=True,
 )
 server = app.server
+
+
+# A tela Infra virou parte do Sistema em 24/11 (docs/decisoes.md): quem tem o endereço
+# antigo salvo cai no Sistema, com o mesmo filtro de dia do link (?dia=...).
+def infra_virou_sistema() -> Response:
+    consulta = request.query_string.decode()
+    return redirect(ENDERECO_DO_SISTEMA + (f"?{consulta}" if consulta else ""), code=301)
+
+
+server.add_url_rule(ENDERECO_DA_INFRA, "infra_virou_sistema", infra_virou_sistema)
+
 
 # Login com a conta Google, só para os e-mails da lista (login.py). Ligado na imagem
 # Docker (PAINEL_LOGIN=cognito); rodando na máquina, sem a variável, fica desligado.

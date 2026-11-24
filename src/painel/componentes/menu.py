@@ -4,7 +4,8 @@ Acima de 900 px a barra fica fixa à esquerda. Abaixo disso some, e o botão no
 topo abre a barra por cima da tela, com um fundo escuro que fecha ao toque. Abrir
 e fechar roda no navegador (painel.js), sem ida ao servidor.
 
-As dez telas estão sempre no menu (a Infra entrou em 10/11, o QA em 16/11). As que ainda não foram construídas aparecem
+As nove telas estão sempre no menu (o QA entrou em 16/11; a Infra, de 10/11, virou parte do
+Sistema em 24/11, e o endereço /infra leva a ele). As que ainda não foram construídas aparecem
 desativadas, sem link, até a Agora ser aprovada.
 """
 
@@ -23,7 +24,6 @@ TELAS = (
     ("Atendimento", "Atendimento", "conversa"),
     ("Fluxos", "Fluxos", "fluxo"),
     ("Sistema", "Sistema", "servidor"),
-    ("Infra", "Infra", "alerta"),
     ("Relatório do dia", "Relatório do dia", "arquivo"),
     ("Custos da Aplicação", "Custos da Aplicação", "carteira"),
     ("Observatório da IA", "Observatório da IA", "ia"),

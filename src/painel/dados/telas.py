@@ -52,7 +52,6 @@ from painel.dados.modelo import (
     OcorrenciasDoPeriodo,
     Origem,
     ProblemaNoDia,
-    RecursosDoServico,
     Renovacao,
     RequisicoesPorHora,
     RespostasComErro,
@@ -230,43 +229,59 @@ def ler_credencial() -> LeiturasDaCredencial:
 
 @dataclass(frozen=True)
 class LeiturasDoSistema:
+    """A tela Sistema, com a Infra dentro desde 24/11: o ambiente do filtro na janela
+    (24 horas, ou o dia escolhido) e em 14 dias; e a última hora dos dois ambientes."""
+
     agora: datetime
+    # O dia, o começo da hora escolhida, ou None (as últimas 24 horas).
     dia: date | None
+    ambiente: Ambiente
     tempo: Leitura[TempoDeResposta]
     duracao_do_verde: Leitura[list[DuracaoDoVerde]]
     resultado_do_verde: Leitura[ResultadoDoVerde]
     erros: Leitura[RespostasComErro]
     tokens: Leitura[list[TokensDoDia]]
     rotinas: Leitura[list[Rotina]]
-    # Cada parte da arquitetura: os containers, o balanceador, o banco, o modelo, o WhatsApp e o gasto do dia.
-    ambiente: Ambiente = Ambiente.PRODUCAO
-    saude: Leitura[SaudeServico] | None = None
-    recursos: Leitura[RecursosDoServico] | None = None
-    pedidos: Leitura[list[RequisicoesPorHora]] | None = None
-    modelo: Leitura[list[DiaDoModelo]] | None = None
-    erros_da_ia: Leitura[list[ErroDaIA]] | None = None
-    envios: Leitura[list[EnvioDoWhatsapp]] | None = None
-    credencial: Leitura[Credencial] | None = None
-    resumo: Leitura[ResumoDoDia] | None = None
-    gasto: Leitura[GastoDeIA] | None = None
-    # A CPU e a latência p99 dos dois ambientes, hora a hora (o que o Grafana mostrava).
-    cpu_e_latencia: Leitura[list[CpuELatencia]] | None = None
+    # As requisições e os erros de servidor do balanceador, hora a hora.
+    pedidos: Leitura[list[RequisicoesPorHora]]
+    # O modelo de conversa e o gasto do dia (conta inteira), as funções de IA e o WhatsApp do ambiente.
+    modelo: Leitura[list[DiaDoModelo]]
+    gasto: Leitura[GastoDeIA]
+    erros_da_ia: Leitura[list[ErroDaIA]]
+    envios: Leitura[list[EnvioDoWhatsapp]]
+    # Onde cada conversa parou: quantas começaram e quantas ficaram sem checkpoint.
+    resumo: Leitura[ResumoDoDia]
+    # A CPU média e a latência p99 dos dois ambientes, hora a hora (o que o Grafana mostrava).
+    cpu_e_latencia: Leitura[list[CpuELatencia]]
+    # A infraestrutura do ambiente, hora a hora: na janela e nos 14 dias.
+    horas: Leitura[list[HoraDaInfra]]
+    dias: Leitura[list[HoraDaInfra]]
+    # "Saúde agora": as últimas 24 horas, os containers e a credencial, nos dois ambientes.
+    dos_dois: dict[Ambiente, Leitura[list[HoraDaInfra]]]
+    saude: dict[Ambiente, Leitura[SaudeServico]]
+    credenciais: dict[Ambiente, Leitura[Credencial]]
 
     def todas(self) -> list[Leitura[Any]]:
-        leituras: list[Leitura[Any]] = [self.tempo, self.duracao_do_verde, self.resultado_do_verde, self.erros, self.tokens, self.rotinas]
-        extras = (
-            self.saude,
-            self.recursos,
+        leituras: list[Leitura[Any]] = [
+            self.tempo,
+            self.duracao_do_verde,
+            self.resultado_do_verde,
+            self.erros,
+            self.tokens,
+            self.rotinas,
             self.pedidos,
             self.modelo,
+            self.gasto,
             self.erros_da_ia,
             self.envios,
-            self.credencial,
             self.resumo,
-            self.gasto,
             self.cpu_e_latencia,
-        )
-        return leituras + [x for x in extras if x is not None]
+            self.horas,
+            self.dias,
+        ]
+        for por_ambiente in (self.dos_dois, self.saude, self.credenciais):
+            leituras += por_ambiente.values()
+        return leituras
 
 
 def ler_sistema(ambiente: Ambiente, dia: date | None = None) -> LeiturasDoSistema:
@@ -276,33 +291,40 @@ def ler_sistema(ambiente: Ambiente, dia: date | None = None) -> LeiturasDoSistem
     tokens, rotinas = ler_ja(fonte.tokens_por_dia), ler_ja(fonte.rotinas)
     # O dia da leitura (com a hora escolhida, o dia dela), ou hoje: o gasto é contado por dia.
     no_dia = (dia.astimezone(FUSO).date() if isinstance(dia, datetime) else dia) or datetime.now(FUSO).date()
-    saude, recursos = ler_ja(partial(fonte.saude_servico, ambiente)), ler_ja(partial(fonte.recursos_do_servico, ambiente))
     pedidos, modelo = ler_ja(partial(fonte.requisicoes_por_hora, ambiente, dia)), ler_ja(fonte.saude_do_modelo)
     erros_da_ia, envios = ler_ja(partial(fonte.erros_da_ia, ambiente, dia or no_dia)), ler_ja(partial(fonte.envios_do_whatsapp, ambiente, dia or no_dia))
-    credencial, resumo = ler_ja(partial(fonte.credencial, ambiente)), ler_ja(partial(fonte.resumo_do_dia, ambiente, dia))
-    gasto_do_dia = ler_ja(partial(fonte.gasto_do_dia, no_dia))
+    resumo, gasto_do_dia = ler_ja(partial(fonte.resumo_do_dia, ambiente, dia)), ler_ja(partial(fonte.gasto_do_dia, no_dia))
     # Com a hora escolhida, o gráfico mostra o dia inteiro, com a hora em destaque.
     cpu_e_latencia = ler_ja(partial(fonte.cpu_e_latencia, no_dia if dia is not None else None))
+    # "Agora" é das últimas 24 horas, nos dois ambientes, com ou sem dia escolhido. Sem dia,
+    # a janela do ambiente do filtro é a mesma leitura: uma consulta só.
+    dos_dois = {a: ler_ja(partial(fonte.infra_por_hora, a)) for a in Ambiente}
+    horas = dos_dois[ambiente] if dia is None else ler_ja(partial(fonte.infra_por_hora, ambiente, dia))
+    dias = ler_ja(partial(fonte.infra_por_dia, ambiente))
+    saude = {a: ler_ja(partial(fonte.saude_servico, a)) for a in Ambiente}
+    credenciais = {a: ler_ja(partial(fonte.credencial, a)) for a in Ambiente}
     return LeiturasDoSistema(
         agora=datetime.now(FUSO),
         dia=dia,
+        ambiente=ambiente,
         tempo=tempo.result(),
         duracao_do_verde=duracao.result(),
         resultado_do_verde=resultado.result(),
         erros=erros.result(),
         tokens=tokens.result(),
         rotinas=rotinas.result(),
-        ambiente=ambiente,
-        saude=saude.result(),
-        recursos=recursos.result(),
         pedidos=pedidos.result(),
         modelo=modelo.result(),
+        gasto=gasto_do_dia.result(),
         erros_da_ia=erros_da_ia.result(),
         envios=envios.result(),
-        credencial=credencial.result(),
         resumo=resumo.result(),
-        gasto=gasto_do_dia.result(),
         cpu_e_latencia=cpu_e_latencia.result(),
+        horas=horas.result(),
+        dias=dias.result(),
+        dos_dois={a: f.result() for a, f in dos_dois.items()},
+        saude={a: f.result() for a, f in saude.items()},
+        credenciais={a: f.result() for a, f in credenciais.items()},
     )
 
 
@@ -348,40 +370,6 @@ def ler_atendimento(origem: Origem, dia: date | None = None) -> LeiturasDoAtendi
 def ler_ocorrencias(origem: Origem, dia: date | None = None) -> Leitura[OcorrenciasDoPeriodo]:
     """O quadro de problemas se refaz sozinho (os filtros dele ficam fora da área que o relógio refaz)."""
     return obter_fonte().ocorrencias(origem, dia)
-
-
-@dataclass(frozen=True)
-class LeiturasDaInfra:
-    """A tela Infra: o ambiente do filtro hora a hora (24 horas, ou o dia escolhido) e
-    em 14 dias; e a última hora dos dois ambientes, com os containers de agora."""
-
-    agora: datetime
-    ambiente: Ambiente
-    dia: date | None
-    horas: Leitura[list[HoraDaInfra]]
-    dias: Leitura[list[HoraDaInfra]]
-    dos_dois: dict[Ambiente, Leitura[list[HoraDaInfra]]]
-    saude: dict[Ambiente, Leitura[SaudeServico]]
-
-    def todas(self) -> list[Leitura[Any]]:
-        return [self.horas, self.dias, *self.dos_dois.values(), *self.saude.values()]
-
-
-def ler_infra(ambiente: Ambiente, dia: date | None = None) -> LeiturasDaInfra:
-    fonte = obter_fonte()
-    horas, dias = ler_ja(partial(fonte.infra_por_hora, ambiente, dia)), ler_ja(partial(fonte.infra_por_dia, ambiente))
-    # "Agora" é das últimas 24 horas, nos dois ambientes, com ou sem dia escolhido.
-    dos_dois = {a: ler_ja(partial(fonte.infra_por_hora, a)) for a in Ambiente}
-    saude = {a: ler_ja(partial(fonte.saude_servico, a)) for a in Ambiente}
-    return LeiturasDaInfra(
-        agora=datetime.now(FUSO),
-        ambiente=ambiente,
-        dia=dia,
-        horas=horas.result(),
-        dias=dias.result(),
-        dos_dois={a: f.result() for a, f in dos_dois.items()},
-        saude={a: f.result() for a, f in saude.items()},
-    )
 
 
 @dataclass(frozen=True)

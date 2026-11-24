@@ -41,6 +41,35 @@ tempo todo nas 88 horas de uso por mês, cerca de US$ 0,10. Como ela troca a
 `fluxos_por_dia`, que varria os mesmos 30 dias a cada 15 minutos, a tela passa a
 gastar menos com o histórico do que gastava.
 
+## 2026-11-24: Sistema e Infra numa tela só
+
+**Decisão (Nicole).** As telas Sistema e Infra viram uma tela só, a Sistema, em
+`/sistema`. As duas repetiam o mesmo número em lugares diferentes: a latência p99 do
+balanceador (no Sistema e na Infra), a CPU dos containers (média no Sistema, pico na
+Infra) e os erros (5xx do balanceador na coluna da direita do Sistema, 5xx e 4xx do
+CloudFront na Infra, 4xx e 5xx da aplicação no corpo do Sistema).
+
+**O que mudou.** A tela vai do resumo ao detalhe: a saúde agora de cada parte, nos dois
+ambientes, com o custo (a tabela da Infra e "Cada parte da arquitetura" juntas, uma linha
+por parte); o tempo de resposta (metade, nove em dez, a mais lenta e o prazo para a Tykhe,
+e o p99 por hora com o limite do alerta e o corte de 30 s do CloudFront); os containers
+(CPU média e no pico, memória no pico, reinícios e quantos estão no ar); os erros em
+camadas (entrada, balanceador e aplicação, com o 4xx de gente separado do de robô); o
+banco das conversas, com as conversas sem checkpoint; os serviços de fora (Bedrock, NAT
+e a Lambda do email ao NUDECON); o Verde; o histórico (14 dias, os trechos com problema
+e o hora a hora com os picos); e as entregas e rotinas. Saíram só as repetições: o
+gráfico p99 da Infra (fica o do Sistema, com os dois ambientes), o gráfico de CPU média
+do Sistema (entra no de containers) e os erros de servidor por hora da coluna da direita
+(foram para o corpo, junto das outras camadas de erro). A coluna da direita fica com o
+tempo de resposta em 14 dias. A Infra sai do menu, e o endereço `/infra` leva ao
+Sistema (301), com o filtro de dia do link. O texto do p99 dizia "nove em cada dez";
+o p99 é 99 em cada 100, e o texto foi corrigido.
+
+**Custo.** Nada novo: as mesmas consultas das duas telas. Sem dia escolhido, a janela do
+ambiente do filtro e a saúde agora usam a mesma leitura, e a CPU e memória de agora
+(`recursos_do_servico`), que só repetiam o pico, deixaram de ser lidas aqui (seguem na
+Agora). A credencial dos dois ambientes é a mesma leitura da Agora e da Credencial.
+
 ## 2026-11-24: login com a conta Google, só para os e-mails da lista
 
 **Decisão (Nicole).** O painel deixa de abrir para qualquer pessoa com o endereço:
