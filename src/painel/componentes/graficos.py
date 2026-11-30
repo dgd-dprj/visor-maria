@@ -32,16 +32,19 @@ CORES = {
         "azul": "#3bbfd8",
         "rosa": "#e05a8f",
     },
+    # Claro, o padrão desde o layout novo (27/11): a paleta da Nicole, #ffffff, #114e2f,
+    # #9b8748 e #ccc692, com as cores de estado de sempre (erro, atenção, informação).
     "claro": {
-        "texto": "#131a17",
-        "suave": "#5b665f",
-        "grade": "#e1e6e3",
-        "bom": "#1f9d5c",
-        "ruim": "#d6453a",
-        "atencao": "#b7791f",
-        "outro": "#a9b3ad",
-        "azul": "#1b8aa3",
-        "rosa": "#c23b72",
+        "texto": "#1d2a24",
+        "suave": "#55605a",
+        "grade": "#e6e9e2",
+        "bom": "#114e2f",
+        "ruim": "#b3261e",
+        "atencao": "#c98a12",
+        "outro": "#c9cec5",
+        "azul": "#2f6f8f",
+        "rosa": "#9b8748",
+        "dourado": "#9b8748",
     },
     "noturno": {
         "texto": "#e6d9c3",
@@ -55,7 +58,7 @@ CORES = {
         "rosa": "#d68aa3",
     },
 }
-TEMA_PADRAO = "escuro"
+TEMA_PADRAO = "claro"
 
 
 def cores(tema: str | None) -> dict[str, str]:

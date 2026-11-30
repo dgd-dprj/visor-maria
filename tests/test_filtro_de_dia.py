@@ -146,14 +146,18 @@ def test_o_que_foi_escolhido_fica_em_destaque_no_grafico() -> None:
     dias = [ONTEM - timedelta(days=1), ONTEM, HOJE]
     figura = go.Figure([go.Bar(x=dias, y=[1, 2, 3]), go.Bar(x=dias, y=[3, 2, 1])])
     filtro_de_dia.destacar(figura, Filtro(ONTEM, None, "recusadas"), None, ("aceitas", "recusadas"))
-    apagado = filtro_de_dia.APAGADO
-    assert list(figura.data[0].marker.opacity) == [apagado, apagado, apagado]
-    assert list(figura.data[1].marker.opacity) == [apagado, 1.0, apagado]
+    contorno = filtro_de_dia.LARGURA_DO_CONTORNO
+    # Nada fica apagado: o escolhido ganha contorno dourado.
+    assert all(trace.marker.opacity == 1.0 for trace in figura.data)
+    assert list(figura.data[0].marker.line.width) == [0, 0, 0]
+    assert list(figura.data[1].marker.line.width) == [0, contorno, 0]
+    assert figura.data[1].marker.line.color == filtro_de_dia.CONTORNO
     assert len(figura.layout.shapes) == 1
     horas = [datetime.combine(ONTEM, datetime.min.time(), tzinfo=FUSO).replace(hour=h) for h in (13, 14, 15)]
     figura = go.Figure(go.Bar(x=[13, 14, 15], y=[1, 2, 3], customdata=[h.isoformat() for h in horas]))
     filtro_de_dia.destacar_hora(figura, Filtro(ONTEM, 14))
-    assert list(figura.data[0].marker.opacity) == [apagado, 1.0, apagado]
+    assert figura.data[0].marker.opacity == 1.0
+    assert list(figura.data[0].marker.line.width) == [0, contorno, 0]
 
 
 # ── As telas no dia escolhido ─────────────────────────────────────────────

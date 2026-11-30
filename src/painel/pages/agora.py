@@ -943,7 +943,10 @@ def _fluxos(conversas: list[ConversasDoFluxo], tema: str | None, escolha: Filtro
             y=[nome_do_fluxo(f) for f in ordem],
             orientation="h",
             name=rotulo,
-            marker={"color": c[tom], "opacity": [1.0 if escolha.fluxo in (None, f) else filtro_de_dia.APAGADO for f in ordem]},
+            marker={
+                "color": c[tom],
+                "line": {"color": filtro_de_dia.CONTORNO, "width": [filtro_de_dia.LARGURA_DO_CONTORNO if escolha.fluxo == f else 0 for f in ordem]},
+            },
             customdata=[[rotulo, f"{filtro_de_dia.FLUXO}{f}"] for f in ordem],
             hovertemplate="%{y}: %{x} %{customdata[0]}<extra></extra>",
         )

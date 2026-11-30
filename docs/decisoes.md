@@ -2,6 +2,25 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-11-30: a base do layout novo
+
+**Decisão (Nicole).** O Visor começa a ganhar o layout novo desenhado no canvas
+(27/11), por partes. Esta primeira parte muda o que vale para todas as telas:
+
+- **Menu em duas visões:** Gestão (Relatório do dia, Atendimento, Custos da
+  Aplicação) e Técnica (Agora, Credencial, Fluxos, Sistema, Observatório da IA,
+  QA). Dois botões unidos por uma linha trocam a visão; ao abrir uma tela, o menu
+  mostra a visão dela. As telas do Padrão do canvas não entram.
+- **Paleta:** #ffffff, #114e2f, #9b8748 e #ccc692 no tema claro, que passa a ser o
+  padrão, com o menu verde-escuro. Quem já escolheu outro tema continua nele.
+- **Mês numa grade:** os 12 meses lado a lado, em vez da lista que abre.
+- **Seleção sem apagar:** o que foi clicado num gráfico ganha contorno dourado (ou
+  linha mais grossa) e o resto fica como está. Tela "apagada" parecia quebrada.
+
+**O que fica para as próximas partes:** as telas novas da Gestão (Visão geral com
+todas as aplicações, uma tela por aplicação, Desempenho do atendimento) e da
+Técnica (Notificações, Governança, Conectores, Skills, Publicações).
+
 ## 2026-11-24: o histórico dos fluxos
 
 **Decisão (Nicole).** Na tela Fluxos, o quadro "Histórico, conversas por dia" dá

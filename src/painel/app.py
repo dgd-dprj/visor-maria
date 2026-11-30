@@ -133,6 +133,22 @@ clientside_callback(
 )
 
 clientside_callback(
+    navegador.TROCAR_VISAO,
+    Output("visao", "data"),
+    Output("menu-gestao", "className"),
+    Output("menu-tecnica", "className"),
+    Output("visao-gestao", "className"),
+    Output("visao-tecnica", "className"),
+    Output("visao-gestao", "aria-pressed"),
+    Output("visao-tecnica", "aria-pressed"),
+    Input("visao-gestao", "n_clicks"),
+    Input("visao-tecnica", "n_clicks"),
+    Input("url", "pathname"),
+    State("visao", "data"),
+    State("visao-caminhos", "data"),
+)
+
+clientside_callback(
     navegador.MARCAR_TELA_ATUAL,
     Output({"tipo": "menu-link", "caminho": ALL}, "className"),
     Input("url", "pathname"),

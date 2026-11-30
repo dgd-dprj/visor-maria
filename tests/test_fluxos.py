@@ -391,11 +391,11 @@ def test_o_historico_vazio_e_com_falha_tem_texto_proprio() -> None:
     tela = _da_tela()
     agora = datetime.now(FUSO)
     fonte = fontes.fonte_historico_dos_fluxos(Ambiente.PRODUCAO)
-    vazio = Leitura(None, Estado.VAZIO, fonte, agora)
+    vazio: Leitura[Any] = Leitura(None, Estado.VAZIO, fonte, agora)
     miolo, opcoes, placeholder = tela["conteudo_do_historico"](vazio, agora, None, Filtro(), 7, None)
     assert "Nenhuma conversa começou nos últimos 7 dias neste ambiente." in " ".join(_textos(miolo))
     assert opcoes == [] and placeholder == "Nenhum fluxo"
-    falha = Leitura(None, Estado.INDISPONIVEL, fonte, agora, "A fonte não respondeu.")
+    falha: Leitura[Any] = Leitura(None, Estado.INDISPONIVEL, fonte, agora, "A fonte não respondeu.")
     miolo, _, _ = tela["conteudo_do_historico"](falha, agora, None, Filtro(), 7, None)
     assert [c for c in _componentes(miolo) if "texto-aviso" in _classes(c)]
     # O quadro inteiro, montado na tela, também tem a fonte e a hora.

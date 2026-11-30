@@ -62,6 +62,20 @@ def acao_em_breve(texto: str, nome_do_icone: str, motivo: str = "Tela em breve")
 TEXTOS_DA_LISTA = {"search": "Procurar um dia", "clear_search": "Limpar a busca", "no_options_found": "Nenhum dia com esse texto", "clear_selection": "Limpar"}
 
 
+def grade_de_meses(id_: str, opcoes: list[dict[str, str]], valor: str) -> dcc.RadioItems:
+    """Os meses lado a lado, do mais antigo ao mais novo ("set 2026"), num clique só,
+    no lugar da lista que abre (layout novo, 27/11). O valor é o mesmo: "2026-09"."""
+    curtas = [{"label": f"{o['label'][:3]} {o['value'][:4]}", "value": o["value"]} for o in reversed(opcoes)]
+    return dcc.RadioItems(
+        id=id_,
+        options=cast(Any, curtas),
+        value=valor,
+        className="grade-de-meses",
+        inputClassName="filtro-ambiente-entrada",
+        labelClassName="grade-de-meses-opcao",
+    )
+
+
 def filtro_de_periodo(id_: str, agora: datetime) -> html.Div:
     """Hoje, 7 dias, 30 dias ou uma data, com o período coberto escrito ao lado.
 
@@ -95,15 +109,7 @@ def filtro_de_periodo(id_: str, agora: datetime) -> html.Div:
                 hidden=True,
             ),
             html.Div(
-                dcc.Dropdown(
-                    id=f"{id_}-mes",
-                    options=cast(Any, opcoes_de_mes(agora)),
-                    value=f"{agora.astimezone(FUSO):%Y-%m}",
-                    clearable=False,
-                    searchable=False,
-                    labels=cast(Any, TEXTOS_DA_LISTA),
-                    className="filtro-data",
-                ),
+                grade_de_meses(f"{id_}-mes", opcoes_de_mes(agora), f"{agora.astimezone(FUSO):%Y-%m}"),
                 id=f"{id_}-caixa-do-mes",
                 className="filtro-data-caixa",
                 hidden=True,

@@ -33,7 +33,7 @@ from painel.componentes.blocos import (
     selo,
     texto_de_falha,
 )
-from painel.componentes.cabecalho import TEXTOS_DA_LISTA, cabecalho
+from painel.componentes.cabecalho import cabecalho, grade_de_meses
 from painel.componentes.filtro_de_dia import Filtro
 from painel.componentes.formato import (
     contagem,
@@ -367,15 +367,7 @@ def _periodo_dos_graficos(agora: datetime) -> html.Div:
                 labelClassName="filtro-ambiente-opcao",
             ),
             html.Div(
-                dcc.Dropdown(
-                    id=f"{ID_DO_PERIODO}-mes",
-                    options=cast(Any, meses),
-                    value=meses[0]["value"],
-                    clearable=False,
-                    searchable=False,
-                    labels=cast(Any, TEXTOS_DA_LISTA),
-                    className="filtro-data",
-                ),
+                grade_de_meses(f"{ID_DO_PERIODO}-mes", meses, meses[0]["value"]),
                 id=f"{ID_DO_PERIODO}-caixa-do-mes",
                 className="filtro-data-caixa",
                 hidden=True,

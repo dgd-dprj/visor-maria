@@ -184,7 +184,10 @@ def _fluxos(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.Sec
                 y=nomes,
                 orientation="h",
                 name=rotulo,
-                marker={"color": c[tom], "opacity": [1.0 if escolha.fluxo in (None, f) else filtro_de_dia.APAGADO for f in ordem]},
+                marker={
+                    "color": c[tom],
+                    "line": {"color": filtro_de_dia.CONTORNO, "width": [filtro_de_dia.LARGURA_DO_CONTORNO if escolha.fluxo == f else 0 for f in ordem]},
+                },
                 # O fluxo de cada barra: o clique filtra a tela por ele.
                 customdata=[[rotulo, f"{filtro_de_dia.FLUXO}{f}"] for f in ordem],
                 hovertemplate="%{y}: %{x} %{customdata[0]}<extra></extra>",
@@ -250,12 +253,12 @@ def _triagem(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.Se
                 continue
             rotulo, tom = NOME_DA_SAIDA[r.saida]
             folha = nome_do_fluxo(r.alvo) if r.saida is SaidaDaTriagem.IDENTIFICOU else f"Tykhe: {nome_do_tipo_de_caso(r.alvo)}"
-            # O fluxo escolhido fica aceso; os outros caminhos, apagados.
+            # O fluxo escolhido fica mais forte; os outros caminhos continuam visíveis.
             aceso = escolha.fluxo is None or (r.saida is SaidaDaTriagem.IDENTIFICOU and r.alvo == escolha.fluxo)
             fontes_.append(no(rotulo, c[tom]))
             alvos.append(no(folha, c[tom]))
             valores.append(r.vezes)
-            cores_das_ligacoes.append(_rgba(c[tom], 0.45 if aceso else 0.1))
+            cores_das_ligacoes.append(_rgba(c[tom], 0.6 if aceso and escolha.fluxo else 0.4))
         figura = go.Figure(
             go.Sankey(
                 node={"label": nos, "color": cores_dos_nos, "pad": 14, "thickness": 14, "line": {"width": 0}},
@@ -437,8 +440,7 @@ def _linhas_por_fluxo(linhas: list[ConversasNoDia], dias: list[date], tema: str 
             y=contas,
             mode="lines+markers",
             name=historico.nome(fluxo),
-            line={"color": c[_tom_da_serie(n, fluxo)], "width": 3 if aceso else 1},
-            opacity=1.0 if aceso else filtro_de_dia.APAGADO,
+            line={"color": c[_tom_da_serie(n, fluxo)], "width": 4 if aceso and escolha.fluxo else 2},
             marker={"size": 6},
             customdata=[historico.nome(fluxo)] * len(dias),
             hovertemplate="%{x|%d/%m}, %{customdata}: %{y} conversas<extra></extra>",
@@ -671,8 +673,7 @@ def _resolucao(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.
                 mode="lines+markers",
                 connectgaps=True,
                 name=nome_do_fluxo(fluxo),
-                line={"color": c[CORES_EM_ORDEM[n % len(CORES_EM_ORDEM)]], "width": 3 if escolha.fluxo in (None, fluxo) else 1},
-                opacity=1.0 if escolha.fluxo in (None, fluxo) else filtro_de_dia.APAGADO,
+                line={"color": c[CORES_EM_ORDEM[n % len(CORES_EM_ORDEM)]], "width": 4 if escolha.fluxo == fluxo else 2},
                 marker={"size": 8},
                 customdata=[nome_do_fluxo(fluxo)] * len(todos_os_dias),
                 hovertemplate="%{x|%d/%m}, %{customdata}: %{y}% resolvidos pela Maria<extra></extra>",
