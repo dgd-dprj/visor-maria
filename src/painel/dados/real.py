@@ -90,6 +90,7 @@ from painel.dados.modelo import (
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
     RequisicoesPorHora,
@@ -1495,6 +1496,27 @@ class FonteReal:
             return RecursosDoServico(cpu[0], cpu[1], memoria[0], memoria[1])
 
         return self._ler(fontes.fonte_recursos_do_servico(ambiente), gerar)
+
+    def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]:
+        """As outras aplicações da DGD pelas métricas: chamadas e erros das funções em 7 dias,
+        e se o banco mandou métrica na última hora (banco parado não manda)."""
+
+        def gerar(agora: datetime) -> list[RecursoDaAplicacao]:
+            inicio = agora - timedelta(days=fontes.DIAS_DAS_APLICACOES)
+            recursos = []
+            for aplicacao, tipo, nome, regiao in fontes.RECURSOS_DAS_APLICACOES:
+                if tipo == "funcao":
+                    dimensoes = [{"Name": "FunctionName", "Value": nome}]
+                    chamadas = sum(v for _, v in self._serie("AWS/Lambda", "Invocations", dimensoes, "Sum", 86400, inicio, agora, regiao))
+                    erros = sum(v for _, v in self._serie("AWS/Lambda", "Errors", dimensoes, "Sum", 86400, inicio, agora, regiao))
+                    recursos.append(RecursoDaAplicacao(aplicacao, tipo, nome, chamadas=int(chamadas), erros=int(erros)))
+                else:
+                    dimensoes = [{"Name": "DBInstanceIdentifier", "Value": nome}]
+                    serie = self._serie("AWS/RDS", "CPUUtilization", dimensoes, "Average", 300, agora - timedelta(hours=1), agora, regiao)
+                    recursos.append(RecursoDaAplicacao(aplicacao, tipo, nome, no_ar=bool(serie)))
+            return recursos
+
+        return self._ler(fontes.fonte_aplicacoes_da_dgd(), gerar)
 
     def alarmes(self) -> Leitura[list[Alarme]]:
         """Os alarmes de infra/alertas. Vazio enquanto o Terraform deles não for aplicado."""

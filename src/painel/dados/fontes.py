@@ -47,6 +47,7 @@ from painel.dados.modelo import (
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
     RequisicoesPorHora,
@@ -366,6 +367,31 @@ def fonte_recursos_do_servico(ambiente: Ambiente) -> Fonte:
         curto="ECS",
         nome="CPU e memória usadas pelo serviço, como parte do que a tarefa reserva",
         identificador=f"ECS/ContainerInsights CpuUtilized, CpuReserved, MemoryUtilized e MemoryReserved, serviço {SERVICO_ECS[ambiente]}",
+        atraso="cerca de 1 minuto",
+    )
+
+
+# As peças das outras aplicações da DGD que as métricas da conta mostram (varredura de
+# 27/11, conferida em 30/11 pelo ListMetrics): (aplicação, tipo, nome, região). O Visor
+# só lê as métricas delas; a Autoriza Maria não aparece em nenhuma.
+RECURSOS_DAS_APLICACOES: tuple[tuple[str, str, str, str], ...] = (
+    ("email", "funcao", "maria-email-nudecon", "us-east-1"),
+    ("coilab", "funcao", "coilab-api-prod-api", "us-east-1"),
+    ("coilab", "funcao", "coilab-pre-authentication", "us-east-1"),
+    ("coilab", "banco", "coilab-db", "us-east-1"),
+    ("paineis", "banco", "db-dashboards", "us-east-1"),
+    ("maria", "banco", BANCO[Ambiente.PRODUCAO], REGIAO[Ambiente.PRODUCAO]),
+)
+DIAS_DAS_APLICACOES = 7
+
+
+def fonte_aplicacoes_da_dgd() -> Fonte:
+    return Fonte(
+        curto="métricas da conta",
+        nome=f"Chamadas e erros das funções nos últimos {DIAS_DAS_APLICACOES} dias e se cada banco está no ar, das outras aplicações da DGD",
+        identificador="AWS/Lambda Invocations e Errors; AWS/RDS CPUUtilization; "
+        + ", ".join(nome for _, _, nome, _ in RECURSOS_DAS_APLICACOES)
+        + "; regiões us-east-1 e sa-east-1",
         atraso="cerca de 1 minuto",
     )
 
@@ -733,6 +759,9 @@ class FonteDeDados(Protocol):
 
     # Custos da Aplicação: atendimento humano
     def encaminhamentos_por_dia(self, ambiente: Ambiente) -> Leitura[list[EncaminhamentoNoDia]]: ...
+
+    # Visão geral: as outras aplicações da DGD, pelas métricas da conta
+    def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]: ...
 
     # Atendimento: cada problema, uma linha por ocorrência
     def ocorrencias(self, origem: Origem, dia: date | None = None) -> Leitura[OcorrenciasDoPeriodo]: ...

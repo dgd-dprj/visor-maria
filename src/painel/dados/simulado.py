@@ -69,6 +69,7 @@ from painel.dados.modelo import (
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
     RequisicoesPorHora,
@@ -700,6 +701,13 @@ class FonteSimulada:
             return [RequisicoesPorHora(h, self._sorteio("req", ambiente, h).randint(20, 260), 0) for h in horas]
 
         return self._ler(fontes.fonte_requisicoes_por_hora(ambiente, dia), gerar)
+
+    def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]:
+        def gerar(_: datetime) -> list[RecursoDaAplicacao]:
+            inventados = {"maria-email-nudecon": (20, 0), "coilab-api-prod-api": (6, 0), "coilab-pre-authentication": (9, 6)}
+            return [RecursoDaAplicacao(a, t, n, *inventados.get(n, (0, 0)), no_ar=t == "banco") for a, t, n, _ in fontes.RECURSOS_DAS_APLICACOES]
+
+        return self._ler(fontes.fonte_aplicacoes_da_dgd(), gerar)
 
     def recursos_do_servico(self, ambiente: Ambiente) -> Leitura[RecursosDoServico]:
         return self._ler(fontes.fonte_recursos_do_servico(ambiente), lambda _: RecursosDoServico(0.08, 0.41, 0.52, 0.61))

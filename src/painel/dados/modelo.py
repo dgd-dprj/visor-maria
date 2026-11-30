@@ -698,6 +698,20 @@ def destino_do_log(destino: str) -> Destino:
 
 
 @dataclass(frozen=True)
+class RecursoDaAplicacao:
+    """Uma peça de outra aplicação da DGD, lida pelas métricas da conta (Visão geral, 30/11).
+
+    Função: chamadas e erros nos últimos 7 dias. Banco: se mandou métrica na última hora."""
+
+    aplicacao: str
+    tipo: str  # "funcao" ou "banco"
+    nome: str
+    chamadas: int = 0
+    erros: int = 0
+    no_ar: bool = False
+
+
+@dataclass(frozen=True)
 class EncaminhamentoNoDia:
     """Atendimentos que terminaram num dia, por fluxo ("" na triagem), destino e motivo."""
 

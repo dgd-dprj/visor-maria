@@ -138,6 +138,7 @@ CONSULTAS: dict[str, Consulta] = {
     # aberta não varrer 30 dias de logs a cada volta do relógio.
     "problemas_por_dia": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),
     "encaminhamentos_por_dia": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),
+    "aplicacoes_da_dgd": Consulta("os últimos 7 dias das funções e a última hora dos bancos", QUINZE_MINUTOS),
     # Atendimento, problemas e defeitos: cada leitura são duas ou três consultas ao
     # trecho inteiro da origem (cerca de 4 MB de logs por dia em produção, medido em 10/11).
     "ocorrencias": Consulta("o trecho da origem, como em resumo_do_periodo" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),

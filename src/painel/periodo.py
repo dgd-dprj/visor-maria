@@ -1,4 +1,4 @@
-"""O filtro de dia das telas: Hoje, 7 dias, 30 dias ou uma data específica.
+"""O filtro de dia das telas: Hoje, 7, 15 ou 30 dias, o mês ou uma data específica.
 
 O cabeçalho de toda tela diz o período que ela cobre ("26/10, de 0h às 15:40").
 Na tela financeira, os três gastos e as barras por dia ficam ancorados no último
@@ -24,6 +24,7 @@ DIAS_PARA_TRAS = 365
 class Escolha(StrEnum):
     HOJE = "hoje"
     SETE_DIAS = "7dias"
+    QUINZE_DIAS = "15dias"
     TRINTA_DIAS = "30dias"
     MES = "mes"
     DATA = "data"
@@ -32,6 +33,7 @@ class Escolha(StrEnum):
 ROTULOS = {
     Escolha.HOJE: "Hoje",
     Escolha.SETE_DIAS: "7 dias",
+    Escolha.QUINZE_DIAS: "15 dias",
     Escolha.TRINTA_DIAS: "30 dias",
     Escolha.MES: "Mês",
     Escolha.DATA: "Data específica",
@@ -64,6 +66,8 @@ def montar(escolha: str | None, data: str | None, agora: datetime, mes: str | No
         qual = Escolha.HOJE
     if qual is Escolha.SETE_DIAS:
         return Periodo(qual, hoje - timedelta(days=6), hoje, agora)
+    if qual is Escolha.QUINZE_DIAS:
+        return Periodo(qual, hoje - timedelta(days=14), hoje, agora)
     if qual is Escolha.TRINTA_DIAS:
         return Periodo(qual, hoje - timedelta(days=29), hoje, agora)
     if qual is Escolha.DATA:
