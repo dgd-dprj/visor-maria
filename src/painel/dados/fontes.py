@@ -72,10 +72,15 @@ from painel.dados.modelo import (
 # Virgínia foi desligado (maria-langgraph-pp, docs/infra-sa-east-1.md, #463 e #500).
 # A produção roda nas duas regiões desde 26/11 e, desde 27/11, quase só em São Paulo
 # (#509 da Maria): os logs de produção são lidos das duas e somados (GRUPOS_DE_LOGS).
-# As métricas de servidor (CPU, memória, pedidos) seguem só na Virgínia por enquanto.
-REGIAO = {Ambiente.PRODUCAO: "us-east-1", Ambiente.RELEASE: "sa-east-1"}
+# As métricas de servidor (CPU, memória, pedidos, banco, NAT, IA) da produção são lidas em
+# São Paulo desde 30/11 (maria-langgraph-pp, infra/terraform-sp/prod.tf): o serviço
+# api-prod-sp, no mesmo cluster, balanceador, banco, proxy e NAT do release. Os dias antes
+# de 26/11 dessas métricas ficaram na Virgínia e não aparecem nos gráficos de servidor.
+REGIAO = {Ambiente.PRODUCAO: "sa-east-1", Ambiente.RELEASE: "sa-east-1"}
 # O CloudFront e a Lambda do e-mail mandam as métricas só para a Virgínia, nos dois ambientes.
 REGIAO_GLOBAL = "us-east-1"
+# Os alarmes de infra/alertas ficam onde a Maria roda, em São Paulo (30/11).
+REGIAO_DOS_ALARMES = "sa-east-1"
 GRUPO_PRODUCAO_VIRGINIA = "/ecs/maria-langgraph-pp/api"
 GRUPO_PRODUCAO_SP = "/ecs/maria-langgraph-pp-prod-sp/api"
 GRUPO_RELEASE = "/ecs/maria-langgraph-pp-release-sp/api"
@@ -90,10 +95,10 @@ GRUPO_DE_LOGS = {
     Ambiente.PRODUCAO: f"{GRUPO_PRODUCAO_VIRGINIA} e {GRUPO_PRODUCAO_SP}",
     Ambiente.RELEASE: GRUPO_RELEASE,
 }
-CLUSTER = {Ambiente.PRODUCAO: "maria-langgraph-pp", Ambiente.RELEASE: "maria-langgraph-pp-sp"}
-SERVICO_ECS = {Ambiente.PRODUCAO: "api", Ambiente.RELEASE: "api-release-sp"}
+CLUSTER = {Ambiente.PRODUCAO: "maria-langgraph-pp-sp", Ambiente.RELEASE: "maria-langgraph-pp-sp"}
+SERVICO_ECS = {Ambiente.PRODUCAO: "api-prod-sp", Ambiente.RELEASE: "api-release-sp"}
 TARGET_GROUP = {
-    Ambiente.PRODUCAO: "maria-langgraph-pp-api",
+    Ambiente.PRODUCAO: "maria-langgraph-pp-prod-sp",
     Ambiente.RELEASE: "maria-langgraph-pp-release-sp",
 }
 LOGS_DO = {Ambiente.PRODUCAO: "logs de produção", Ambiente.RELEASE: "logs do release"}
@@ -102,16 +107,21 @@ REGISTRO_DO = {Ambiente.PRODUCAO: "registro da aplicação em produção", Ambie
 # A infraestrutura de cada ambiente (levantamento de 10/11, pelas métricas): a
 # distribuição do CloudFront de produção teve 4.107 pedidos em 7 dias, e a do release, 286.
 # A do release em São Paulo é a de cloudfront.tf (api_https_url_release_sp), em uso desde 16/11.
-DISTRIBUICAO = {Ambiente.PRODUCAO: "E3AYMLBF0ZRZL3", Ambiente.RELEASE: "E1ZY4LVRDV8EK3"}
-BANCO = {Ambiente.PRODUCAO: "maria-chat-prod-pg", Ambiente.RELEASE: "maria-chat-sp-pg"}
-PROXY_DO_BANCO = {Ambiente.PRODUCAO: "maria-chat-prod-proxy", Ambiente.RELEASE: "maria-chat-sp-proxy"}
-SAIDA_NAT = {Ambiente.PRODUCAO: "nat-0dc2b3f3dc8a5d353", Ambiente.RELEASE: "nat-02426cb2130abd20b"}
+# A produção em São Paulo (30/11): a distribuição "producao em Sao Paulo (Tykhe)"; o banco,
+# o proxy e a saída NAT são os mesmos do release (bancos diferentes na mesma instância).
+DISTRIBUICAO = {Ambiente.PRODUCAO: "E15UCXS2V6UD8I", Ambiente.RELEASE: "E1ZY4LVRDV8EK3"}
+BANCO = {Ambiente.PRODUCAO: "maria-chat-sp-pg", Ambiente.RELEASE: "maria-chat-sp-pg"}
+PROXY_DO_BANCO = {Ambiente.PRODUCAO: "maria-chat-sp-proxy", Ambiente.RELEASE: "maria-chat-sp-proxy"}
+SAIDA_NAT = {Ambiente.PRODUCAO: "nat-02426cb2130abd20b", Ambiente.RELEASE: "nat-02426cb2130abd20b"}
 # Uma função só, na Virgínia, para os dois ambientes.
 FUNCAO_DO_EMAIL = "maria-email-nudecon"
 # O modelo da produção, que a tela financeira cobra.
 MODELO_DE_CHAT = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
-# Em São Paulo, o release usa o Qwen, para a inferência ficar no Brasil (terraform-sp, bedrock_model_id).
-MODELO_DO = {Ambiente.PRODUCAO: MODELO_DE_CHAT, Ambiente.RELEASE: "qwen.qwen3-vl-235b-a22b"}
+# Em São Paulo, o release e a produção usam o Qwen, para a inferência ficar no Brasil
+# (terraform-sp, bedrock_model_id, o mesmo padrão nos dois). Nenhum modelo da Anthropic
+# aparece nas métricas do Bedrock de São Paulo (30/11). A tela financeira ainda cobra o
+# MODELO_DE_CHAT da Virgínia: trocar a conta do custo para o Qwen é outro passo.
+MODELO_DO = {Ambiente.PRODUCAO: "qwen.qwen3-vl-235b-a22b", Ambiente.RELEASE: "qwen.qwen3-vl-235b-a22b"}
 MODELO_DE_EMBEDDING = "amazon.titan-embed-text-v2:0"
 
 # O Logs Insights cobra pelo que varre, e as telas ficam abertas o dia todo:

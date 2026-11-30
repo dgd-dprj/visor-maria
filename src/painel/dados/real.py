@@ -425,7 +425,7 @@ class FonteReal:
         self._github = github or GitHub()
         configuracao = Config(retries={"max_attempts": 3, "mode": "standard"}, max_pool_connections=20)
         # Um cliente por região: cada ambiente lê os logs e as métricas onde roda (fontes.REGIAO).
-        regioes = {*fontes.REGIAO.values(), fontes.REGIAO_GLOBAL}
+        regioes = {*fontes.REGIAO.values(), fontes.REGIAO_GLOBAL, fontes.REGIAO_DOS_ALARMES}
         sessoes = {r: boto3.Session(region_name=r) for r in regioes}
         self._logs_em = {r: s.client("logs", config=configuracao) for r, s in sessoes.items()}
         self._metricas_em = {r: s.client("cloudwatch", config=configuracao) for r, s in sessoes.items()}
@@ -1499,10 +1499,12 @@ class FonteReal:
     def alarmes(self) -> Leitura[list[Alarme]]:
         """Os alarmes de infra/alertas. Vazio enquanto o Terraform deles não for aplicado."""
 
+        cliente = self._metricas_em[fontes.REGIAO_DOS_ALARMES]
+
         def gerar(agora: datetime) -> list[Alarme] | None:
             descritos = [
                 a
-                for pagina in self._metricas.get_paginator("describe_alarms").paginate(AlarmNamePrefix=PREFIXO_DOS_ALARMES, AlarmTypes=["MetricAlarm"])
+                for pagina in cliente.get_paginator("describe_alarms").paginate(AlarmNamePrefix=PREFIXO_DOS_ALARMES, AlarmTypes=["MetricAlarm"])
                 for a in pagina["MetricAlarms"]
             ]
             alarmes = []
@@ -1516,7 +1518,7 @@ class FonteReal:
                 # disparos por semana.
                 historico = [
                     item
-                    for pagina in self._metricas.get_paginator("describe_alarm_history").paginate(
+                    for pagina in cliente.get_paginator("describe_alarm_history").paginate(
                         AlarmName=descrito["AlarmName"], HistoryItemType="StateUpdate", StartDate=agora - timedelta(days=7), EndDate=agora
                     )
                     for item in pagina["AlarmHistoryItems"]

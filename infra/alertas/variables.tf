@@ -1,7 +1,7 @@
 variable "regiao" {
-  description = "Região da conta da Maria."
+  description = "Região onde a Maria roda e onde ficam os alarmes (São Paulo desde 30/11)."
   type        = string
-  default     = "us-east-1"
+  default     = "sa-east-1"
 }
 
 variable "projeto_da_maria" {
