@@ -92,7 +92,9 @@ from painel.dados.modelo import (
     OcorrenciasDoPeriodo,
     Origem,
     OrigemNaoAtendida,
+    PedidoAberto,
     ProblemaNoDia,
+    Publicacao,
     RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
@@ -117,6 +119,8 @@ from painel.dados.modelo import (
     TrechoDeNaoEncontrado,
     UsoDaIA,
     ValidadeConferida,
+    VersaoNoAmbiente,
+    Versoes,
     alarme_do_nome,
     destino_do_log,
     somar_gastos,
@@ -1816,6 +1820,39 @@ class FonteReal:
             ]
 
         return self._ler(fontes.fonte_saude_do_modelo(), gerar)
+
+    def versoes(self) -> Leitura[Versoes]:
+        """Os 3 ramos da Maria (GitLab Flow: develop, staging e main), o que espera para subir,
+        as publicações em produção (pedidos que entraram na main) e os pedidos abertos. Os
+        merges na staging e na main são merges de verdade (30/11), então a comparação dos
+        ramos conta o que falta subir."""
+
+        def gerar(agora: datetime) -> Versoes:
+            ambientes = []
+            for nome, ramo in (("Desenvolvimento", "develop"), ("QA (homologação)", "staging"), ("Produção", "main")):
+                commit = self._github.json(f"branches/{ramo}")["commit"]
+                dados = commit["commit"]
+                quem = (commit.get("author") or {}).get("login") or dados["author"]["name"]
+                ambientes.append(
+                    VersaoNoAmbiente(nome, ramo, commit["sha"][:7], _hora_do_github(dados["committer"]["date"]), dados["message"].split("\n")[0][:160], quem)
+                )
+            para_qa = int(self._github.json("compare/staging...develop")["ahead_by"])
+            para_producao = int(self._github.json("compare/main...staging")["ahead_by"])
+            fechados = self._github.json("pulls", {"state": "closed", "base": "main", "sort": "updated", "direction": "desc", "per_page": 50})
+            publicacoes = sorted(
+                (
+                    Publicacao(p["number"], p["title"][:160], _hora_do_github(p["merged_at"]), p["user"]["login"])
+                    for p in fechados
+                    if p.get("merged_at") and _hora_do_github(p["merged_at"]) >= agora - timedelta(days=fontes.DIAS_DO_REGISTRO)
+                ),
+                key=lambda p: p.quando,
+                reverse=True,
+            )
+            abertos = self._github.json("pulls", {"state": "open", "sort": "created", "direction": "asc", "per_page": 50})
+            pedidos = tuple(PedidoAberto(p["number"], p["title"][:160], _hora_do_github(p["created_at"]), p["base"]["ref"]) for p in abertos)
+            return Versoes(tuple(ambientes), para_qa, para_producao, tuple(publicacoes), pedidos)
+
+        return self._ler(fontes.fonte_versoes(), gerar)
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]:
         def gerar(_: datetime) -> list[MudancaNaIA] | None:

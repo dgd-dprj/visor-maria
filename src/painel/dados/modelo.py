@@ -319,6 +319,47 @@ class GastoDeIA:
 
 
 @dataclass(frozen=True)
+class VersaoNoAmbiente:
+    """A versão de um ambiente da Maria: o último commit do ramo dele no GitHub."""
+
+    nome: str
+    ramo: str
+    sha: str
+    quando: datetime
+    mensagem: str
+    quem: str
+
+
+@dataclass(frozen=True)
+class Publicacao:
+    """Um pedido de mudança que entrou na main: uma publicação em produção."""
+
+    numero: int
+    titulo: str
+    quando: datetime
+    quem: str
+
+
+@dataclass(frozen=True)
+class PedidoAberto:
+    numero: int
+    titulo: str
+    aberto_em: datetime
+    ramo: str  # para onde vai: develop, staging ou main
+
+
+@dataclass(frozen=True)
+class Versoes:
+    """Onde está cada versão da Maria, o que espera para subir, o que foi publicado e o que está aberto (tela Versões e publicações, 30/11)."""
+
+    ambientes: tuple[VersaoNoAmbiente, ...]
+    para_qa: int  # commits na develop que a staging ainda não tem
+    para_producao: int  # commits na staging que a main ainda não tem
+    publicacoes: tuple[Publicacao, ...]
+    abertos: tuple[PedidoAberto, ...]
+
+
+@dataclass(frozen=True)
 class TokensDoModelo:
     """Tokens de um modelo numa região, pela métrica do Bedrock."""
 

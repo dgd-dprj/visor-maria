@@ -68,6 +68,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    Versoes,
 )
 
 # O release passou para São Paulo em 16/11, com os nomes terminados em -sp, e o da
@@ -480,6 +481,18 @@ def fonte_saude_do_modelo() -> Fonte:
     )
 
 
+def fonte_versoes() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome="Onde está cada versão da Maria, o que espera para subir, as publicações em produção e os pedidos abertos",
+        identificador=(
+            "GitHub, dgd-dprj/maria-langgraph-pp: ramos develop, staging e main; comparação staging...develop e main...staging; "
+            "pedidos de mudança fechados na main (30 dias) e abertos"
+        ),
+        atraso="minutos",
+    )
+
+
 def fonte_mudancas_na_ia() -> Fonte:
     return Fonte(
         curto="GitHub",
@@ -753,6 +766,8 @@ class FonteDeDados(Protocol):
     def saude_do_modelo(self) -> Leitura[list[DiaDoModelo]]: ...
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]: ...
+
+    def versoes(self) -> Leitura[Versoes]: ...
 
     def resumo_do_periodo(self, origem: Origem, dia: date | None = None) -> Leitura[ResumoDoPeriodo]: ...
 

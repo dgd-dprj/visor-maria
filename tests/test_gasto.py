@@ -198,7 +198,17 @@ def test_toda_tela_tem_a_coluna_da_direita(layout_da_tela: Callable[[str], Any])
 
     for nome, _, _ in TELAS:
         layout = layout_da_tela(nome)
-        if nome in ("Agora", "QA", "Todas as aplicações", "Visão geral", "Por aplicação", "Desempenho do atendimento", "Resultados", "Custos"):
+        if nome in (
+            "Agora",
+            "QA",
+            "Todas as aplicações",
+            "Visão geral",
+            "Por aplicação",
+            "Desempenho do atendimento",
+            "Resultados",
+            "Custos",
+            "Versões e publicações",
+        ):
             # A Agora (28/10) usa a largura toda: os gráficos de hora em hora pedem espaço.
             # As telas do layout novo (30/11) também, como no canvas.
             # O QA (16/11) também: as tabelas de defeitos e de rodadas pedem espaço.

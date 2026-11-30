@@ -71,7 +71,9 @@ from painel.dados.modelo import (
     OcorrenciasDoPeriodo,
     Origem,
     OrigemNaoAtendida,
+    PedidoAberto,
     ProblemaNoDia,
+    Publicacao,
     RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
@@ -97,6 +99,8 @@ from painel.dados.modelo import (
     UsoDaIA,
     ValidadeConferida,
     VersaoDoTom,
+    VersaoNoAmbiente,
+    Versoes,
 )
 from painel.dados.modelo import CasoDoTom as _CasoDoTom
 from painel.dados.modelo import NotaDoTom as _NotaDoTom
@@ -861,6 +865,36 @@ class FonteSimulada:
             return resultado
 
         return self._ler(fontes.fonte_saude_do_modelo(), gerar)
+
+    def versoes(self) -> Leitura[Versoes]:
+        def gerar(momento: datetime) -> Versoes:
+            def em(dias: int, hora: int) -> datetime:
+                return (momento - timedelta(days=dias)).replace(hour=hora, minute=0, second=0, microsecond=0)
+
+            ambientes = (
+                VersaoNoAmbiente(
+                    "Desenvolvimento",
+                    "develop",
+                    "df74a4a",
+                    em(0, 14),
+                    "Pessoa presa vai ao atendimento humano quando o processo não é da pessoa do RG",
+                    "pessoaum",
+                ),
+                VersaoNoAmbiente("QA (homologação)", "staging", "2c1def7", em(4, 12), "Merge da develop na staging", "pessoadois"),
+                VersaoNoAmbiente("Produção", "main", "d05dab6", em(4, 12), "Merge da staging na main", "pessoadois"),
+            )
+            publicacoes = (
+                Publicacao(557, "Versões dos fluxos e atalho de palavras curtas", em(4, 12), "pessoadois"),
+                Publicacao(516, "Produção em São Paulo e correções do Verde", em(14, 18), "pessoadois"),
+                Publicacao(494, "Assunto pelo flowId e listas numeradas", em(17, 16), "pessoaum"),
+            )
+            abertos = (
+                PedidoAberto(411, "Produção ainda não recebe as variáveis da função de email", em(26, 10), "develop"),
+                PedidoAberto(534, "Ingestão de documentos no RAG", em(12, 9), "develop"),
+            )
+            return Versoes(ambientes, 1, 0, publicacoes, abertos)
+
+        return self._ler(fontes.fonte_versoes(), gerar)
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]:
         return self._ler(

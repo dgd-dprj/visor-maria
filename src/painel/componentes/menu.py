@@ -52,7 +52,6 @@ EM_BREVE = frozenset(
     {
         "Skills",
         "Conectores de IA",
-        "Versões e publicações",
         "Acessos e mudanças",
         "Notificações",
     }
