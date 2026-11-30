@@ -240,9 +240,10 @@ CONVERSAS_POR_HORA = (
     ' (evento = "atendimento_finalizado" and ispresent(motivoHandoff)) as enc'
     " | stats sum(fin) as f, sum(cri) as c, sum(resp) as r, sum(enc) as e, min(@timestamp) as t by fluxoId, chatId"
     " | filter c > 0"
-    " | fields fromMillis(t - 10800000) as tl, (f > 0) as fim, (f > 0 and e > 0) as hum, (f = 0 and r = 0) as sem, (f = 0 and r > 0) as par"
-    " | stats count(*) as comecaram, sum(fim) as terminaram, sum(hum) as humano, sum(sem) as sem_resposta, sum(par) as pararam"
-    " by datefloor(tl, 1h) as hora, fluxoId"
+    " | fields fromMillis(t - 10800000) as tl, (f > 0) as fim, (f > 0 and e > 0) as hum, (f = 0 and r = 0) as sem, (f = 0 and r > 0) as par,"
+    " (f = 0 and r >= 1 and r <= 2) as par2, (f = 0 and r >= 3 and r <= 4) as par4"
+    " | stats count(*) as comecaram, sum(fim) as terminaram, sum(hum) as humano, sum(sem) as sem_resposta, sum(par) as pararam,"
+    " sum(par2) as pararam_ate2, sum(par4) as pararam_ate4 by datefloor(tl, 1h) as hora, fluxoId"
 )
 MOTIVOS_POR_HORA = (
     'filter evento = "atendimento_finalizado" and ispresent(motivoHandoff)'
@@ -1573,6 +1574,8 @@ class FonteReal:
                     _inteiro(linha, "humano"),
                     _inteiro(linha, "sem_resposta"),
                     _inteiro(linha, "pararam"),
+                    _inteiro(linha, "pararam_ate2"),
+                    _inteiro(linha, "pararam_ate4"),
                 )
                 for linha in fluxos
                 if linha.get("hora")

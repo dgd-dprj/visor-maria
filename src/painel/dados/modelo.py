@@ -713,6 +713,13 @@ class HoraDoFluxo:
     humano: int
     sem_resposta: int
     pararam: int
+    # Das que pararam depois de responder: com 1 ou 2 respostas, e com 3 ou 4 (o resto, 5 ou mais).
+    pararam_ate2: int = 0
+    pararam_ate4: int = 0
+
+    @property
+    def pararam_5_ou_mais(self) -> int:
+        return max(self.pararam - self.pararam_ate2 - self.pararam_ate4, 0)
 
 
 @dataclass(frozen=True)

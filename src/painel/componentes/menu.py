@@ -50,7 +50,6 @@ ENTRADA = (("Todas as aplicações", "Todas as aplicações", "grade"),)
 EM_BREVE = frozenset(
     {
         "Resultados",
-        "Desempenho do atendimento",
         "Skills",
         "Conectores de IA",
         "Versões e publicações",
