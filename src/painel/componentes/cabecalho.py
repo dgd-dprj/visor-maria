@@ -76,7 +76,7 @@ def grade_de_meses(id_: str, opcoes: list[dict[str, str]], valor: str) -> dcc.Ra
     )
 
 
-def filtro_de_periodo(id_: str, agora: datetime) -> html.Div:
+def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE) -> html.Div:
     """Hoje, 7 dias, 30 dias ou uma data, com o período coberto escrito ao lado.
 
     A data é uma lista de dias, e não o calendário do Dash: o calendário escreve
@@ -87,7 +87,7 @@ def filtro_de_periodo(id_: str, agora: datetime) -> html.Div:
             dcc.RadioItems(
                 id=id_,
                 options=cast(Any, [{"label": rotulo, "value": escolha.value} for escolha, rotulo in ROTULOS.items()]),
-                value=Escolha.HOJE.value,
+                value=inicial.value,
                 inline=True,
                 className="filtro-ambiente",
                 inputClassName="filtro-ambiente-entrada",

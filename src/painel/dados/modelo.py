@@ -385,6 +385,9 @@ NOME_DO_DESFECHO = {
     "falha_infra_verde": "Falha ao consultar o Verde",
     "dados_pessoa_nao_atendidos": "Pessoa fora do atendimento",
     "nome_nao_confirmado": "Nome não confirmado",
+    # Vistos nos logs de produção em novembro (tela Por aplicação, 30/11).
+    "rg_formato_invalido": "RG em formato inválido",
+    "processo_nao_vinculado_ao_rg": "Processo não ligado ao RG",
     # Violência doméstica e problemas com plano de saúde (release, levantamento de 28/10).
     "nao_e_vitima": "Não é a vítima",
     "municipio_nao_identificado": "Município não identificado",
@@ -698,6 +701,55 @@ def destino_do_log(destino: str) -> Destino:
 
 
 @dataclass(frozen=True)
+class HoraDoFluxo:
+    """As conversas que começaram numa hora (Brasília), num fluxo ("" na triagem), e como
+    cada uma terminou: concluída, atendimento humano, ou ainda sem fim (sem responder
+    nenhuma pergunta, ou parada depois de responder alguma)."""
+
+    hora: datetime
+    fluxo: str
+    comecaram: int
+    terminaram: int
+    humano: int
+    sem_resposta: int
+    pararam: int
+
+
+@dataclass(frozen=True)
+class ContagemNaHora:
+    """Uma contagem por hora e por chave: o motivo da ida ao atendimento humano (com o
+    fluxo), ou o resultado das consultas ao Verde ("aceitas", "recusadas", "outras")."""
+
+    hora: datetime
+    chave: str
+    n: int
+    fluxo: str = ""
+
+
+@dataclass(frozen=True)
+class MariaPorHora:
+    """Os 30 dias da Maria hora a hora, para a tela Por aplicação (layout novo, 30/11)."""
+
+    fluxos: tuple[HoraDoFluxo, ...]
+    motivos: tuple[ContagemNaHora, ...]
+    verde: tuple[ContagemNaHora, ...]
+
+
+@dataclass(frozen=True)
+class RecursoDaAplicacao:
+    """Uma peça de outra aplicação da DGD, lida pelas métricas da conta (Visão geral, 30/11).
+
+    Função: chamadas e erros nos últimos 7 dias. Banco: se mandou métrica na última hora."""
+
+    aplicacao: str
+    tipo: str  # "funcao" ou "banco"
+    nome: str
+    chamadas: int = 0
+    erros: int = 0
+    no_ar: bool = False
+
+
+@dataclass(frozen=True)
 class EncaminhamentoNoDia:
     """Atendimentos que terminaram num dia, por fluxo ("" na triagem), destino e motivo."""
 
@@ -756,6 +808,8 @@ TIPO_DO_MOTIVO: dict[str, TipoDeProblema] = {
     "rg_nao_encontrado": TipoDeProblema.IDENTIFICACAO,
     "cpf_nao_encontrado": TipoDeProblema.IDENTIFICACAO,
     "nome_nao_confirmado": TipoDeProblema.IDENTIFICACAO,
+    "rg_formato_invalido": TipoDeProblema.IDENTIFICACAO,
+    "processo_nao_vinculado_ao_rg": TipoDeProblema.IDENTIFICACAO,
     "assistido_nao_confirmado": TipoDeProblema.IDENTIFICACAO,
     "dados_nao_confirmados": TipoDeProblema.IDENTIFICACAO,
     "sem_numero_processo": TipoDeProblema.IDENTIFICACAO,

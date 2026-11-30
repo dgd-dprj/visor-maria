@@ -58,6 +58,7 @@ from painel.dados.modelo import (
     AlertaDeCodigo,
     Ambiente,
     Assunto,
+    ContagemNaHora,
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
@@ -81,15 +82,18 @@ from painel.dados.modelo import (
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
+    HoraDoFluxo,
     HorarioDaConferencia,
     IncidenteDeCredencial,
     Leitura,
+    MariaPorHora,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
     RequisicoesPorHora,
@@ -217,6 +221,38 @@ def _instante(texto: str) -> datetime:
     if texto.isdigit():
         return datetime.fromtimestamp(int(texto) / 1000, tz=UTC).astimezone(FUSO)
     return datetime.strptime(texto[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC).astimezone(FUSO)
+
+
+def _hora_no_fuso(texto: str) -> datetime:
+    """A hora de um `datefloor` sobre o instante menos 3 horas ("2026-11-20 14:00:00.000"):
+    o texto já é a hora de Brasília, só que escrito como UTC."""
+    return datetime.strptime(texto[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=FUSO)
+
+
+# A tela Por aplicação (30/11): 30 dias hora a hora são 720 horas, por fluxo ou por motivo.
+LIMITE_POR_HORA = 10000
+# Cada conversa conta na hora em que começou: terminou (com ou sem motivo de atendimento
+# humano), ou ainda não terminou, sem ter respondido nada ou depois de responder alguma pergunta.
+# Só contagens: o chatId agrupa, e nunca sai da consulta.
+CONVERSAS_POR_HORA = (
+    'filter evento in ["atendimento_criado", "resposta_recebida", "atendimento_finalizado"]'
+    ' | fields (evento = "atendimento_finalizado") as fin, (evento = "atendimento_criado") as cri, (evento = "resposta_recebida") as resp,'
+    ' (evento = "atendimento_finalizado" and ispresent(motivoHandoff)) as enc'
+    " | stats sum(fin) as f, sum(cri) as c, sum(resp) as r, sum(enc) as e, min(@timestamp) as t by fluxoId, chatId"
+    " | filter c > 0"
+    " | fields fromMillis(t - 10800000) as tl, (f > 0) as fim, (f > 0 and e > 0) as hum, (f = 0 and r = 0) as sem, (f = 0 and r > 0) as par"
+    " | stats count(*) as comecaram, sum(fim) as terminaram, sum(hum) as humano, sum(sem) as sem_resposta, sum(par) as pararam"
+    " by datefloor(tl, 1h) as hora, fluxoId"
+)
+MOTIVOS_POR_HORA = (
+    'filter evento = "atendimento_finalizado" and ispresent(motivoHandoff)'
+    " | stats count(*) as n by datefloor(@timestamp - 3h, 1h) as hora, fluxoId, motivoHandoff"
+)
+VERDE_POR_HORA = (
+    'filter evento = "verde_chamada"'
+    ' | stats sum(resultado = "sucesso") as aceitas, sum(status = 401 or status = 403) as recusadas, count(*) as total'
+    " by datefloor(@timestamp - 3h, 1h) as hora"
+)
 
 
 def _inteiro(linha: dict[str, str], campo: str) -> int:
@@ -1495,6 +1531,73 @@ class FonteReal:
             return RecursosDoServico(cpu[0], cpu[1], memoria[0], memoria[1])
 
         return self._ler(fontes.fonte_recursos_do_servico(ambiente), gerar)
+
+    def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]:
+        """As outras aplicações da DGD pelas métricas: chamadas e erros das funções em 7 dias,
+        e se o banco mandou métrica na última hora (banco parado não manda)."""
+
+        def gerar(agora: datetime) -> list[RecursoDaAplicacao]:
+            inicio = agora - timedelta(days=fontes.DIAS_DAS_APLICACOES)
+            recursos = []
+            for aplicacao, tipo, nome, regiao in fontes.RECURSOS_DAS_APLICACOES:
+                if tipo == "funcao":
+                    dimensoes = [{"Name": "FunctionName", "Value": nome}]
+                    chamadas = sum(v for _, v in self._serie("AWS/Lambda", "Invocations", dimensoes, "Sum", 86400, inicio, agora, regiao))
+                    erros = sum(v for _, v in self._serie("AWS/Lambda", "Errors", dimensoes, "Sum", 86400, inicio, agora, regiao))
+                    recursos.append(RecursoDaAplicacao(aplicacao, tipo, nome, chamadas=int(chamadas), erros=int(erros)))
+                else:
+                    dimensoes = [{"Name": "DBInstanceIdentifier", "Value": nome}]
+                    serie = self._serie("AWS/RDS", "CPUUtilization", dimensoes, "Average", 300, agora - timedelta(hours=1), agora, regiao)
+                    recursos.append(RecursoDaAplicacao(aplicacao, tipo, nome, no_ar=bool(serie)))
+            return recursos
+
+        return self._ler(fontes.fonte_aplicacoes_da_dgd(), gerar)
+
+    def maria_por_hora(self, ambiente: Ambiente) -> Leitura[MariaPorHora]:
+        """Os 30 dias da Maria hora a hora (tela Por aplicação), em três consultas ao mesmo tempo:
+        as conversas pela hora em que começaram, os motivos e o Verde pela hora em que aconteceram."""
+
+        def gerar(agora: datetime) -> MariaPorHora | None:
+            inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
+            with ThreadPoolExecutor(max_workers=3) as rodando:
+                fluxos, motivos, verde = rodando.map(
+                    lambda consulta: self._consultar([ambiente], inicio, agora, consulta, LIMITE_POR_HORA),
+                    (CONVERSAS_POR_HORA, MOTIVOS_POR_HORA, VERDE_POR_HORA),
+                )
+            horas = tuple(
+                HoraDoFluxo(
+                    _hora_no_fuso(linha["hora"]),
+                    linha.get("fluxoId", ""),
+                    _inteiro(linha, "comecaram"),
+                    _inteiro(linha, "terminaram"),
+                    _inteiro(linha, "humano"),
+                    _inteiro(linha, "sem_resposta"),
+                    _inteiro(linha, "pararam"),
+                )
+                for linha in fluxos
+                if linha.get("hora")
+            )
+            if not horas:
+                return None
+            por_motivo = tuple(
+                ContagemNaHora(_hora_no_fuso(linha["hora"]), linha.get("motivoHandoff", ""), _inteiro(linha, "n"), linha.get("fluxoId", ""))
+                for linha in motivos
+                if linha.get("hora")
+            )
+            do_verde: list[ContagemNaHora] = []
+            for linha in verde:
+                if not linha.get("hora"):
+                    continue
+                hora, aceitas, recusadas = _hora_no_fuso(linha["hora"]), _inteiro(linha, "aceitas"), _inteiro(linha, "recusadas")
+                outras = _inteiro(linha, "total") - aceitas - recusadas
+                do_verde += [ContagemNaHora(hora, chave, n) for chave, n in (("aceitas", aceitas), ("recusadas", recusadas), ("outras", outras)) if n > 0]
+            return MariaPorHora(
+                tuple(sorted(horas, key=lambda h: (h.hora, h.fluxo))),
+                tuple(sorted(por_motivo, key=lambda c: (c.hora, c.chave))),
+                tuple(sorted(do_verde, key=lambda c: (c.hora, c.chave))),
+            )
+
+        return self._ler(fontes.fonte_maria_por_hora(ambiente), gerar)
 
     def alarmes(self) -> Leitura[list[Alarme]]:
         """Os alarmes de infra/alertas. Vazio enquanto o Terraform deles não for aplicado."""

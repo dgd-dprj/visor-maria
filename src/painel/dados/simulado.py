@@ -36,6 +36,7 @@ from painel.dados.modelo import (
     AlertaDeCodigo,
     Ambiente,
     Assunto,
+    ContagemNaHora,
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
@@ -60,15 +61,18 @@ from painel.dados.modelo import (
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
+    HoraDoFluxo,
     HorarioDaConferencia,
     IncidenteDeCredencial,
     Leitura,
+    MariaPorHora,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
     RequisicoesPorHora,
@@ -700,6 +704,56 @@ class FonteSimulada:
             return [RequisicoesPorHora(h, self._sorteio("req", ambiente, h).randint(20, 260), 0) for h in horas]
 
         return self._ler(fontes.fonte_requisicoes_por_hora(ambiente, dia), gerar)
+
+    def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]:
+        def gerar(_: datetime) -> list[RecursoDaAplicacao]:
+            inventados = {"maria-email-nudecon": (20, 0), "coilab-api-prod-api": (6, 0), "coilab-pre-authentication": (9, 6)}
+            return [RecursoDaAplicacao(a, t, n, *inventados.get(n, (0, 0)), no_ar=t == "banco") for a, t, n, _ in fontes.RECURSOS_DAS_APLICACOES]
+
+        return self._ler(fontes.fonte_aplicacoes_da_dgd(), gerar)
+
+    def maria_por_hora(self, ambiente: Ambiente) -> Leitura[MariaPorHora]:
+        # O dia útil das 8h às 18h, com os picos às 10h e às 14h (como nos logs de novembro).
+        perfil = (0, 0, 0, 0, 0, 0, 0.2, 0.5, 1.5, 3, 4, 3.5, 2.5, 3, 3.8, 3.2, 2.6, 1.8, 0.9, 0.5, 0.3, 0.2, 0.1, 0.1)
+        motivos = {
+            PESSOA_PRESA: {"origem_processo_nao_suportada": 0.4, "rg_nao_encontrado": 0.3, "sem_numero_processo": 0.15, "falha_infra_verde": 0.1},
+            VIOLENCIA_DOMESTICA: {"nao_e_vitima": 0.5, "cpf_nao_encontrado": 0.5},
+            PLANO_DE_SAUDE: {"municipio_nao_identificado": 0.5, "renda_nao_entendida": 0.5},
+        }
+
+        def gerar(momento: datetime) -> MariaPorHora | None:
+            hoje = momento.date()
+            fluxos: list[HoraDoFluxo] = []
+            por_motivo: list[ContagemNaHora] = []
+            verde: list[ContagemNaHora] = []
+            for n in range(fontes.DIAS_DO_REGISTRO - 1, -1, -1):
+                d = hoje - timedelta(days=n)
+                semana = 1.0 if d.weekday() < 5 else 0.3
+                for h, peso in enumerate(perfil):
+                    hora = datetime(d.year, d.month, d.day, h, tzinfo=FUSO)
+                    if hora > momento:
+                        break
+                    consultas = 0
+                    for fluxo, por_dia in self._fluxos(ambiente).items():
+                        sorteio = self._sorteio("por-hora", ambiente, fluxo, hora)
+                        comecaram = round(por_dia * semana * peso / sum(perfil) * sorteio.uniform(0.5, 1.5))
+                        if not comecaram:
+                            continue
+                        sem_resposta = sorteio.choice((0, 0, 0, 1)) if comecaram > 2 else 0
+                        pararam = round(comecaram * 0.06)
+                        terminaram = comecaram - sem_resposta - pararam
+                        humano = round(terminaram * 0.82)
+                        fluxos.append(HoraDoFluxo(hora, fluxo, comecaram, terminaram, humano, sem_resposta, pararam))
+                        por_motivo += [ContagemNaHora(hora, m, round(humano * p), fluxo) for m, p in motivos[fluxo].items() if round(humano * p)]
+                        consultas += round(comecaram * 1.6)
+                    if consultas:
+                        # Uma semana com a credencial recusada, como a de 19 a 24/11.
+                        recusadas = round(consultas * 0.4) if 6 <= n <= 10 else 0
+                        verde += [ContagemNaHora(hora, "aceitas", consultas - recusadas)]
+                        verde += [ContagemNaHora(hora, "recusadas", recusadas)] if recusadas else []
+            return MariaPorHora(tuple(fluxos), tuple(por_motivo), tuple(verde)) if fluxos else None
+
+        return self._ler(fontes.fonte_maria_por_hora(ambiente), gerar)
 
     def recursos_do_servico(self, ambiente: Ambiente) -> Leitura[RecursosDoServico]:
         return self._ler(fontes.fonte_recursos_do_servico(ambiente), lambda _: RecursosDoServico(0.08, 0.41, 0.52, 0.61))
