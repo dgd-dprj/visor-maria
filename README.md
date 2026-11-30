@@ -15,17 +15,17 @@ da leitura ao lado:
 | Credencial do Verde | Está valendo, e por quanto tempo? | `/credencial` |
 | Atendimento | Como as conversas terminam? E cada problema, uma linha por ocorrência | `/atendimento` |
 | Fluxos | Por onde as conversas passam, e onde travam? | `/fluxos` |
-| Sistema | Por que está assim? | `/sistema` |
-| Infra | A infraestrutura está estável? | `/infra` |
+| Sistema | Está estável, e por que está assim? Cada parte da infraestrutura, nos dois ambientes (a antiga Infra, desde 24/11; `/infra` leva para cá) | `/sistema` |
 | Relatório do dia | Como foi o dia? | `/dia` |
-| Relatório da Aplicação | De onde vem o gasto, em que dia e em que mês? | `/aplicacao` |
+| Custos da Aplicação | De onde vem o gasto, em que dia e em que mês? | `/aplicacao` |
 | Observatório da IA | A IA está respondendo bem, e onde ela erra? | `/ia` |
 | QA | O QA está pegando os defeitos, e quanto custa? | `/qa` |
 
 > **Estado em 28/10/2026:** as oito telas leem **dados reais** (CloudWatch e
 > GitHub), com as credenciais de quem roda o painel. Toda tela tem, à direita,
-> a coluna "Mais sinais" (embaixo, em tela menor que 1600 px), menos a Agora, a Infra e o QA,
-> que usam a largura toda (a Infra entrou em 10/11; o QA, em 16/11, só com o GitHub). Para ir ao ar
+> a coluna "Mais sinais" (embaixo, em tela menor que 1600 px), menos a Agora e o QA,
+> que usam a largura toda (o QA entrou em 16/11, só com o GitHub; a Infra, de 10/11, virou parte
+> do Sistema em 24/11). Para ir ao ar
 > numa tarefa própria, faltam as permissões de [Permissões](#permissões). Por que
 > o painel tem repositório próprio está em [docs/decisoes.md](docs/decisoes.md).
 
@@ -307,7 +307,7 @@ da Maria (as três regras estão em `docs/decisoes.md`).
 
 ### O Ícaro decide
 
-3. **Ler o custo da conta: `ce:GetCostAndUsage`.** É decisão, e não só execução, porque a conta tem outros projetos (coilab, tesseract, a API de consulta de processo, Amplify, knowledge bases), e a permissão lê o custo de todos. Se a resposta for sim, a execução vem junto: ativar a etiqueta `Project` como etiqueta de custo no Billing, e, se preferir no lugar do Cost Explorer, uma exportação CUR 2.0 para o S3. Se for não, a tela Relatório da Aplicação continua mostrando só o consumo de IA, com a fatura em espaço reservado.
+3. **Ler o custo da conta: `ce:GetCostAndUsage`.** É decisão, e não só execução, porque a conta tem outros projetos (coilab, tesseract, a API de consulta de processo, Amplify, knowledge bases), e a permissão lê o custo de todos. Se a resposta for sim, a execução vem junto: ativar a etiqueta `Project` como etiqueta de custo no Billing, e, se preferir no lugar do Cost Explorer, uma exportação CUR 2.0 para o S3. Se for não, a tela Custos da Aplicação continua mostrando só o consumo de IA, com a fatura em espaço reservado.
 
 ### O Ícaro executa
 
@@ -318,7 +318,7 @@ da Maria (as três regras estão em `docs/decisoes.md`).
 6. **Papel da tarefa do painel, só leitura:**
    - Logs Insights nos grupos `/ecs/maria-langgraph-pp/api` (em `us-east-1`) e `/ecs/maria-langgraph-pp-release-sp/api` (em `sa-east-1`): `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery` e `logs:DescribeLogGroups`;
    - o mesmo Logs Insights no grupo `/ecs/visor-maria/renovador` (em `sa-east-1`), de onde a tela Credencial lê a validade e as renovações feitas pelo Visor (issue #14). Sem essa permissão a tela segue só com o workflow;
-   - métricas: `cloudwatch:GetMetricData` e `cloudwatch:ListMetrics` (`AWS/ApplicationELB`, `AWS/ECS`, `ECS/ContainerInsights`, `AWS/Bedrock` e, para a tela Infra, `AWS/CloudFront`, `AWS/RDS`, `AWS/NATGateway` e `AWS/Lambda`); o `GetMetricData` exige `"Resource": "*"`;
+   - métricas: `cloudwatch:GetMetricData` e `cloudwatch:ListMetrics` (`AWS/ApplicationELB`, `AWS/ECS`, `ECS/ContainerInsights`, `AWS/Bedrock` e, para a infraestrutura na tela Sistema, `AWS/CloudFront`, `AWS/RDS`, `AWS/NATGateway` e `AWS/Lambda`); o `GetMetricData` exige `"Resource": "*"`;
    - alertas (quadro "Alertas" da Agora): `cloudwatch:DescribeAlarms` e `cloudwatch:DescribeAlarmHistory`, nos alarmes `visor-maria-*` de `infra/alertas`;
    - opcionais: `pricing:GetProducts`, para conferir preço, e `rds:DescribeDBInstances`, para o rateio do stack antigo.
 7. **Papel de deploy do GitHub** que confie em `repo:dgd-dprj/visor-maria:ref:refs/heads/main`, usando o provedor OIDC que já existe (consultado por nome, sem mexer nele nem no papel da Maria), com push só no ECR do painel e `ecs:UpdateService`/`ecs:DescribeServices` só no serviço do painel.
@@ -340,7 +340,7 @@ foi conferido na página da AWS em 26/10, os outros não.
 | Logs Insights, com cache das janelas longas | **US$ 0,30** | cerca de 0,7 GB varridos por hora de tela aberta × 88 h × US$ 0,005/GB |
 | Logs Insights da tela Fluxos, só quando aberta | **até US$ 1,30** | 5 consultas de 7 dias a cada 5 minutos e 2 de 30 dias a cada 15: cerca de 3 GB por hora × 88 h × US$ 0,005/GB, se ela ficar aberta o tempo todo |
 | Métricas do CloudWatch (`GetMetricData`) | **US$ 0,50** | cerca de 6 métricas por minuto de tela aberta, 2 pessoas, a US$ 0,01 por mil |
-| Tela Infra e os problemas do Atendimento, só quando abertas | **até US$ 0,50** | cerca de 20 métricas a cada 5 minutos e consultas de logs de poucos MB (levantamento de 10/11) |
+| A infraestrutura do Sistema (a antiga Infra) e os problemas do Atendimento, só quando abertas | **até US$ 0,50** | cerca de 20 métricas a cada 5 minutos e consultas de logs de poucos MB (levantamento de 10/11) |
 | Segredo do token do GitHub | **US$ 0,40** | 1 segredo no Secrets Manager |
 | Tráfego pelo NAT, imagem no ECR, logs do painel | **US$ 0,30** | centavos cada; o NAT por hora já é pago pelo stack antigo |
 | Túnel (Session Manager, ECS Exec) | US$ 0 | sem cobrança própria |

@@ -26,6 +26,7 @@ from painel.dados.modelo import FUSO
 UM_MINUTO = timedelta(minutes=1)
 CINCO_MINUTOS = timedelta(minutes=5)
 QUINZE_MINUTOS = timedelta(minutes=15)
+UMA_HORA = timedelta(hours=1)
 # A métrica do Bedrock chega com cerca de 1 minuto de atraso, e um log pode
 # chegar alguns segundos depois do fim do dia. Uma hora de folga cobre os dois.
 FOLGA_PARA_FECHAR = timedelta(hours=1)
@@ -100,7 +101,7 @@ CONSULTAS: dict[str, Consulta] = {
     "orquestrador": Consulta("os últimos 7 dias" + COM_DIA, UM_MINUTO, _dia_escolhido),
     # Relatório do dia
     "sistema_no_dia": Consulta("hoje, de 0h até agora" + COM_DIA, UM_MINUTO, _dia_escolhido),
-    # Relatório da Aplicação
+    # Custos da Aplicação
     "gasto_do_dia": Consulta("o dia pedido, de 0h a 24h em Brasília", UM_MINUTO, fim_do_dia),
     "gasto_do_mes": Consulta("o mês pedido, do dia 1 ao último dia, em Brasília", UM_MINUTO, fim_do_mes),
     # Hoje relê a cada 5 minutos: cada leitura varre o dia inteiro de logs.
@@ -130,9 +131,11 @@ CONSULTAS: dict[str, Consulta] = {
     "triagem": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
     "duracao_das_conversas": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
     "envios_do_whatsapp": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
-    # O histórico e os problemas varrem 30 dias: relidos a cada 15 minutos, para
-    # a tela aberta não varrer 30 dias de logs a cada volta do relógio.
-    "fluxos_por_dia": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),
+    # O histórico dos fluxos varre os 30 dias de logs e muda devagar: relido a cada
+    # hora. O período escolhido na tela (7, 15 ou 30 dias) recorta esta mesma leitura.
+    "historico_dos_fluxos": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", UMA_HORA),
+    # Os problemas também varrem 30 dias: relidos a cada 15 minutos, para a tela
+    # aberta não varrer 30 dias de logs a cada volta do relógio.
     "problemas_por_dia": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),
     "encaminhamentos_por_dia": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),
     # Atendimento, problemas e defeitos: cada leitura são duas ou três consultas ao

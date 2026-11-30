@@ -42,7 +42,10 @@ ARMAZEM = "dia-escolhido"
 FAIXA = "faixa-do-filtro"
 LIMPAR = "tirar-o-filtro"
 LEGENDA = "legenda-do-filtro"
-APAGADO = 0.3
+# O escolhido ganha contorno dourado, e o resto fica como está: nada é apagado
+# (pedido da Nicole no layout novo, 27/11: tela "apagada" parece quebrada).
+CONTORNO = "#9b8748"
+LARGURA_DO_CONTORNO = 2.5
 
 # Os resultados do Verde, na ordem das séries dos gráficos do Verde.
 SERIES_DO_VERDE = tuple(campo for campo, _, _, _ in RESULTADOS_DO_VERDE)
@@ -221,9 +224,15 @@ def _hora_do_ponto(x: Any) -> datetime | None:
     return momento.astimezone(FUSO).replace(minute=0, second=0, microsecond=0)
 
 
+def _contornar(trace: Any, escolhidos: list[bool]) -> None:
+    """Contorno dourado nas barras escolhidas; as outras ficam sem contorno, na cor de sempre."""
+    trace.marker.opacity = 1.0
+    trace.marker.line = {"color": CONTORNO, "width": [LARGURA_DO_CONTORNO if e else 0 for e in escolhidos]}
+
+
 def destacar(figura: go.Figure, escolha: Filtro | date | None, tema: str | None, series: tuple[str, ...] = ()) -> go.Figure:
-    """Num gráfico por dia: as barras dos outros dias apagadas e uma faixa sobre o
-    dia; com uma categoria de `series` escolhida, as outras séries apagadas."""
+    """Num gráfico por dia: contorno nas barras do dia e uma faixa clara sobre ele;
+    com uma categoria de `series` escolhida, contorno só nas barras dela."""
     f = escolha if isinstance(escolha, Filtro) else Filtro(dia_de(escolha))
     serie = f.serie if f.serie in series else None
     if f.dia is None and serie is None:
@@ -232,7 +241,7 @@ def destacar(figura: go.Figure, escolha: Filtro | date | None, tema: str | None,
         if trace.type != "bar" or trace.x is None:
             continue
         outra_serie = serie is not None and n < len(series) and series[n] != serie
-        trace.marker.opacity = [APAGADO if outra_serie or (f.dia is not None and _dia_do_ponto(x) != f.dia) else 1.0 for x in trace.x]
+        _contornar(trace, [not (outra_serie or (f.dia is not None and _dia_do_ponto(x) != f.dia)) for x in trace.x])
     if f.dia is not None:
         inicio = datetime.combine(f.dia, time(), tzinfo=FUSO)
         figura.add_vrect(x0=inicio, x1=inicio + timedelta(days=1), fillcolor=graficos.cores(tema)["suave"], opacity=0.18, layer="below", line_width=0)
@@ -240,7 +249,7 @@ def destacar(figura: go.Figure, escolha: Filtro | date | None, tema: str | None,
 
 
 def destacar_hora(figura: go.Figure, escolha: Filtro) -> go.Figure:
-    """Num gráfico hora a hora: as barras das outras horas apagadas. Cada barra
+    """Num gráfico hora a hora: contorno na barra da hora escolhida. Cada barra
     diz a hora dela no `customdata` (texto) ou no próprio x (data e hora)."""
     escolhida = escolha.quando if isinstance(escolha.quando, datetime) else None
     if escolhida is None:
@@ -249,17 +258,17 @@ def destacar_hora(figura: go.Figure, escolha: Filtro) -> go.Figure:
         if trace.type != "bar" or trace.x is None:
             continue
         chaves = trace.customdata if trace.customdata is not None and all(isinstance(c, str) for c in trace.customdata) else trace.x
-        trace.marker.opacity = [1.0 if _hora_do_ponto(c) == escolhida else APAGADO for c in chaves]
+        _contornar(trace, [_hora_do_ponto(c) == escolhida for c in chaves])
     return figura
 
 
 def destacar_categoria(figura: go.Figure, motivos: list[str], escolha: Filtro) -> go.Figure:
-    """Num gráfico de categorias (uma barra por motivo): as outras apagadas."""
+    """Num gráfico de categorias (uma barra por motivo): contorno na escolhida."""
     if escolha.motivo is None:
         return figura
     for trace in figura.data:
         if trace.type == "bar":
-            trace.marker.opacity = [1.0 if m == escolha.motivo else APAGADO for m in motivos]
+            _contornar(trace, [m == escolha.motivo for m in motivos])
     return figura
 
 

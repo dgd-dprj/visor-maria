@@ -1,4 +1,4 @@
-"""Problemas e defeitos (Atendimento) e a tela Infra: da linha de log à tela.
+"""Problemas e defeitos (Atendimento) e a infraestrutura (Sistema): da linha de log à tela.
 
 A regra que mais importa aqui: nenhuma ocorrência identifica a conversa. O `chatId`
 volta da consulta só para saber o que aconteceu depois, e não sai da fonte.
@@ -202,7 +202,7 @@ def test_os_limites_de_cada_parte() -> None:
 
 
 def test_horas_seguidas_com_problema_viram_um_trecho_so() -> None:
-    from painel.pages import infra
+    from painel.componentes import infraestrutura
 
     horas = [
         _hora(hora=AGORA.replace(hour=15), verde_falhas=6),
@@ -210,7 +210,7 @@ def test_horas_seguidas_com_problema_viram_um_trecho_so() -> None:
         _hora(hora=AGORA.replace(hour=17)),
         _hora(hora=AGORA.replace(hour=19), email_erros=1),
     ]
-    trechos = infra._instabilidades(horas)
+    trechos = infraestrutura.instabilidades(horas)
     assert [(t[0].hour, t[1].hour) for t in trechos] == [(19, 20), (15, 17)]
     assert trechos[1][2]["verde"] == 14 and trechos[1][2]["entrada"] == 6
 
@@ -228,6 +228,73 @@ def test_a_fonte_real_da_infra_junta_metricas_e_logs(fonte: FonteReal, monkeypat
     assert len(horas) == 1
     h = horas[0]
     assert (h.pedidos, h.erros_5xx, h.verde_falhas, h.respostas_cortadas, h.reinicios) == (200, 6, 4, 2, 1)
+
+
+# ── Sistema e Infra numa tela só (24/11) ──────────────────────────────────
+
+
+def test_o_endereco_da_infra_leva_ao_sistema_com_o_filtro() -> None:
+    from painel.app import infra_virou_sistema, server
+
+    # O endereço fixo ganha da rota que o Dash usa para todas as telas.
+    rotas = server.url_map.bind("localhost")
+    assert rotas.match("/infra")[0] == "infra_virou_sistema"
+    assert rotas.match("/sistema")[0] != "infra_virou_sistema"
+    # A resposta, sem passar pela checagem de telas do Dash (outros testes importam telas
+    # direto, e o Dash acusaria a mesma tela registrada duas vezes).
+    for pedido, destino in (("/infra", "/sistema"), ("/infra?dia=2026-11-20", "/sistema?dia=2026-11-20")):
+        with server.test_request_context(pedido):
+            resposta = infra_virou_sistema()
+        assert resposta.status_code == 301 and resposta.headers["Location"] == destino
+
+
+def test_o_menu_nao_tem_mais_a_infra() -> None:
+    import dash
+
+    from painel.componentes.menu import TELAS
+    from tests.test_regras_de_texto import _textos
+
+    nomes = [nome for nome, _, _ in TELAS]
+    assert "Infra" not in nomes and "Sistema" in nomes
+    assert nomes.index("Sistema") == nomes.index("Fluxos") + 1
+    assert all(p["path"] != "/infra" for p in dash.page_registry.values())
+    from painel.app import app
+
+    assert "Infra" not in list(_textos(app.layout))
+
+
+def test_o_sistema_tem_os_blocos_das_duas_telas_sem_repetir() -> None:
+    import dash
+
+    from painel.dados.modelo import Ambiente
+    from tests.test_regras_de_texto import _componentes, _props
+
+    pagina = next(p for p in dash.page_registry.values() if p["name"] == "Sistema")
+    montado = pagina["layout"].__globals__["blocos"](Ambiente.PRODUCAO)
+    titulos = [str(_props(c)["children"]) for c in _componentes(montado) if type(c).__name__ == "H2"]
+    assert titulos == [
+        "Saúde agora, cada parte",
+        "Tempo de resposta por hora (p99)",
+        "Containers (ECS)",
+        "Erros na entrada (CloudFront)",
+        "Erros no balanceador",
+        "Erros na aplicação",
+        "Banco das conversas (RDS)",
+        "Serviços de fora e a saída para a internet",
+        "Quanto o Verde demora",
+        "O Verde falhou, ou não achou?",
+        "Instabilidade por dia, 14 dias",
+        "Quando a infraestrutura teve problema",
+        "Hora a hora, cada parte",
+        "Entregas e rotinas",
+    ]
+    # Cada parte da saúde agora numa linha, uma vez só.
+    tabela = next(c for c in _componentes(montado) if "tabela-do-caminho" in str(_props(c).get("className")))
+    partes = [str(_props(c)["children"]) for c in _componentes(tabela) if "etapa-nome" in str(_props(c).get("className"))]
+    assert len(partes) == len(set(partes)) == 13
+    # Os gráficos da tela não repetem nome: o clique de um não vale pelo outro.
+    nomes = [_props(c)["id"]["nome"] for c in _componentes(montado) if isinstance(_props(c).get("id"), dict) and "nome" in _props(c)["id"]]
+    assert len(nomes) == len(set(nomes)) and "tempo" not in nomes
 
 
 def test_os_graves_aparecem_um_a_um_mesmo_com_um_tipo_escolhido() -> None:

@@ -1,4 +1,4 @@
-"""Tela Relatório da Aplicação: de onde vem o gasto, em que dia e em que mês?
+"""Tela Custos da Aplicação: de onde vem o gasto, em que dia e em que mês?
 
 Escrita para quem lê de finanças: nenhum nome técnico nos rótulos. "Texto lido"
 e "texto escrito" são os tokens de entrada e de saída da inteligência
@@ -70,7 +70,7 @@ from painel.periodo import Escolha, Periodo, descrever
 from painel.periodo import montar as montar_periodo
 from painel.precos import NOME_DA_PARCELA, NOME_DOS_SERVIDORES, PRECOS, Parcela, custo_do_assunto, parcelas, total
 
-dash.register_page(__name__, path="/aplicacao", name="Relatório da Aplicação", order=5, title="Relatório da Aplicação · Visor Maria")
+dash.register_page(__name__, path="/aplicacao", name="Custos da Aplicação", order=5, title="Custos da Aplicação · Visor Maria")
 
 ID_DO_PERIODO = "aplicacao-periodo"
 ID_DO_AMBIENTE = "aplicacao-ambiente"
@@ -1099,7 +1099,7 @@ def layout(**_: str) -> html.Div:
     tela = html.Div(
         [
             cabecalho(
-                "Relatório da Aplicação",
+                "Custos da Aplicação",
                 "De onde vem o gasto, em que dia e em que mês?",
                 filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora),
             ),

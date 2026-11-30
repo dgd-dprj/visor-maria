@@ -22,6 +22,7 @@ um: "normal", "vazio" ou "falha".
 from __future__ import annotations
 
 import random
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import astuple
 from datetime import date, datetime, timedelta
@@ -38,6 +39,7 @@ from painel.dados.modelo import (
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
+    ConversasNoDia,
     CpuELatencia,
     Credencial,
     DefeitoDoQA,
@@ -54,7 +56,6 @@ from painel.dados.modelo import (
     Estado,
     EstadoDoAlarme,
     FimDaConversa,
-    FluxoNoDia,
     Fonte,
     GastoDeIA,
     GastoDoAssunto,
@@ -459,7 +460,7 @@ class FonteSimulada:
         chamadas = int(chamadas * _parte_do_dia(dia, momento))
         return chamadas * 1_150, chamadas * 42, chamadas
 
-    # ── Relatório da Aplicação ────────────────────────────────────────────
+    # ── Custos da Aplicação ────────────────────────────────────────────
 
     def _gasto_do_dia(self, dia: date, momento: datetime) -> GastoDeIA:
         lido, escrito, _ = self._tokens_do_dia(dia, momento)
@@ -904,21 +905,34 @@ class FonteSimulada:
 
         return self._ler(fontes.fonte_triagem(ambiente, dia), gerar)
 
-    def fluxos_por_dia(self, ambiente: Ambiente) -> Leitura[list[FluxoNoDia]]:
-        def gerar(momento: datetime) -> list[FluxoNoDia]:
+    def historico_dos_fluxos(self, ambiente: Ambiente) -> Leitura[list[ConversasNoDia]]:
+        # Como cada fluxo termina, na ordem de FimDaConversa: concluiu, encaminhou, expirou, parou.
+        # Pessoa presa como em conversas_por_fluxo; os outros dois resolvem mais na Maria.
+        partes = {
+            PESSOA_PRESA: (0.12, 0.70, 0.01, 0.17),
+            VIOLENCIA_DOMESTICA: (0.40, 0.45, 0.03, 0.12),
+            PLANO_DE_SAUDE: (0.30, 0.50, 0.04, 0.16),
+        }
+        fins = list(FimDaConversa)
+
+        def gerar(momento: datetime) -> list[ConversasNoDia] | None:
             hoje = momento.date()
             resultado = []
             for n in range(fontes.DIAS_DO_REGISTRO - 1, -1, -1):
                 d = hoje - timedelta(days=n)
+                semana = 1.0 if d.weekday() < 5 else 0.35
+                # Um ajuste no meio do mês: a parte que conclui na Maria sobe aos poucos, e a que para cai.
+                melhora = 0.08 * (fontes.DIAS_DO_REGISTRO - 1 - n) / (fontes.DIAS_DO_REGISTRO - 1)
                 for fluxo, por_dia in self._fluxos(ambiente).items():
-                    sorteio = self._sorteio("fluxo-dia", ambiente, fluxo, d)
-                    semana = 1.0 if d.weekday() < 5 else 0.35
-                    comecaram = int(por_dia * semana * sorteio.uniform(0.6, 1.4) * _parte_do_dia(d, momento))
-                    terminaram = int(comecaram * 0.83)
-                    resultado.append(FluxoNoDia(d, fluxo, comecaram, terminaram, int(terminaram * 0.85)))
-            return resultado
+                    sorteio = self._sorteio("historico", ambiente, fluxo, d)
+                    conversas = round(por_dia * semana * sorteio.uniform(0.6, 1.4) * _parte_do_dia(d, momento))
+                    concluiu, encaminhou, expirou, parou = partes[fluxo]
+                    pesos = (concluiu + melhora, encaminhou, expirou, max(parou - melhora, 0.02))
+                    contagem = Counter(sorteio.choices(fins, weights=pesos, k=conversas))
+                    resultado += [ConversasNoDia(d, fluxo, fim, contagem[fim]) for fim in fins if contagem[fim]]
+            return resultado or None
 
-        return self._ler(fontes.fonte_fluxos_por_dia(ambiente), gerar)
+        return self._ler(fontes.fonte_historico_dos_fluxos(ambiente), gerar)
 
     def problemas_por_dia(self, ambiente: Ambiente) -> Leitura[list[ProblemaNoDia]]:
         def gerar(momento: datetime) -> list[ProblemaNoDia] | None:

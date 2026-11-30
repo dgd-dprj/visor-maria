@@ -2,6 +2,93 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-11-30: a base do layout novo
+
+**Decisão (Nicole).** O Visor começa a ganhar o layout novo desenhado no canvas
+(27/11), por partes. Esta primeira parte muda o que vale para todas as telas:
+
+- **Menu em duas visões:** Gestão (Relatório do dia, Atendimento, Custos da
+  Aplicação) e Técnica (Agora, Credencial, Fluxos, Sistema, Observatório da IA,
+  QA). Dois botões unidos por uma linha trocam a visão; ao abrir uma tela, o menu
+  mostra a visão dela. As telas do Padrão do canvas não entram.
+- **Paleta:** #ffffff, #114e2f, #9b8748 e #ccc692 no tema claro, que passa a ser o
+  padrão, com o menu verde-escuro. Quem já escolheu outro tema continua nele.
+- **Mês numa grade:** os 12 meses lado a lado, em vez da lista que abre.
+- **Seleção sem apagar:** o que foi clicado num gráfico ganha contorno dourado (ou
+  linha mais grossa) e o resto fica como está. Tela "apagada" parecia quebrada.
+
+**O que fica para as próximas partes:** as telas novas da Gestão (Visão geral com
+todas as aplicações, uma tela por aplicação, Desempenho do atendimento) e da
+Técnica (Notificações, Governança, Conectores, Skills, Publicações).
+
+## 2026-11-24: o histórico dos fluxos
+
+**Decisão (Nicole).** Na tela Fluxos, o quadro "Histórico, conversas por dia" dá
+lugar ao "Histórico dos fluxos", que mostra como cada fluxo mudou com o tempo, em
+três partes:
+
+- **Conversas por dia, em cada fluxo:** uma linha por fluxo (os 5 de mais
+  conversas; os outros juntos em "Outros fluxos"). O clique num ponto filtra a
+  tela pelo dia e pelo fluxo, como antes.
+- **Como terminaram as conversas de um fluxo, dia a dia:** barras empilhadas
+  (concluiu na Maria, atendimento humano, parou no meio, expirou) do fluxo escolhido
+  na lista do quadro; sem escolha, o fluxo escolhido na tela ou, sem ele, o mais
+  usado no período. Cada conversa conta no dia em que começou.
+- **Comparado com o período anterior:** por fluxo, as conversas, a parte que
+  concluiu na Maria e a que foi para o atendimento humano, contra o período
+  anterior do mesmo tamanho, com a mudança em palavras ("subiu", "caiu", "igual").
+
+**O período.** 7, 15 ou 30 dias, escolhidos no próprio quadro (15 de saída). O
+filtro de dia da tela não muda o período: o dia escolhido fica em destaque. O teto
+é de 30 dias porque é o que os logs da Maria guardam (`retention_in_days = 30` nos
+grupos `/ecs/maria-langgraph-pp/api`, `/ecs/maria-langgraph-pp-prod-sp/api` e do
+release em São Paulo, nos .tf da Maria; `DIAS_DO_REGISTRO` no Visor). Pela mesma
+razão a comparação só existe em 7 e 15 dias: em 30, o período anterior já saiu dos
+logs, e o quadro diz isso. Se a retenção crescer, o período de 90 dias aparece sozinho
+(`PERIODOS_DO_HISTORICO`, em `dados/fontes.py`).
+
+**De onde sai.** Uma consulta só, `historico_dos_fluxos`, que junta os eventos de
+cada conversa pelo `chatId` (que não sai da consulta) e devolve contagens por dia
+em que a conversa começou, fluxo e fim. O período escolhido recorta essa leitura,
+sem consulta nova. Ela substitui a `fluxos_por_dia` do quadro antigo. Nenhum
+campo novo no contrato: os eventos e campos já eram lidos pela tela.
+
+**Custo.** Uma consulta de 30 dias por janela de cache, que vale 1 hora (o
+histórico muda devagar). Com 4,5 a 8 MB de logs por dia em produção (medidos em
+10/11 e 23/10), cada leitura varre de 135 a 240 MB, cerca de US$ 0,001; aberta o
+tempo todo nas 88 horas de uso por mês, cerca de US$ 0,10. Como ela troca a
+`fluxos_por_dia`, que varria os mesmos 30 dias a cada 15 minutos, a tela passa a
+gastar menos com o histórico do que gastava.
+
+## 2026-11-24: Sistema e Infra numa tela só
+
+**Decisão (Nicole).** As telas Sistema e Infra viram uma tela só, a Sistema, em
+`/sistema`. As duas repetiam o mesmo número em lugares diferentes: a latência p99 do
+balanceador (no Sistema e na Infra), a CPU dos containers (média no Sistema, pico na
+Infra) e os erros (5xx do balanceador na coluna da direita do Sistema, 5xx e 4xx do
+CloudFront na Infra, 4xx e 5xx da aplicação no corpo do Sistema).
+
+**O que mudou.** A tela vai do resumo ao detalhe: a saúde agora de cada parte, nos dois
+ambientes, com o custo (a tabela da Infra e "Cada parte da arquitetura" juntas, uma linha
+por parte); o tempo de resposta (metade, nove em dez, a mais lenta e o prazo para a Tykhe,
+e o p99 por hora com o limite do alerta e o corte de 30 s do CloudFront); os containers
+(CPU média e no pico, memória no pico, reinícios e quantos estão no ar); os erros em
+camadas (entrada, balanceador e aplicação, com o 4xx de gente separado do de robô); o
+banco das conversas, com as conversas sem checkpoint; os serviços de fora (Bedrock, NAT
+e a Lambda do email ao NUDECON); o Verde; o histórico (14 dias, os trechos com problema
+e o hora a hora com os picos); e as entregas e rotinas. Saíram só as repetições: o
+gráfico p99 da Infra (fica o do Sistema, com os dois ambientes), o gráfico de CPU média
+do Sistema (entra no de containers) e os erros de servidor por hora da coluna da direita
+(foram para o corpo, junto das outras camadas de erro). A coluna da direita fica com o
+tempo de resposta em 14 dias. A Infra sai do menu, e o endereço `/infra` leva ao
+Sistema (301), com o filtro de dia do link. O texto do p99 dizia "nove em cada dez";
+o p99 é 99 em cada 100, e o texto foi corrigido.
+
+**Custo.** Nada novo: as mesmas consultas das duas telas. Sem dia escolhido, a janela do
+ambiente do filtro e a saúde agora usam a mesma leitura, e a CPU e memória de agora
+(`recursos_do_servico`), que só repetiam o pico, deixaram de ser lidas aqui (seguem na
+Agora). A credencial dos dois ambientes é a mesma leitura da Agora e da Credencial.
+
 ## 2026-11-24: login com a conta Google, só para os e-mails da lista
 
 **Decisão (Nicole).** O painel deixa de abrir para qualquer pessoa com o endereço:

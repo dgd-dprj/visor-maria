@@ -24,7 +24,7 @@ from painel import gasto
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import Tom, aria, barra_rotulada, quadro, texto_de_falha
 from painel.componentes.filtro_de_dia import Filtro
-from painel.componentes.formato import MESES, contagem, data_curta, dinheiro, numero, segundos
+from painel.componentes.formato import MESES, data_curta, dinheiro, numero, segundos
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DOS_FLUXOS, ultimo_dia_do_mes
 from painel.dados.modelo import (
@@ -489,49 +489,13 @@ def _tempo_por_dia(dias: list[tuple[date, TempoDeResposta]], tema: str | None, e
     ]
 
 
-def _erros_por_hora(horas: list[RequisicoesPorHora], tema: str | None, escolha: Filtro) -> Any:
-    """Os erros de servidor (5xx) hora a hora, sem as requisições, que ficam na Agora."""
-    c = graficos.cores(tema)
-    total = sum(h.erros_de_servidor for h in horas)
-    topo = max(3, max((h.erros_de_servidor for h in horas), default=0) + 1)
-    figura = go.Figure()
-    # Uma coluna clara por hora, atrás: sem erro nenhum, ainda dá para clicar na hora.
-    figura.add_bar(
-        x=[h.hora for h in horas],
-        y=[topo] * len(horas),
-        marker_color=c["grade"],
-        customdata=[h.hora.isoformat() for h in horas],
-        hovertemplate="%{x|%Hh}<extra></extra>",
-    )
-    figura.add_bar(
-        x=[h.hora for h in horas],
-        y=[h.erros_de_servidor for h in horas],
-        marker_color=c["ruim"],
-        customdata=[h.hora.isoformat() for h in horas],
-        hovertemplate="%{x|%Hh}: %{y} erros de servidor<extra></extra>",
-    )
-    figura.update_layout(barmode="overlay")
-    filtro_de_dia.destacar_hora(figura, escolha)
-    figura.update_xaxes(tickformat="%Hh")
-    figura.update_yaxes(range=[0, topo])
-    janela = "em 24 horas" if escolha.dia is None else f"em {data_curta(escolha.dia)}"
-    if total:
-        pior = max(horas, key=lambda h: h.erros_de_servidor)
-        resumo = (
-            f"{contagem(total, 'erro de servidor', 'erros de servidor')} {janela}; a pior hora foi a das {pior.hora:%H}h, com {numero(pior.erros_de_servidor)}."
-        )
-    else:
-        resumo = f"Nenhum erro de servidor {janela}: o que deu errado não foi a Maria cair."
-    return [_mini(figura, tema, 150, clicavel=("sistema", "requisicoes"), por="hora"), html.P(resumo, className="lateral-resumo")]
-
-
 def do_sistema(ambiente: Ambiente, tema: str | None, escolha: Filtro = Filtro()) -> list[Any]:
-    """Só o que é do Sistema: o tempo de resposta dia a dia e os erros de servidor hora a hora.
-    As requisições e CPU e memória ficam na Agora; a CPU e a latência por hora, no corpo do
-    Sistema; a demora do modelo, no Observatório da IA."""
+    """Só o que é do Sistema: o tempo de resposta dia a dia. Os erros de servidor do
+    balanceador hora a hora foram para o corpo da tela (24/11), junto dos erros da entrada
+    e da aplicação; as requisições e CPU e memória de agora ficam na Agora; a demora do
+    modelo, no Observatório da IA."""
     fonte, agora = obter_fonte(), datetime.now(FUSO)
     hoje = agora.date()
-    pedidos = ler_ja(partial(fonte.requisicoes_por_hora, ambiente, escolha.dia))
     tempos = {d: ler_ja(partial(fonte.tempo_de_resposta, ambiente, d)) for d in (hoje - timedelta(days=n) for n in range(DIAS_DO_TEMPO - 1, -1, -1))}
     nome = NOME_DO_AMBIENTE[ambiente].lower()
     return [
@@ -543,16 +507,6 @@ def do_sistema(ambiente: Ambiente, tema: str | None, escolha: Filtro = Filtro())
             f"Nenhuma resposta em {DIAS_DO_TEMPO} dias.",
             agora,
             lateral=f"{nome}; clique num dia",
-        ),
-        bloco(
-            "Erros de servidor por hora",
-            pedidos.result(),
-            lambda v: _erros_por_hora(v, tema, escolha),
-            "O balanceador não contou requisição nas últimas 24 horas."
-            if escolha.dia is None
-            else f"O balanceador não contou requisição {_quando(escolha.dia, agora)}.",
-            agora,
-            lateral=f"{nome}; clique numa hora",
         ),
     ]
 

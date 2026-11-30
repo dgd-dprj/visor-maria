@@ -34,22 +34,24 @@
   color-scheme: dark;
 }
 
+/* Claro: o padrão desde o layout novo de 27/11, na paleta da Nicole (#ffffff, #114e2f,
+   #9b8748, #ccc692), com as cores de estado de sempre. */
 :root[data-tema="claro"] {
-  --fundo: #f4f6f5;
+  --fundo: #ffffff;
   --superficie: #ffffff;
-  --superficie-alta: #f8faf9;
-  --borda: #e1e6e3;
-  --texto: #131a17;
-  --suave: #5b665f;
-  --fraco: #8a948e;
-  --ativo: #1a7a4c;
+  --superficie-alta: #f5f4e9;
+  --borda: #e6e9e2;
+  --texto: #1d2a24;
+  --suave: #55605a;
+  --fraco: #8a948d;
+  --ativo: #114e2f;
   --texto-ativo: #ffffff;
-  --bom: #1f9d5c;
-  --ruim: #d6453a;
-  --atencao: #b7791f;
-  --outro: #a9b3ad;
-  --azul: #1b8aa3;
-  --rosa: #c23b72;
+  --bom: #114e2f;
+  --ruim: #b3261e;
+  --atencao: #c98a12;
+  --outro: #c9cec5;
+  --azul: #2f6f8f;
+  --rosa: #9b8748;
   --fundo-ruim: #fdeceb;
   --borda-ruim: #f2c2bd;
   --fundo-atencao: #fdf4e3;
@@ -275,8 +277,8 @@ code, .mono { font-family: var(--fonte-mono); }
   cursor: pointer;
 }
 .legenda-clicavel .legenda-item:hover { border-color: var(--borda); }
-.legenda-clicavel .legenda-escolhida { border-color: var(--azul); color: var(--texto); }
-.legenda-clicavel .legenda-apagada { opacity: 0.5; }
+.legenda-clicavel .legenda-escolhida { border-color: #9b8748; box-shadow: inset 0 0 0 1px #9b8748; color: var(--texto); font-weight: 600; }
+.legenda-clicavel .legenda-apagada { opacity: 1; }
 
 /* Enquanto um quadro se refaz depois de um clique, ele esmaece: dá para ver que o
    filtro está chegando. O atraso evita piscar nas releituras rápidas do relógio. */
@@ -480,7 +482,7 @@ code, .mono { font-family: var(--fonte-mono); }
 .tabela-do-caminho tr.etapa-atencao { background: var(--fundo-atencao); }
 .tabela-do-caminho .ponto-texto { white-space: nowrap; }
 
-/* Relatório da Aplicação: os tipos de problema que levaram ao atendimento humano. */
+/* Custos da Aplicação: os tipos de problema que levaram ao atendimento humano. */
 .tabela tbody th.com-explicacao { white-space: normal; }
 .tipo-de-problema { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
 .tipo-de-problema-explicacao { color: var(--suave); font-size: 0.8rem; font-weight: 400; margin-top: 3px; }
@@ -751,7 +753,7 @@ code, .mono { font-family: var(--fonte-mono); }
 .frase-rotulo { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bom); margin-bottom: 10px; }
 .frase-texto { font-size: 1.3rem; font-weight: 500; line-height: 1.5; max-width: 860px; }
 
-/* Relatório da Aplicação */
+/* Custos da Aplicação */
 
 .linha-total th, .linha-total td { border-top: 2px solid var(--borda); }
 .lista-de-precos, .lista-simples { margin: 0; padding-left: 18px; color: var(--suave); font-size: 0.86rem; display: grid; gap: 8px; }
@@ -901,3 +903,67 @@ code, .mono { font-family: var(--fonte-mono); }
 .botao-pequeno { align-self: flex-start; margin-top: auto; font: inherit; font-size: 0.78rem; color: var(--azul); background: none; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 .botao-pequeno:hover { border-color: var(--azul); }
 @media (max-width: 899px) { .cartoes-graves { grid-template-columns: minmax(0, 1fr); } }
+
+/* Fluxos: o histórico dos fluxos. Os controles no topo do quadro; três partes no
+   miolo (as linhas por fluxo, os fins de um fluxo e a comparação), separadas por linha. */
+.historico-controles { flex-wrap: wrap; }
+.historico-controles .filtro-data-caixa { width: 240px; }
+.historico-dos-fluxos { display: flex; flex-direction: column; flex: 1; }
+.historico-subtitulo { margin: 0; padding: 18px 22px 0; font-size: 0.95rem; font-weight: 600; color: var(--texto); }
+.historico-dos-fluxos .quadro-corpo > .historico-subtitulo ~ .historico-subtitulo { margin-top: 4px; border-top: 1px solid var(--borda); }
+.historico-dos-fluxos .quadro-corpo > .texto-vazio,
+.historico-dos-fluxos .quadro-corpo > .texto-aviso { padding: 18px 22px; }
+.historico-explicacao { padding: 8px 22px 0; margin-bottom: 4px; }
+.historico-dos-fluxos .tabela { margin-bottom: 8px; }
+
+/* ── Layout novo (27/11): menu com Gestão e Técnica, grade de meses ───────── */
+
+.menu-titulo { margin: 6px 12px 4px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; color: var(--suave); }
+.menu-itens.escondido { display: none; }
+
+/* Gestão e Técnica: dois botões unidos por uma linha só. */
+.visao-troca {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1.5px solid var(--ativo);
+  border-radius: 13px;
+}
+.visao-opcao {
+  padding: 9px 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.visao-opcao.ativo { background: var(--ativo); color: var(--texto-ativo); font-weight: 700; }
+
+/* No tema claro o menu é verde-escuro, com o dourado da paleta. */
+:root[data-tema="claro"] .menu { background: #114e2f; border-right-color: #114e2f; color: #eef2ea; }
+:root[data-tema="claro"] .menu-instituicao { color: #ccc692; }
+:root[data-tema="claro"] .menu-marca { color: #ccc692; }
+:root[data-tema="claro"] .menu-titulo { color: #ccc692; }
+:root[data-tema="claro"] .menu-item { color: #eef2ea; }
+:root[data-tema="claro"] .menu-item:hover { background: rgb(255 255 255 / 6%); }
+:root[data-tema="claro"] .menu-item.atual { background: rgb(204 198 146 / 16%); color: #ccc692; }
+:root[data-tema="claro"] .menu-item-desativado { color: rgb(238 242 234 / 50%); }
+:root[data-tema="claro"] .menu .relogio-texto { color: #b5c4ba; }
+:root[data-tema="claro"] .menu a { color: #ccc692; }
+:root[data-tema="claro"] .visao-troca { border-color: #ccc692; }
+:root[data-tema="claro"] .visao-opcao { color: #eef2ea; }
+:root[data-tema="claro"] .visao-opcao.ativo { background: #ccc692; color: #114e2f; }
+
+/* Mês: os 12 meses numa grade, em vez de uma lista que abre. */
+.grade-de-meses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie); width: min(320px, 100%); }
+.grade-de-meses .dash-options-list-option { display: block; margin: 0; padding: 0; background: none; }
+.grade-de-meses .dash-options-list-option-wrapper { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.grade-de-meses-opcao { display: block; padding: 7px 4px; border-radius: 7px; text-align: center; font-size: 0.8rem; color: var(--texto); cursor: pointer; }
+.grade-de-meses [aria-selected="true"] .grade-de-meses-opcao,
+.grade-de-meses-opcao:has(input:checked) { background: var(--ativo); color: var(--texto-ativo); font-weight: 700; }
+.grade-de-meses label:has(input:focus-visible) .grade-de-meses-opcao { outline: 2px solid #9b8748; outline-offset: 1px; }
+.filtro-data-caixa:has(.grade-de-meses) { width: auto; }

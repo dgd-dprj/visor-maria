@@ -319,7 +319,7 @@ def _por_tipo(lista: Sequence[Ocorrencia], escolha: Filtro, tema: str | None) ->
             x=[n for _, n in reversed(contados)],
             orientation="h",
             marker_color=[c[cores[t]] for t in tipos],
-            marker_opacity=[1.0 if escolha.ocorrencia in (None, t) else filtro_de_dia.APAGADO for t in tipos],
+            marker_line={"color": filtro_de_dia.CONTORNO, "width": [filtro_de_dia.LARGURA_DO_CONTORNO if escolha.ocorrencia == t else 0 for t in tipos]},
             customdata=[[f"{OCORRENCIA}{t}"] for t in tipos],
             hovertemplate="%{y}: %{x}<extra></extra>",
         )
