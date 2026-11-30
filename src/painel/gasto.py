@@ -12,15 +12,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from painel.dados.modelo import GastoDeIA, TokensRegistrados
+from painel.dados.modelo import GastoDeIA, TokensRegistrados, somar_gastos
 from painel.precos import Parcela, parcelas
 
 
 def somar(inicio: date, gastos: Iterable[GastoDeIA]) -> GastoDeIA:
-    lido = escrito = busca = 0
-    for g in gastos:
-        lido, escrito, busca = lido + g.lido, escrito + g.escrito, busca + g.busca
-    return GastoDeIA(inicio, lido, escrito, busca)
+    return somar_gastos(inicio, gastos)
 
 
 @dataclass(frozen=True)

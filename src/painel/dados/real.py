@@ -110,6 +110,7 @@ from painel.dados.modelo import (
     SistemaNoDia,
     TempoDeResposta,
     TokensDoDia,
+    TokensDoModelo,
     TokensRegistrados,
     TomDaIA,
     TomNaProducao,
@@ -118,6 +119,7 @@ from painel.dados.modelo import (
     ValidadeConferida,
     alarme_do_nome,
     destino_do_log,
+    somar_gastos,
 )
 from painel.tom import TITULO_DAS_NOTAS, ler_comentario_do_tom, ler_notas
 
@@ -530,9 +532,19 @@ class FonteReal:
         inicio = max(inicio, self._agora() - timedelta(days=fontes.DIAS_DO_REGISTRO))
         if fim <= inicio:
             return []
-        qid = logs.start_query(logGroupNames=grupos, startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=consulta, limit=limite)[
-            "queryId"
-        ]
+        try:
+            qid = logs.start_query(logGroupNames=grupos, startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=consulta, limit=limite)[
+                "queryId"
+            ]
+        except ClientError as erro:
+            # Um grupo criado depois do fim pedido (o de São Paulo, no fim de novembro) faz a AWS
+            # recusar a consulta inteira: ele fica de fora, e os outros grupos respondem (30/11).
+            if erro.response.get("Error", {}).get("Code") != "MalformedQueryException" or "creation time" not in erro.response["Error"].get("Message", ""):
+                raise
+            if len(grupos) == 1:
+                return []
+            partes = [self._consultar_em(regiao, [grupo], inicio, fim, consulta, limite) for grupo in grupos]
+            return juntar_regioes(consulta, partes, limite)
         prazo = relogio.monotonic() + ESPERA_DA_CONSULTA
         espera = 0.5
         while relogio.monotonic() < prazo:
@@ -1191,52 +1203,78 @@ class FonteReal:
 
     # ── Inteligência artificial (Bedrock) ─────────────────────────────────
 
-    def _bedrock_por_dia(self) -> dict[date, GastoDeIA]:
-        """Tokens por dia de Brasília, nos últimos 400 dias, numa chamada só.
+    def _modelos_do_bedrock(self, regiao: str) -> list[str]:
+        """Os modelos com métrica de tokens numa região (a métrica lista as 2 últimas semanas),
+        mais os que o histórico do custo precisa mesmo sem uso recente."""
+        listados = {
+            d["Value"]
+            for pagina in self._metricas_em[regiao].get_paginator("list_metrics").paginate(Namespace="AWS/Bedrock", MetricName="InputTokenCount")
+            for m in pagina["Metrics"]
+            for d in m["Dimensions"]
+            if d["Name"] == "ModelId"
+        }
+        return sorted(listados | {m for r, m in fontes.MODELOS_SEMPRE_LIDOS if r == regiao})
 
-        A métrica guarda o dado de 1 hora por 455 dias. Uma chamada traz o ano
-        inteiro (3 métricas), e o resultado vale 1 minuto na memória: as dezenas
-        de dias que a tela financeira pede saem dela, e não de uma chamada cada."""
+    def _bedrock_por_dia(self) -> dict[date, GastoDeIA]:
+        """Tokens por dia de Brasília, nos últimos 400 dias, de cada modelo da conta nas duas
+        regiões (30/11: a produção conversa com o Qwen em São Paulo desde 26/11).
+
+        A métrica guarda o dado de 1 hora por 455 dias. Uma chamada por região traz o ano
+        inteiro, e o resultado vale 1 minuto na memória: as dezenas de dias que a tela
+        financeira pede saem dela, e não de uma chamada cada."""
         with self._trava:
             if self._bedrock is not None and relogio.monotonic() - self._bedrock[0] < 60:
                 return self._bedrock[1]
         agora = self._agora()
         inicio = inicio_do_dia(agora.date() - timedelta(days=400))
-        consultas = [
-            ("lido", fontes.MODELO_DE_CHAT, "InputTokenCount"),
-            ("escrito", fontes.MODELO_DE_CHAT, "OutputTokenCount"),
-            ("busca", fontes.MODELO_DE_EMBEDDING, "InputTokenCount"),
-        ]
-        resposta = self._metricas.get_metric_data(
-            MetricDataQueries=[
+        por_dia: dict[date, dict[tuple[str, str], list[int]]] = {}
+        for regiao in fontes.REGIOES_DO_BEDROCK:
+            modelos = self._modelos_do_bedrock(regiao)
+            consultas = [
                 {
-                    "Id": nome,
+                    "Id": f"m{i}_{lado}",
                     "MetricStat": {
                         "Metric": {"Namespace": "AWS/Bedrock", "MetricName": metrica, "Dimensions": [{"Name": "ModelId", "Value": modelo}]},
                         "Period": 86400,
                         "Stat": "Sum",
                     },
                 }
-                for nome, modelo, metrica in consultas
-            ],
-            StartTime=inicio,
-            EndTime=agora,
-        )
-        por_dia: dict[date, dict[str, int]] = {}
-        for serie in resposta["MetricDataResults"]:
-            for instante, valor in zip(serie["Timestamps"], serie["Values"], strict=True):
-                por_dia.setdefault(instante.astimezone(FUSO).date(), {})[serie["Id"]] = int(valor)
-        dias = {dia: GastoDeIA(dia, v.get("lido", 0), v.get("escrito", 0), v.get("busca", 0)) for dia, v in por_dia.items()}
+                for i, modelo in enumerate(modelos)
+                for lado, metrica in (("e", "InputTokenCount"), ("s", "OutputTokenCount"))
+            ]
+            paginas = self._metricas_em[regiao].get_paginator("get_metric_data").paginate(MetricDataQueries=consultas, StartTime=inicio, EndTime=agora)
+            for pagina in paginas:
+                for serie in pagina["MetricDataResults"]:
+                    indice, lado = serie["Id"][1:].split("_")
+                    chave = (regiao, modelos[int(indice)])
+                    for instante, valor in zip(serie["Timestamps"], serie["Values"], strict=True):
+                        tokens = por_dia.setdefault(instante.astimezone(FUSO).date(), {}).setdefault(chave, [0, 0])
+                        tokens[0 if lado == "e" else 1] += int(valor)
+        dias = {}
+        for dia, modelos_do_dia in por_dia.items():
+            lista = tuple(TokensDoModelo(r, m, e, s) for (r, m), (e, s) in sorted(modelos_do_dia.items()))
+            busca = sum(t.entrada for t in lista if "embed" in t.modelo)
+            conversa = [t for t in lista if "embed" not in t.modelo]
+            dias[dia] = GastoDeIA(dia, sum(t.entrada for t in conversa), sum(t.saida for t in conversa), busca, lista)
         with self._trava:
             self._bedrock = (relogio.monotonic(), dias)
         return dias
 
+    def _chamadas_de_conversa(self, inicio: datetime, agora: datetime) -> dict[date, int]:
+        """Chamadas por dia aos modelos de conversa da produção, somadas das duas regiões."""
+        chamadas: dict[date, int] = {}
+        for regiao, modelo in fontes.MODELOS_DE_CONVERSA:
+            dimensoes = [{"Name": "ModelId", "Value": modelo}]
+            for t, v in self._serie("AWS/Bedrock", "Invocations", dimensoes, "Sum", 86400, inicio, agora, regiao):
+                dia = t.astimezone(FUSO).date()
+                chamadas[dia] = chamadas.get(dia, 0) + int(v)
+        return chamadas
+
     def tokens_por_dia(self) -> Leitura[list[TokensDoDia]]:
         def gerar(agora: datetime) -> list[TokensDoDia]:
             hoje = agora.date()
-            dimensoes = [{"Name": "ModelId", "Value": fontes.MODELO_DE_CHAT}]
             inicio = inicio_do_dia(hoje - timedelta(days=fontes.DIAS_DO_CUSTO - 1))
-            chamadas = {t.date(): int(v) for t, v in self._serie("AWS/Bedrock", "Invocations", dimensoes, "Sum", 86400, inicio, agora)}
+            chamadas = self._chamadas_de_conversa(inicio, agora)
             gastos = self._bedrock_por_dia()
             dias = [hoje - timedelta(days=n) for n in range(fontes.DIAS_DO_CUSTO - 1, -1, -1)]
             vazio = GastoDeIA(hoje, 0, 0, 0)
@@ -1251,8 +1289,7 @@ class FonteReal:
     def gasto_do_mes(self, mes: date) -> Leitura[GastoDeIA]:
         def gerar(_: datetime) -> GastoDeIA:
             primeiro = mes.replace(day=1)
-            dias = [g for d, g in self._bedrock_por_dia().items() if (d.year, d.month) == (primeiro.year, primeiro.month)]
-            return GastoDeIA(primeiro, sum(g.lido for g in dias), sum(g.escrito for g in dias), sum(g.busca for g in dias))
+            return somar_gastos(primeiro, (g for d, g in self._bedrock_por_dia().items() if (d.year, d.month) == (primeiro.year, primeiro.month)))
 
         return self._ler(fontes.fonte_gasto_de_ia(), gerar)
 
@@ -1725,7 +1762,6 @@ class FonteReal:
     def saude_do_modelo(self) -> Leitura[list[DiaDoModelo]]:
         def gerar(agora: datetime) -> list[DiaDoModelo]:
             dias = [agora.date() - timedelta(days=n) for n in range(13, -1, -1)]
-            dimensoes = [{"Name": "ModelId", "Value": fontes.MODELO_DE_CHAT}]
             consultas = {
                 "chamadas": ("Invocations", "Sum"),
                 "pedido": ("InvocationClientErrors", "Sum"),
@@ -1734,28 +1770,37 @@ class FonteReal:
                 "demora": ("InvocationLatency", "Average"),
                 "escritos": ("OutputTokenCount", "Sum"),
             }
-            resposta = self._metricas.get_metric_data(
-                MetricDataQueries=[
-                    {
-                        "Id": nome,
-                        "MetricStat": {
-                            "Metric": {"Namespace": "AWS/Bedrock", "MetricName": metrica, "Dimensions": dimensoes},
-                            "Period": 86400,
-                            "Stat": estatistica,
-                        },
-                    }
-                    for nome, (metrica, estatistica) in consultas.items()
-                ],
-                StartTime=inicio_do_dia(dias[0]),
-                EndTime=agora,
-            )
-            valores: dict[str, dict[date, float]] = {
-                serie["Id"]: {t.astimezone(FUSO).date(): float(v) for t, v in zip(serie["Timestamps"], serie["Values"], strict=True)}
-                for serie in resposta["MetricDataResults"]
-            }
+            # O modelo de conversa da Virgínia (até 26/11) e o de São Paulo, somados por dia; a
+            # demora é a média das duas regiões, pesada pelas chamadas de cada uma.
+            somas: dict[str, dict[date, float]] = {nome: {} for nome in consultas}
+            for regiao, modelo in fontes.MODELOS_DE_CONVERSA:
+                dimensoes = [{"Name": "ModelId", "Value": modelo}]
+                resposta = self._metricas_em[regiao].get_metric_data(
+                    MetricDataQueries=[
+                        {
+                            "Id": nome,
+                            "MetricStat": {
+                                "Metric": {"Namespace": "AWS/Bedrock", "MetricName": metrica, "Dimensions": dimensoes},
+                                "Period": 86400,
+                                "Stat": estatistica,
+                            },
+                        }
+                        for nome, (metrica, estatistica) in consultas.items()
+                    ],
+                    StartTime=inicio_do_dia(dias[0]),
+                    EndTime=agora,
+                )
+                da_regiao = {
+                    serie["Id"]: {t.astimezone(FUSO).date(): float(v) for t, v in zip(serie["Timestamps"], serie["Values"], strict=True)}
+                    for serie in resposta["MetricDataResults"]
+                }
+                for nome, por_dia in da_regiao.items():
+                    for dia, valor in por_dia.items():
+                        peso = da_regiao.get("chamadas", {}).get(dia, 0.0) if nome == "demora" else 1.0
+                        somas[nome][dia] = somas[nome].get(dia, 0.0) + valor * peso
 
             def v(nome: str, dia: date) -> float:
-                return valores.get(nome, {}).get(dia, 0.0)
+                return somas.get(nome, {}).get(dia, 0.0)
 
             return [
                 DiaDoModelo(
@@ -1764,7 +1809,7 @@ class FonteReal:
                     int(v("pedido", dia)),
                     int(v("servico", dia)),
                     int(v("limitadas", dia)),
-                    v("demora", dia) / 1000,
+                    v("demora", dia) / v("chamadas", dia) / 1000 if v("chamadas", dia) else 0.0,
                     v("escritos", dia) / v("chamadas", dia) if v("chamadas", dia) else 0.0,
                 )
                 for dia in dias

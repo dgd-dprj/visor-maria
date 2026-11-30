@@ -13,7 +13,7 @@ de quem é a conversa.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -314,6 +314,37 @@ class GastoDeIA:
     lido: int
     escrito: int
     busca: int
+    # Os mesmos tokens, modelo a modelo e região a região, para cada um ter o seu preço (30/11).
+    modelos: tuple[TokensDoModelo, ...] = ()
+
+
+@dataclass(frozen=True)
+class TokensDoModelo:
+    """Tokens de um modelo numa região, pela métrica do Bedrock."""
+
+    regiao: str
+    modelo: str
+    entrada: int
+    saida: int
+
+
+def somar_gastos(inicio: date, gastos: Iterable[GastoDeIA]) -> GastoDeIA:
+    """Os dias somados, com o detalhe por modelo e região, para cada um seguir com o seu preço.
+    Um dia sem o detalhe (lido antes de 30/11) tira o detalhe do total, e a conta volta à da
+    Virgínia (precos.parcelas): somar só parte dos modelos daria um número errado."""
+    lido = escrito = busca = 0
+    modelos: dict[tuple[str, str], list[int]] = {}
+    completo = True
+    for g in gastos:
+        lido, escrito, busca = lido + g.lido, escrito + g.escrito, busca + g.busca
+        if not g.modelos and (g.lido or g.escrito or g.busca):
+            completo = False
+        for m in g.modelos:
+            tokens = modelos.setdefault((m.regiao, m.modelo), [0, 0])
+            tokens[0] += m.entrada
+            tokens[1] += m.saida
+    detalhe = tuple(TokensDoModelo(r, m, e, s) for (r, m), (e, s) in sorted(modelos.items())) if completo else ()
+    return GastoDeIA(inicio, lido, escrito, busca, detalhe)
 
 
 class Assunto(StrEnum):
@@ -345,6 +376,8 @@ class GastoDoAssunto:
     lido: int
     escrito: int
     so_total: int = 0
+    # Somado em vários dias, o custo feito dia a dia com o modelo de cada dia (precos.py).
+    custo: float | None = None
 
 
 # ── Coluna da direita das telas ───────────────────────────────────────────

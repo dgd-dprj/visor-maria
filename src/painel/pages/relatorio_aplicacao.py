@@ -43,7 +43,7 @@ from painel.componentes.blocos import (
 )
 from painel.componentes.cabecalho import cabecalho, filtro_de_ambiente, filtro_de_periodo
 from painel.componentes.formato import MESES, data_curta, dia_da_semana_e_data, dinheiro, numero
-from painel.dados.fontes import DIAS_DO_REGISTRO, MODELO_DE_CHAT, MODELO_DE_EMBEDDING, REGISTRO_DO
+from painel.dados.fontes import DIAS_DO_REGISTRO, REGISTRO_DO
 from painel.dados.modelo import (
     FUSO,
     NOME_DO_AMBIENTE,
@@ -68,7 +68,7 @@ from painel.funcoes_de_ia import FUNCOES
 from painel.lateral import coluna, com_lateral
 from painel.periodo import Escolha, Periodo, descrever
 from painel.periodo import montar as montar_periodo
-from painel.precos import NOME_DA_PARCELA, NOME_DOS_SERVIDORES, PRECOS, Parcela, custo_do_assunto, parcelas, total
+from painel.precos import NOME_DA_PARCELA, NOME_DOS_SERVIDORES, PRECOS, SAO_PAULO, VIRGINIA, Parcela, custo_do_assunto, parcelas, sem_preco, total
 
 dash.register_page(__name__, path="/aplicacao", name="Custos da Aplicação", order=5, title="Custos da Aplicação · Visor Maria")
 
@@ -345,15 +345,39 @@ def _milhoes(tokens: int) -> str:
     return f"{tokens / 1_000_000:.1f}".replace(".", ",") + " milhões de tokens" if tokens >= 100_000 else f"{numero(tokens)} tokens"
 
 
+REGIAO_EM_PALAVRAS = {VIRGINIA: "Virgínia", SAO_PAULO: "São Paulo"}
+
+
 def _precos() -> html.Ul:
-    chat, embedding = PRECOS[MODELO_DE_CHAT], PRECOS[MODELO_DE_EMBEDDING]
-    # Sem o nome do modelo: a tela é para quem lê de finanças, e ele fica em "De onde vem cada número".
-    itens = [
-        (NOME_DA_PARCELA[Parcela.LIDO], chat.entrada),
-        (NOME_DA_PARCELA[Parcela.ESCRITO], chat.saida),
-        (NOME_DA_PARCELA[Parcela.BUSCA], embedding.entrada),
+    """Um preço por modelo e região, pelo que cada modelo faz e sem o nome dele: a tela é
+    para quem lê de finanças, e o nome fica em "De onde vem cada número". A ordem é a de
+    PRECOS: a conversa da Maria primeiro, depois a busca e os testes da equipe."""
+    itens = []
+    for (regiao, _), preco in PRECOS.items():
+        valor = (
+            f"{dinheiro(preco.entrada)} por milhão de tokens"
+            if preco.busca
+            else f"{dinheiro(preco.entrada)} lido e {dinheiro(preco.saida)} escrito, por milhão de tokens"
+        )
+        itens.append(html.Li([html.Strong(f"{preco.papel} ({REGIAO_EM_PALAVRAS[regiao]})"), f": {valor}"]))
+    return html.Ul(itens, className="lista-simples")
+
+
+def _sem_preco(gasto: GastoDeIA) -> list[Any]:
+    """Modelo usado no período que não está na tabela: fica fora do total, e a tela diz."""
+    faltam = sem_preco(gasto)
+    if not faltam:
+        return []
+    return [
+        html.P(
+            [
+                "Fora do total, por falta de preço na tabela do Visor: ",
+                *[peca for i, m in enumerate(faltam) for peca in ([", "] if i else []) + [html.Code(m)]],
+                ".",
+            ],
+            className="texto-aviso",
+        )
     ]
-    return html.Ul([html.Li([html.Strong(nome), f": {dinheiro(preco)} por milhão de tokens"]) for nome, preco in itens], className="lista-simples")
 
 
 def _quem_chama() -> html.Ul:
@@ -437,7 +461,12 @@ def _origem(dados: LeiturasDaAplicacao) -> html.Section:
             _quem_chama(),
             html.P("Preço de tabela usado", className="rotulo-pequeno"),
             _precos(),
-            html.P("Ainda não conferido contra a fatura; o da busca por semelhança também não está confirmado.", className="quadro-explicacao"),
+            html.P(
+                "Da tabela pública de preços da AWS, publicada em 29/11/2026, no preço padrão. Cada modelo conta com o preço da sua região: "
+                "em São Paulo a busca por semelhança custa dez vezes o que custa na Virgínia. Ainda não conferido contra a fatura.",
+                className="quadro-explicacao",
+            ),
+            *_sem_preco(leitura.valor),
         ],
         className="miolo",
     )

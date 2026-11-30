@@ -14,13 +14,16 @@ from painel.dados.modelo import (
     DiaDoVerde,
     Estado,
     Fonte,
+    GastoDeIA,
     IncidenteDeCredencial,
     Leitura,
     Renovacao,
     ResumoDoDia,
+    TokensDoModelo,
     ValidadeConferida,
+    somar_gastos,
 )
-from painel.precos import custo
+from painel.precos import SAO_PAULO, VIRGINIA, Parcela, custo, modelo_de_conversa, parcelas, sem_preco, total
 from painel.renovacao import prever_renovacao
 
 
@@ -115,11 +118,55 @@ def test_frase_do_dia_diz_o_que_nao_deu_para_ler() -> None:
 
 def test_o_custo_dos_30_dias_bate_com_o_levantamento() -> None:
     """1.831.240 de entrada a US$ 1,10 e 67.004 de saída a US$ 5,50: cerca de US$ 2,38."""
-    assert round(custo(fontes.MODELO_DE_CHAT, 1_831_240, 67_004), 2) == 2.38
+    assert round(custo(VIRGINIA, fontes.MODELO_DE_CHAT, 1_831_240, 67_004) or 0, 2) == 2.38
 
 
 def test_um_dia_sem_tokens_nao_custa_nada() -> None:
-    assert custo(fontes.MODELO_DE_CHAT, 0, 0) == 0
+    assert custo(VIRGINIA, fontes.MODELO_DE_CHAT, 0, 0) == 0
+
+
+def test_cada_modelo_conta_com_o_preco_da_sua_regiao() -> None:
+    """O Qwen de São Paulo: US$ 0,64 lido e US$ 3,22 escrito; a busca em São Paulo, US$ 0,20,
+    dez vezes a da Virgínia (tabela pública da AWS de 29/11/2026)."""
+    qwen = fontes.MODELO_DO[Ambiente.PRODUCAO]
+    gasto = GastoDeIA(
+        date(2026, 11, 28),
+        2_000_000,
+        100_000,
+        2_000_000,
+        (
+            TokensDoModelo(SAO_PAULO, qwen, 1_000_000, 100_000),
+            TokensDoModelo(VIRGINIA, fontes.MODELO_DE_CHAT, 1_000_000, 0),
+            TokensDoModelo(SAO_PAULO, fontes.MODELO_DE_EMBEDDING, 1_000_000, 0),
+            TokensDoModelo(VIRGINIA, fontes.MODELO_DE_EMBEDDING, 1_000_000, 0),
+        ),
+    )
+    p = parcelas(gasto)
+    assert round(p[Parcela.LIDO], 4) == round(0.64 + 1.10, 4)
+    assert round(p[Parcela.ESCRITO], 4) == round(0.1 * 3.22, 4)
+    assert round(p[Parcela.BUSCA], 4) == round(0.20 + 0.02, 4)
+    assert sem_preco(gasto) == []
+
+
+def test_modelo_sem_preco_fica_fora_e_aparece() -> None:
+    gasto = GastoDeIA(date(2026, 11, 28), 1_000, 1_000, 0, (TokensDoModelo(SAO_PAULO, "modelo.novo", 1_000, 1_000),))
+    assert total(gasto) == 0
+    assert sem_preco(gasto) == ["modelo.novo (sa-east-1)"]
+
+
+def test_a_conversa_troca_de_modelo_no_dia_da_mudanca() -> None:
+    assert modelo_de_conversa(Ambiente.PRODUCAO, date(2026, 11, 25)) == (VIRGINIA, fontes.MODELO_DE_CHAT)
+    assert modelo_de_conversa(Ambiente.PRODUCAO, date(2026, 11, 26)) == (SAO_PAULO, fontes.MODELO_DO[Ambiente.PRODUCAO])
+    assert modelo_de_conversa(Ambiente.RELEASE, date(2026, 11, 16))[0] == SAO_PAULO
+
+
+def test_somar_os_dias_guarda_o_detalhe_por_modelo() -> None:
+    um = GastoDeIA(date(2026, 11, 25), 10, 1, 0, (TokensDoModelo(VIRGINIA, fontes.MODELO_DE_CHAT, 10, 1),))
+    outro = GastoDeIA(date(2026, 11, 26), 20, 2, 0, (TokensDoModelo(SAO_PAULO, fontes.MODELO_DO[Ambiente.PRODUCAO], 20, 2),))
+    soma = somar_gastos(date(2026, 11, 25), [um, outro])
+    assert (soma.lido, soma.escrito) == (30, 3) and len(soma.modelos) == 2
+    # Um dia sem o detalhe tira o detalhe do total: a conta volta à da Virgínia, sem somar só parte.
+    assert somar_gastos(date(2026, 11, 25), [um, GastoDeIA(date(2026, 11, 24), 5, 0, 0)]).modelos == ()
 
 
 def test_o_vencimento_de_cada_evento_sai_da_conferencia() -> None:
