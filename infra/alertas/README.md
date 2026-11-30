@@ -18,6 +18,17 @@ alarmes e 1 métrica própria, cerca de US$ 1,20 por mês.
 O aviso chega quando o alarme dispara e quando volta ao normal. A mensagem é a padrão
 da AWS: ambiente, métrica e valor, sem dado de pessoa atendida.
 
+## Onde ficam
+
+**Em São Paulo (`sa-east-1`) desde 30/11.** A produção da Maria roda lá desde 26/11, quase
+só lá desde 27/11, e o release desde 16/11, no mesmo cluster (`maria-langgraph-pp-sp`) e
+no mesmo balanceador (`maria-langgraph-pp-sp-alb`). Cada ambiente tem o seu serviço
+(`api-prod-sp`, `api-release-sp`), o seu grupo de destino (`maria-langgraph-pp-prod-sp`,
+`maria-langgraph-pp-release-sp`) e o seu grupo de logs (`/ecs/maria-langgraph-pp-prod-sp/api`,
+`/ecs/maria-langgraph-pp-release-sp/api`). O tópico SNS e os alarmes nascem em São Paulo,
+e o Visor lê os alarmes de lá (`fontes.REGIAO_DOS_ALARMES`). O estado continua no bucket
+de sempre, na Virgínia.
+
 ## Como aplicar
 
 **Quem aplica é o Ícaro**, para ele ter controle do que muda na conta da Maria (decisão

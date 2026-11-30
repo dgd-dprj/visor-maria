@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from painel.dados import fontes
 from painel.dados.cache import CacheEmDisco
 from painel.dados.fontes import fonte_alarmes
 from painel.dados.modelo import FUSO, Alarme, Ambiente, Estado, EstadoDoAlarme, Leitura, TipoDeAlarme, alarme_do_nome
@@ -89,7 +90,8 @@ def test_a_fonte_real_conta_os_disparos_da_semana_e_ignora_alarme_de_fora(fonte:
         # Cada disparo é uma ida para ALARM; a volta para OK não conta.
         {"visor-maria-producao-latencia-p99": ["ALARM", "OK", "ALARM", "OK", "ALARM"]},
     )
-    fonte._metricas = metricas
+    # Os alarmes ficam em São Paulo, onde a Maria roda (fontes.REGIAO_DOS_ALARMES, 30/11).
+    fonte._metricas_em[fontes.REGIAO_DOS_ALARMES] = metricas
     leitura = fonte.alarmes()
     assert leitura.estado is Estado.OK and leitura.valor is not None
     por_tipo = {a.tipo: a for a in leitura.valor}
@@ -102,7 +104,7 @@ def test_a_fonte_real_conta_os_disparos_da_semana_e_ignora_alarme_de_fora(fonte:
 
 
 def test_sem_alarmes_na_aws_a_leitura_e_vazia(fonte: FonteReal) -> None:
-    fonte._metricas = _MetricasFalsas([], {})
+    fonte._metricas_em[fontes.REGIAO_DOS_ALARMES] = _MetricasFalsas([], {})
     assert fonte.alarmes().estado is Estado.VAZIO
 
 

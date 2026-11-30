@@ -56,7 +56,7 @@ resource "aws_cloudwatch_metric_alarm" "cpu_alta" {
   metric_name       = "CPUUtilization"
   statistic         = "Average"
   dimensions = {
-    ClusterName = var.projeto_da_maria
+    ClusterName = local.cluster
     ServiceName = each.value.servico
   }
   period              = 60

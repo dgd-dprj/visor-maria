@@ -198,8 +198,9 @@ def test_toda_tela_tem_a_coluna_da_direita(layout_da_tela: Callable[[str], Any])
 
     for nome, _, _ in TELAS:
         layout = layout_da_tela(nome)
-        if nome in ("Agora", "QA"):
+        if nome in ("Agora", "QA", "Todas as aplicações"):
             # A Agora (28/10) usa a largura toda: os gráficos de hora em hora pedem espaço.
+            # Todas as aplicações (30/11), a entrada do layout novo, também, como no canvas.
             # O QA (16/11) também: as tabelas de defeitos e de rodadas pedem espaço.
             assert "tela-larga" in str(_props(layout).get("className") or ""), nome
             continue

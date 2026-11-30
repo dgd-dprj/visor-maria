@@ -72,7 +72,9 @@ def test_cada_ambiente_le_o_seu_grupo_de_logs() -> None:
         ("sa-east-1", "/ecs/maria-langgraph-pp-prod-sp/api"),
     )
     assert fontes.GRUPOS_DE_LOGS[Ambiente.RELEASE] == (("sa-east-1", "/ecs/maria-langgraph-pp-release-sp/api"),)
-    assert (fontes.REGIAO[Ambiente.PRODUCAO], fontes.REGIAO[Ambiente.RELEASE]) == ("us-east-1", "sa-east-1")
+    # As métricas de servidor dos dois ambientes vêm de São Paulo desde 30/11.
+    assert (fontes.REGIAO[Ambiente.PRODUCAO], fontes.REGIAO[Ambiente.RELEASE]) == ("sa-east-1", "sa-east-1")
+    assert (fontes.SERVICO_ECS[Ambiente.PRODUCAO], fontes.TARGET_GROUP[Ambiente.PRODUCAO]) == ("api-prod-sp", "maria-langgraph-pp-prod-sp")
 
 
 def test_o_grafico_do_verde_tem_oito_dias_terminando_hoje() -> None:
