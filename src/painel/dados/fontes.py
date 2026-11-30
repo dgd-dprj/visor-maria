@@ -117,14 +117,20 @@ PROXY_DO_BANCO = {Ambiente.PRODUCAO: "maria-chat-sp-proxy", Ambiente.RELEASE: "m
 SAIDA_NAT = {Ambiente.PRODUCAO: "nat-02426cb2130abd20b", Ambiente.RELEASE: "nat-02426cb2130abd20b"}
 # Uma função só, na Virgínia, para os dois ambientes.
 FUNCAO_DO_EMAIL = "maria-email-nudecon"
-# O modelo da produção, que a tela financeira cobra.
+# O modelo de conversa da produção na Virgínia, até 26/11.
 MODELO_DE_CHAT = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 # Em São Paulo, o release e a produção usam o Qwen, para a inferência ficar no Brasil
 # (terraform-sp, bedrock_model_id, o mesmo padrão nos dois). Nenhum modelo da Anthropic
-# aparece nas métricas do Bedrock de São Paulo (30/11). A tela financeira ainda cobra o
-# MODELO_DE_CHAT da Virgínia: trocar a conta do custo para o Qwen é outro passo.
+# aparece nas métricas do Bedrock de São Paulo (30/11). O custo cobra cada modelo com o
+# preço da sua região (painel/precos.py).
 MODELO_DO = {Ambiente.PRODUCAO: "qwen.qwen3-vl-235b-a22b", Ambiente.RELEASE: "qwen.qwen3-vl-235b-a22b"}
 MODELO_DE_EMBEDDING = "amazon.titan-embed-text-v2:0"
+# O Bedrock nas duas regiões da conta (30/11): o custo lê todos os modelos que a métrica
+# lista em cada uma, mais estes, que a métrica deixa de listar 2 semanas depois do último
+# uso e que o histórico do custo precisa. Os de conversa somam nas telas de saúde do modelo.
+REGIOES_DO_BEDROCK = ("us-east-1", "sa-east-1")
+MODELOS_DE_CONVERSA = (("us-east-1", MODELO_DE_CHAT), ("sa-east-1", MODELO_DO[Ambiente.PRODUCAO]))
+MODELOS_SEMPRE_LIDOS = (*MODELOS_DE_CONVERSA, ("us-east-1", MODELO_DE_EMBEDDING), ("sa-east-1", MODELO_DE_EMBEDDING))
 
 # O Logs Insights cobra pelo que varre, e as telas ficam abertas o dia todo:
 # as janelas são as menores que respondem à pergunta (levantamento, seção 5).
@@ -280,7 +286,10 @@ def fonte_tokens_por_dia() -> Fonte:
     return Fonte(
         curto="Bedrock da conta inteira",
         nome="Tokens contados pelo Bedrock, por dia, para a conta AWS inteira (não separa ambiente nem projeto)",
-        identificador=f"AWS/Bedrock InputTokenCount e OutputTokenCount, ModelId {MODELO_DE_CHAT}",
+        identificador=(
+            "AWS/Bedrock InputTokenCount e OutputTokenCount de todos os modelos, na Virgínia e em São Paulo; "
+            f"Invocations de {' e '.join(f'{m} ({r})' for r, m in MODELOS_DE_CONVERSA)}"
+        ),
         atraso="cerca de 1 minuto",
     )
 
@@ -292,7 +301,10 @@ def fonte_gasto_de_ia() -> Fonte:
             "Texto lido e escrito pela inteligência artificial e busca por semelhança, contados pela AWS dia a dia para a conta "
             "inteira (não separa ambiente nem projeto), vezes o preço de tabela"
         ),
-        identificador=f"AWS/Bedrock InputTokenCount e OutputTokenCount, ModelId {MODELO_DE_CHAT} e {MODELO_DE_EMBEDDING}, períodos de 1 dia em Brasília",
+        identificador=(
+            "AWS/Bedrock InputTokenCount e OutputTokenCount, por ModelId, de todos os modelos que a métrica lista na Virgínia (us-east-1) "
+            "e em São Paulo (sa-east-1), períodos de 1 dia em Brasília; preço de cada modelo da tabela pública da AWS (painel/precos.py)"
+        ),
         atraso="cerca de 1 minuto",
     )
 
@@ -462,7 +474,7 @@ def fonte_saude_do_modelo() -> Fonte:
         nome="Chamadas, erros, limitação e demora do modelo de conversa, por dia, nos últimos 14 dias (conta inteira)",
         identificador=(
             "AWS/Bedrock Invocations, InvocationClientErrors, InvocationServerErrors, InvocationThrottles, InvocationLatency e "
-            f"OutputTokenCount, ModelId {MODELO_DE_CHAT}"
+            f"OutputTokenCount, somados de {' e '.join(f'{m} ({r})' for r, m in MODELOS_DE_CONVERSA)}"
         ),
         atraso="cerca de 1 minuto",
     )

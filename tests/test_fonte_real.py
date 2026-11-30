@@ -191,3 +191,34 @@ def test_sem_o_grupo_do_renovador_a_credencial_segue_com_o_workflow(fonte: Fonte
     monkeypatch.setattr(fonte, "_consultar_em", sem_grupo)
     leitura = fonte.credencial(Ambiente.PRODUCAO)
     assert leitura.valor is not None and leitura.valor.valida_ate == datetime(2026, 11, 1, 9, 28, tzinfo=FUSO)
+
+
+class LogsFalsos:
+    """O Logs Insights com um grupo novo: a consulta que chega a ele antes da criação é recusada."""
+
+    def __init__(self, novo: str) -> None:
+        self.novo = novo
+        self.pedidos: list[list[str]] = []
+
+    def start_query(self, logGroupNames: list[str], **_: Any) -> dict[str, str]:  # noqa: N803 (nome da API)
+        from botocore.exceptions import ClientError
+
+        self.pedidos.append(logGroupNames)
+        if self.novo in logGroupNames:
+            mensagem = "Query's end date and time is either before the log groups creation time or exceeds the log groups log retention settings"
+            raise ClientError({"Error": {"Code": "MalformedQueryException", "Message": mensagem}}, "StartQuery")
+        return {"queryId": ",".join(logGroupNames)}
+
+    def get_query_results(self, queryId: str) -> dict[str, Any]:  # noqa: N803 (nome da API)
+        return {"status": "Complete", "results": [[{"field": "n", "value": "7"}]]}
+
+
+def test_o_grupo_criado_depois_do_dia_pedido_fica_de_fora(fonte: FonteReal) -> None:
+    """O grupo de São Paulo, criado no fim de novembro: um dia antes dele vem vazio, e não recusado."""
+    logs = LogsFalsos("novo")
+    fonte._logs_em["sa-east-1"] = logs  # type: ignore[assignment]
+    inicio = datetime(2026, 10, 20, tzinfo=FUSO)
+    assert fonte._consultar_em("sa-east-1", ["novo"], inicio, AGORA, "stats count(*) as n") == []
+    # Com outro grupo na mesma região, o outro responde sozinho.
+    assert fonte._consultar_em("sa-east-1", ["antigo", "novo"], inicio, AGORA, "stats count(*) as n") == [{"n": "7"}]
+    assert logs.pedidos[-2:] == [["antigo"], ["novo"]]

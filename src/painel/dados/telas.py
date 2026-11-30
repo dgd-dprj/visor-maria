@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 from functools import partial
 from typing import Any
 
-from painel import gasto
+from painel import gasto, precos
 from painel.dados import obter_fonte
 from painel.dados.cache import VENCIDA_AINDA_SERVE
 from painel.dados.fontes import DIAS_DO_REGISTRO
@@ -488,10 +488,19 @@ def _somar_assuntos(dias: list[list[GastoDoAssunto]]) -> list[GastoDoAssunto]:
     for dia in dias:
         for a in dia:
             antes = total.get(a.assunto, GastoDoAssunto(a.assunto, 0, 0, 0, 0))
+            custo = None if antes.custo is None and a.custo is None else (antes.custo or 0.0) + (a.custo or 0.0)
             total[a.assunto] = GastoDoAssunto(
-                a.assunto, antes.atendimentos + a.atendimentos, antes.lido + a.lido, antes.escrito + a.escrito, antes.so_total + a.so_total
+                a.assunto, antes.atendimentos + a.atendimentos, antes.lido + a.lido, antes.escrito + a.escrito, antes.so_total + a.so_total, custo
             )
     return [total[a] for a in Assunto if a in total]
+
+
+def _com_custo(leitura: Leitura[list[GastoDoAssunto]], ambiente: Ambiente, dia: date) -> Leitura[list[GastoDoAssunto]]:
+    """Cada dia com o custo feito com o modelo daquele dia: o período pode cruzar a troca
+    do Haiku da Virgínia pelo Qwen de São Paulo (precos.modelo_de_conversa)."""
+    if leitura.valor is None:
+        return leitura
+    return replace(leitura, valor=[replace(a, custo=precos.custo_do_assunto_no_dia(a, ambiente, dia)) for a in leitura.valor])
 
 
 def ler_aplicacao(periodo: Periodo, ambiente: Ambiente) -> LeiturasDaAplicacao:
@@ -513,7 +522,7 @@ def ler_aplicacao(periodo: Periodo, ambiente: Ambiente) -> LeiturasDaAplicacao:
         meses.insert(0, gasto.mes_anterior(meses[0]))
     por_assunto = None
     if periodo.primeiro_dia > hoje - timedelta(days=DIAS_DO_REGISTRO):
-        por_assunto = [ler_ja(partial(fonte.gasto_por_assunto, ambiente, d)) for d in periodo.dias]
+        por_assunto = [(d, ler_ja(partial(fonte.gasto_por_assunto, ambiente, d))) for d in periodo.dias]
     dias = {d: ler_ja(partial(fonte.gasto_do_dia, d)) for d in sorted(precisa)}
     por_mes = [ler_ja(partial(fonte.gasto_do_mes, m)) for m in meses]
     tom, qa = ler_ja(fonte.tom_da_ia), ler_ja(fonte.qa)
@@ -523,7 +532,7 @@ def ler_aplicacao(periodo: Periodo, ambiente: Ambiente) -> LeiturasDaAplicacao:
         ambiente=ambiente,
         dias={d: f.result() for d, f in dias.items()},
         meses=[f.result() for f in por_mes],
-        assuntos=juntar([f.result() for f in por_assunto], _somar_assuntos) if por_assunto is not None else None,
+        assuntos=juntar([_com_custo(f.result(), ambiente, d) for d, f in por_assunto], _somar_assuntos) if por_assunto is not None else None,
         registrados={a: f.result() for a, f in registrados.items()},
         encaminhamentos=encaminhamentos.result(),
         tom=tom.result(),
