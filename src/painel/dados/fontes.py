@@ -68,15 +68,27 @@ from painel.dados.modelo import (
     UsoDaIA,
 )
 
-# Produção segue na Virgínia. O release passou para São Paulo em 16/11, com os
-# nomes terminados em -sp, e o da Virgínia foi desligado (maria-langgraph-pp,
-# docs/infra-sa-east-1.md, #463 e #500).
+# O release passou para São Paulo em 16/11, com os nomes terminados em -sp, e o da
+# Virgínia foi desligado (maria-langgraph-pp, docs/infra-sa-east-1.md, #463 e #500).
+# A produção roda nas duas regiões desde 26/11 e, desde 27/11, quase só em São Paulo
+# (#509 da Maria): os logs de produção são lidos das duas e somados (GRUPOS_DE_LOGS).
+# As métricas de servidor (CPU, memória, pedidos) seguem só na Virgínia por enquanto.
 REGIAO = {Ambiente.PRODUCAO: "us-east-1", Ambiente.RELEASE: "sa-east-1"}
 # O CloudFront e a Lambda do e-mail mandam as métricas só para a Virgínia, nos dois ambientes.
 REGIAO_GLOBAL = "us-east-1"
+GRUPO_PRODUCAO_VIRGINIA = "/ecs/maria-langgraph-pp/api"
+GRUPO_PRODUCAO_SP = "/ecs/maria-langgraph-pp-prod-sp/api"
+GRUPO_RELEASE = "/ecs/maria-langgraph-pp-release-sp/api"
+# Onde cada ambiente grava os logs: (região, grupo). O Logs Insights não junta grupos de
+# regiões diferentes numa consulta; o leitor consulta cada região e junta (dados/juntar.py).
+GRUPOS_DE_LOGS: dict[Ambiente, tuple[tuple[str, str], ...]] = {
+    Ambiente.PRODUCAO: (("us-east-1", GRUPO_PRODUCAO_VIRGINIA), ("sa-east-1", GRUPO_PRODUCAO_SP)),
+    Ambiente.RELEASE: (("sa-east-1", GRUPO_RELEASE),),
+}
+# O nome que a tela mostra na fonte de cada número.
 GRUPO_DE_LOGS = {
-    Ambiente.PRODUCAO: "/ecs/maria-langgraph-pp/api",
-    Ambiente.RELEASE: "/ecs/maria-langgraph-pp-release-sp/api",
+    Ambiente.PRODUCAO: f"{GRUPO_PRODUCAO_VIRGINIA} e {GRUPO_PRODUCAO_SP}",
+    Ambiente.RELEASE: GRUPO_RELEASE,
 }
 CLUSTER = {Ambiente.PRODUCAO: "maria-langgraph-pp", Ambiente.RELEASE: "maria-langgraph-pp-sp"}
 SERVICO_ECS = {Ambiente.PRODUCAO: "api", Ambiente.RELEASE: "api-release-sp"}
@@ -593,13 +605,11 @@ def fonte_tom_da_ia() -> Fonte:
     )
 
 
-# O tom de verdade (17/11): onde a Maria registra o evento desambiguacao_tom. A produção nova, em São Paulo
-# (#509), ainda não está nos ambientes do Visor: entra aqui pelo grupo dela, até o corte.
-GRUPO_PRODUCAO_SP = "/ecs/maria-langgraph-pp-prod-sp/api"
+# O tom de verdade (17/11): onde a Maria registra o evento desambiguacao_tom, grupo a grupo.
 ONDE_O_TOM_E_LIDO: tuple[tuple[str, str, str], ...] = (
-    ("Produção", REGIAO[Ambiente.PRODUCAO], GRUPO_DE_LOGS[Ambiente.PRODUCAO]),
+    ("Produção", "us-east-1", GRUPO_PRODUCAO_VIRGINIA),
     ("Produção em São Paulo", "sa-east-1", GRUPO_PRODUCAO_SP),
-    ("Release", REGIAO[Ambiente.RELEASE], GRUPO_DE_LOGS[Ambiente.RELEASE]),
+    ("Release", "sa-east-1", GRUPO_RELEASE),
 )
 
 
