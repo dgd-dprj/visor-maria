@@ -23,7 +23,7 @@ from painel.dados.modelo import (
     ValidadeConferida,
     somar_gastos,
 )
-from painel.precos import SAO_PAULO, VIRGINIA, Parcela, custo, modelo_de_conversa, parcelas, sem_preco, total
+from painel.precos import SAO_PAULO, VIRGINIA, Parcela, custo, modelo_de_conversa, parcelas, sem_preco, total, total_da_maria
 from painel.renovacao import prever_renovacao
 
 
@@ -146,6 +146,21 @@ def test_cada_modelo_conta_com_o_preco_da_sua_regiao() -> None:
     assert round(p[Parcela.ESCRITO], 4) == round(0.1 * 3.22, 4)
     assert round(p[Parcela.BUSCA], 4) == round(0.20 + 0.02, 4)
     assert sem_preco(gasto) == []
+
+
+def test_o_custo_da_maria_deixa_os_testes_da_equipe_de_fora() -> None:
+    gasto = GastoDeIA(
+        date(2026, 11, 28),
+        2_000_000,
+        0,
+        0,
+        (
+            TokensDoModelo(SAO_PAULO, fontes.MODELO_DO[Ambiente.PRODUCAO], 1_000_000, 0),
+            TokensDoModelo(VIRGINIA, "global.anthropic.claude-opus-5-5", 1_000_000, 0),
+        ),
+    )
+    assert round(total(gasto), 2) == round(0.64 + 4.00, 2)
+    assert round(total_da_maria(gasto), 2) == 0.64
 
 
 def test_modelo_sem_preco_fica_fora_e_aparece() -> None:

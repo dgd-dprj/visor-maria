@@ -18,35 +18,25 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import date, datetime, time, timedelta
-from functools import partial
-from typing import Any, NamedTuple
+from datetime import date, datetime, time
+from typing import Any
 
 import dash
 import plotly.graph_objects as go
 from dash import Input, Output, callback, dcc, html
 
-from painel import periodo
+from painel import aplicacoes, periodo
+from painel.aplicacoes import ESTADOS, ICONES, NOMES, ORDEM, TIPOS, Cartao, Leituras, codigo, ler
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import Pendencia, Valor, aria, icone, indicador, lista_de_fontes, nota_de_fonte, reservado, texto_de_falha
 from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
-from painel.componentes.formato import data_curta, numero
-from painel.dados import obter_fonte
+from painel.componentes.formato import numero
 from painel.dados.fontes import DIAS_DAS_APLICACOES, DIAS_DO_REGISTRO
 from painel.dados.modelo import (
     FUSO,
-    Ambiente,
     ContagemPorDia,
-    Credencial,
-    Destino,
-    EncaminhamentoNoDia,
     Estado,
-    Leitura,
-    RecursoDaAplicacao,
-    ResumoDoDia,
-    SaudeServico,
 )
-from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path="/visao-geral", name="Visão geral", order=0, title="Visão geral · Visor")
 
@@ -55,27 +45,8 @@ TELA = "geral"
 FILTRADO = "Os números da Maria passam a ser só daquele dia."
 DE_AGORA = "As outras aplicações seguem com os últimos 7 dias, e a API, o banco e o Verde, com agora."
 filtro_de_dia.registrar(TELA, FILTRADO, DE_AGORA)
-# Nome de recurso da AWS ("maria-email-nudecon"): vai em código, e não como texto lido.
-NOME_TECNICO = re.compile(r"([a-z0-9]+(?:[-_][a-z0-9]+)+)")
-
-# A aba de cada aplicação na tela Por aplicação; tela que ainda não existe deixa o botão "em breve".
-TELA_DA_APLICACAO = {
-    "maria": "/por-aplicacao",
-    "email": "/por-aplicacao?app=email",
-    "autoriza": "/por-aplicacao?app=autoriza",
-    "paineis": "/por-aplicacao?app=paineis",
-    "coilab": "/por-aplicacao?app=coilab",
-}
-NOMES = {"maria": "Maria", "email": "Email NUDECON", "autoriza": "Autoriza Maria", "paineis": "Painéis Analíticos", "coilab": "CoiLab Web"}
-TIPOS = {
-    "maria": "IA generativa · conversa com fluxos · integrações",
-    "email": "envio de mensagens · integrações",
-    "autoriza": "usuários e login · integrações",
-    "paineis": "dados e painéis · usuários e login",
-    "coilab": "usuários e login",
-}
-ICONES = {"maria": "conversa", "email": "carta", "autoriza": "escudo", "paineis": "resultado", "coilab": "certo"}
-ESTADOS = {"ok": "funcionando", "atencao": "atenção", "parcial": "só em parte", "sem": "sem leitura"}
+# A tela de cada aplicação (etapa 3, /gestao/<chave>); tela que ainda não existe deixa o botão "em breve".
+TELA_DA_APLICACAO = {chave: f"/gestao/{chave}" for chave in ORDEM}
 # A varredura de 27/11 (só leitura): funções da conta sem nenhuma execução em 7 dias, que não
 # são de nenhuma das cinco aplicações. Função parada não manda métrica, então o Visor não as
 # acha sozinho; a lista fica com a data até a permissão de listar funções.
@@ -86,69 +57,7 @@ PARADOS = (
 )
 
 
-class Leituras(NamedTuple):
-    agora: datetime
-    periodo: periodo.Periodo
-    por_dia: Leitura[list[ContagemPorDia]]
-    destinos: Leitura[list[EncaminhamentoNoDia]]
-    aplicacoes: Leitura[list[RecursoDaAplicacao]]
-    saude: dict[Ambiente, Leitura[SaudeServico]]
-    credencial: Leitura[Credencial]
-    hoje: Leitura[ResumoDoDia]
-    dia: date | None = None  # o dia escolhido no gráfico da Maria
-
-    def todas(self) -> list[Leitura[Any]]:
-        return [self.por_dia, self.destinos, self.aplicacoes, *self.saude.values(), self.credencial, self.hoje]
-
-
-def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None = None) -> Leituras:
-    agora = datetime.now(FUSO)
-    fonte = obter_fonte()
-    por_dia = ler_ja(lambda: fonte.atendimentos_por_dia(Ambiente.PRODUCAO))
-    destinos = ler_ja(lambda: fonte.encaminhamentos_por_dia(Ambiente.PRODUCAO))
-    aplicacoes = ler_ja(fonte.aplicacoes_da_dgd)
-    saude = {a: ler_ja(partial(fonte.saude_servico, a)) for a in Ambiente}
-    credencial = ler_ja(lambda: fonte.credencial(Ambiente.PRODUCAO))
-    hoje = ler_ja(lambda: fonte.resumo_do_dia(Ambiente.PRODUCAO))
-    return Leituras(
-        agora,
-        periodo.montar(escolha or periodo.Escolha.TRINTA_DIAS, data, agora, mes),
-        por_dia.result(),
-        destinos.result(),
-        aplicacoes.result(),
-        {a: f.result() for a, f in saude.items()},
-        credencial.result(),
-        hoje.result(),
-        dia,
-    )
-
-
 # ── As regras de cada aplicação ──────────────────────────────────────────────
-
-
-class Cartao(NamedTuple):
-    chave: str
-    estado: str  # "ok", "atencao", "parcial" ou "sem"
-    numeros: list[tuple[str, str, str]]  # (valor, rótulo, tom)
-    checagens: list[tuple[str, str, str]]  # (situação "ok", "atencao", "erro" ou "sem", nome, detalhe)
-    frase: str
-    leituras: list[Leitura[Any]]
-    extra: Any = None  # o gráfico da Maria
-
-
-def _recursos(dados: Leituras, aplicacao: str) -> list[RecursoDaAplicacao] | None:
-    if dados.aplicacoes.estado is not Estado.OK or dados.aplicacoes.valor is None:
-        return None
-    return [r for r in dados.aplicacoes.valor if r.aplicacao == aplicacao]
-
-
-def _dias(dados: Leituras) -> set[date]:
-    """Os dias dos números da Maria: o escolhido no gráfico, ou os do período."""
-    return {dados.dia} if dados.dia else set(dados.periodo.dias)
-
-
-def _rotulo(dados: Leituras) -> str:
-    return f"em {data_curta(datetime.combine(dados.dia, time(12), tzinfo=FUSO))}" if dados.dia else periodo.descrever(dados.periodo)
 
 
 def _figura(dias: list[ContagemPorDia], tema: str | None, escolhido: date | None) -> go.Figure:
@@ -182,163 +91,19 @@ def _grafico_da_maria(dados: Leituras, tema: str | None) -> Any:
     )
 
 
-def _cartao_da_maria(dados: Leituras, tema: str | None = None) -> Cartao:
-    dias, rotulo = _dias(dados), _rotulo(dados)
-    leituras: list[Leitura[Any]] = [dados.por_dia, dados.destinos, *dados.saude.values(), dados.credencial, dados.hoje, dados.aplicacoes]
-    numeros: list[tuple[str, str, str]] = []
-    if dados.por_dia.estado is Estado.OK and dados.por_dia.valor is not None:
-        conversas = sum(d.comecaram for d in dados.por_dia.valor if d.dia in dias)
-        numeros.append((numero(conversas), f"conversas, {rotulo}", "bom"))
-    else:
-        numeros.append(("sem leitura", "conversas", "neutro"))
-    if dados.destinos.estado is Estado.OK and dados.destinos.valor is not None:
-        por_destino = {d: sum(e.atendimentos for e in dados.destinos.valor if e.dia in dias and e.destino is d) for d in Destino}
-        total = sum(por_destino.values())
-
-        def parte(d: Destino) -> str:
-            return f"{round(100 * por_destino[d] / total)}%" if total else "nenhuma"
-
-        numeros += [(parte(Destino.IA), "concluídas na Maria", "bom"), (parte(Destino.HUMANO), "atendimento humano", "rosa")]
-    else:
-        numeros += [("sem leitura", "concluídas na Maria", "neutro"), ("sem leitura", "atendimento humano", "neutro")]
-
-    checagens: list[tuple[str, str, str]] = []
-    problemas: list[str] = []
-    saudes = {a: s.valor for a, s in dados.saude.items() if s.estado is Estado.OK and s.valor is not None}
-    if saudes:
-        partes = [f"{'produção' if a is Ambiente.PRODUCAO else 'release'} {s.hosts_saudaveis} de {s.hosts_desejados}" for a, s in saudes.items()]
-        caida = any(s.hosts_saudaveis < 1 for s in saudes.values())
-        checagens.append(("erro" if caida else "ok", "API no ar em São Paulo:", "; ".join(partes)))
-        if caida:
-            problemas.append("a API está sem container saudável")
-    else:
-        checagens.append(("sem", "API no ar:", "não deu para ler o balanceador"))
-    banco = next(iter(_recursos(dados, "maria") or []), None)
-    if banco is not None:
-        checagens.append(("ok" if banco.no_ar else "erro", "Banco das conversas:", f"{banco.nome}, {'no ar' if banco.no_ar else 'sem métrica na última hora'}"))
-    verde: list[str] = []
-    if dados.hoje.estado is Estado.OK and dados.hoje.valor is not None and dados.hoje.valor.consultas_verde:
-        aceitas = round(100 * dados.hoje.valor.aceitas_verde / dados.hoje.valor.consultas_verde)
-        verde.append(f"{aceitas}% das consultas aceitas hoje")
-        if aceitas < 90:
-            problemas.append(f"só {aceitas}% das consultas ao Verde foram aceitas hoje")
-    if dados.credencial.estado is Estado.OK and dados.credencial.valor is not None:
-        vence = dados.credencial.valor.valida_ate
-        verde.append(f"a credencial vale até {data_curta(vence)}")
-        if vence - dados.agora <= timedelta(days=14):
-            problemas.append(f"a credencial do Verde vence em {data_curta(vence)}")
-    checagens.append(("atencao" if problemas else "ok", "Verde:", "; ".join(verde) or "sem leitura"))
-    frase = "No ar em São Paulo. Atenção: " + "; ".join(problemas) + "." if problemas else "No ar em São Paulo, sem nada pedindo atenção agora."
-    return Cartao("maria", "atencao" if problemas else "ok", numeros, checagens, frase, leituras, _grafico_da_maria(dados, tema))
-
-
-def _funcao(recursos: list[RecursoDaAplicacao], nome: str) -> RecursoDaAplicacao | None:
-    return next((r for r in recursos if r.nome == nome), None)
-
-
-def _cartao_do_email(dados: Leituras) -> Cartao:
-    recursos = _recursos(dados, "email")
-    funcao = _funcao(recursos or [], "maria-email-nudecon")
-    if funcao is None:
-        return Cartao(
-            "email",
-            "sem",
-            [("sem leitura", "envios em 7 dias", "neutro")],
-            [("sem", "Função:", "não deu para ler as métricas")],
-            "Sem leitura agora.",
-            [dados.aplicacoes],
-        )
-    estado = "atencao" if funcao.erros else "ok"
-    return Cartao(
-        "email",
-        estado,
-        [
-            (numero(funcao.chamadas), f"envios em {DIAS_DAS_APLICACOES} dias", "bom"),
-            (numero(funcao.erros), f"erros em {DIAS_DAS_APLICACOES} dias", "ruim" if funcao.erros else "bom"),
-            ("sem leitura", "entregues", "neutro"),
-        ],
-        [
-            ("atencao" if funcao.erros else "ok", f"Função {funcao.nome}:", f"{numero(funcao.chamadas)} execuções, {numero(funcao.erros)} com erro"),
-            ("sem", "Entrega e devolução:", "a ler quando conectar o SES"),
-        ],
-        f"{numero(funcao.chamadas)} envios ao NUDECON em {DIAS_DAS_APLICACOES} dias, "
-        + (f"{numero(funcao.erros)} com erro." if funcao.erros else "nenhum erro."),
-        [dados.aplicacoes],
-    )
-
-
-def _cartao_do_coilab(dados: Leituras) -> Cartao:
-    recursos = _recursos(dados, "coilab")
-    if recursos is None:
-        return Cartao(
-            "coilab", "sem", [("sem leitura", "chamadas à API", "neutro")], [("sem", "Métricas:", "não deu para ler")], "Sem leitura agora.", [dados.aplicacoes]
-        )
-    api, login = _funcao(recursos, "coilab-api-prod-api"), _funcao(recursos, "coilab-pre-authentication")
-    banco = next((r for r in recursos if r.tipo == "banco"), None)
-    checagens: list[tuple[str, str, str]] = []
-    numeros: list[tuple[str, str, str]] = []
-    if api:
-        numeros += [
-            (numero(api.chamadas), f"chamadas à API em {DIAS_DAS_APLICACOES} dias", "bom"),
-            (numero(api.erros), "erros da API", "ruim" if api.erros else "bom"),
-        ]
-        checagens.append(("atencao" if api.erros else "ok", f"API {api.nome}:", f"{numero(api.chamadas)} chamadas, {numero(api.erros)} com erro"))
-    if login:
-        numeros.append((f"{numero(login.erros)} de {numero(login.chamadas)}", "logins com erro", "ruim" if login.erros else "bom"))
-        checagens.append(
-            (
-                "erro" if login.erros else "ok",
-                f"Login ({login.nome}):",
-                f"{numero(login.erros)} erros em {numero(login.chamadas)} tentativas; é o login que o Visor também usa",
-            )
-        )
-    if banco:
-        checagens.append(("ok" if banco.no_ar else "erro", f"Banco {banco.nome}:", "no ar" if banco.no_ar else "sem métrica na última hora"))
-    com_erro = any(r.erros for r in recursos) or (banco is not None and not banco.no_ar)
-    partes = []
-    if api:
-        partes.append("API sem erro" if not api.erros else f"a API teve {numero(api.erros)} erros")
-    if login and login.erros:
-        partes.append(f"o login falhou {numero(login.erros)} vezes em {numero(login.chamadas)}")
-    frase = ("; ".join(partes) + ".")[:1].upper() + ("; ".join(partes) + ".")[1:] if partes else "Sem uso nos últimos 7 dias."
-    return Cartao("coilab", "atencao" if com_erro else "ok", numeros, checagens, frase, [dados.aplicacoes])
-
-
-def _cartao_dos_paineis(dados: Leituras) -> Cartao:
-    banco = next(iter(_recursos(dados, "paineis") or []), None)
-    checagens: list[tuple[str, str, str]] = [("sem", "Site dos painéis:", "se roda num servidor EC2, o acesso atual não deixa ver")]
-    if banco:
-        checagens.insert(0, ("ok" if banco.no_ar else "erro", f"Banco {banco.nome}:", "no ar" if banco.no_ar else "sem métrica na última hora"))
-    frase = (
-        ("Só o banco aparece, e está no ar." if banco.no_ar else "Só o banco aparece, e está sem métrica na última hora.") if banco else "Sem leitura agora."
-    )
-    numeros = [("sem leitura", "painéis atualizados", "neutro"), ("sem leitura", "atraso da carga", "neutro"), ("sem leitura", "acessos", "neutro")]
-    return Cartao("paineis", "parcial" if banco and banco.no_ar else "sem", numeros, checagens, frase, [dados.aplicacoes])
-
-
-def _cartao_da_autoriza(dados: Leituras) -> Cartao:
-    return Cartao(
-        "autoriza",
-        "sem",
-        [("sem leitura", "logins concluídos", "neutro"), ("sem leitura", "falhas no login", "neutro"), ("sem leitura", "tempo do GOV.BR", "neutro")],
-        [
-            ("sem", "Recursos:", "nada com este nome nas métricas de funções, serviços ou bancos"),
-            ("sem", "Servidor:", "se roda num servidor EC2, o acesso atual não deixa ver"),
-        ],
-        "Nenhum recurso visível com o acesso atual.",
-        [dados.aplicacoes],
-    )
-
-
 def cartoes(dados: Leituras, tema: str | None = None) -> list[Cartao]:
-    return [_cartao_da_maria(dados, tema), _cartao_do_email(dados), _cartao_da_autoriza(dados), _cartao_dos_paineis(dados), _cartao_do_coilab(dados)]
+    """As regras de cada aplicação ficam em painel/aplicacoes.py; aqui, só o gráfico da Maria."""
+    return aplicacoes.cartoes(dados, _grafico_da_maria(dados, tema))
 
 
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
 def _existe(caminho: str) -> bool:
-    return any(p["relative_path"] == caminho.split("?")[0] for p in dash.page_registry.values())
+    """A tela existe: pelo caminho, ou pelo modelo do caminho ("/gestao/<app>")."""
+    base = caminho.split("?")[0]
+    modelos = (re.sub(r"<[^>]+>", "[^/]+", p["path_template"]) for p in dash.page_registry.values() if p.get("path_template"))
+    return any(p["relative_path"] == base for p in dash.page_registry.values()) or any(re.fullmatch(m, base) for m in modelos)
 
 
 def _ir(chave: str, conteudo: list[Any], classe: str, dica: str = "") -> Any:
@@ -409,11 +174,6 @@ def _resumo(dados: Leituras, lista: Sequence[Cartao]) -> html.Div:
     )
 
 
-def _codigo(texto: str) -> list[Any]:
-    """O texto com cada nome de recurso da AWS em código."""
-    return [html.Code(parte) if i % 2 else parte for i, parte in enumerate(NOME_TECNICO.split(texto)) if parte]
-
-
 def _cartao(dados: Leituras, c: Cartao) -> html.Article:
     return html.Article(
         [
@@ -440,12 +200,12 @@ def _cartao(dados: Leituras, c: Cartao) -> html.Article:
             c.extra,
             html.Ul(
                 [
-                    html.Li([html.Span(className=f"geral-check geral-check-{s}"), html.Strong(_codigo(nome)), " ", *_codigo(detalhe)])
+                    html.Li([html.Span(className=f"geral-check geral-check-{s}"), html.Strong(codigo(nome)), " ", *codigo(detalhe)])
                     for s, nome, detalhe in c.checagens
                 ],
                 className="geral-checagens",
             ),
-            html.P(_codigo(c.frase), className="geral-frase"),
+            html.P(codigo(c.frase), className="geral-frase"),
             _ir(c.chave, [f"Abrir {NOMES[c.chave]}", icone("encaminhar")], "geral-abrir"),
             nota_de_fonte(c.leituras, dados.agora),
         ],
