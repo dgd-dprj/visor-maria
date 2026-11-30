@@ -68,8 +68,11 @@ Decisão da Nicole em 30/11 (`docs/decisoes.md`): menos branches, e uma só para
 - **Branch nova só quando precisa** (duas coisas grandes ao mesmo tempo): sai da `develop`,
   volta para a `develop` por PR e é **apagada quando o PR entra**. O workflow
   `apagar-branch.yml` apaga sozinho; `main` e `develop` nunca são apagadas.
-- **Depois do merge na `main`:** publicar a imagem (`infra/painel/README.md`, "Para
-  atualizar o painel") e testar em produção, em https://d3turnj90gx193.cloudfront.net/.
+- **Depois do merge na `main`:** o workflow `publicar.yml` gera a imagem, envia ao ECR,
+  reinicia o painel e confere que o endereço responde (precisa da variável
+  `AWS_ROLE_ARN_DEPLOY`, o papel `visor-maria-deploy`; sem ela, publicar à mão pelo
+  `infra/painel/README.md`, "Para atualizar o painel"). Depois, testar em produção, em
+  https://d3turnj90gx193.cloudfront.net/.
 
 ## Como rodar
 

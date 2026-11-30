@@ -1,0 +1,77 @@
+name: Publicar
+
+# Regra de 30/11 (README, "Branches"): o que entra na main vai para produção.
+# Gera a imagem, envia ao ECR do painel, reinicia o serviço na instância (que puxa a
+# imagem mais nova, infra/painel/README.md) e confere que o endereço responde.
+# Usa o papel visor-maria-deploy (infra/painel/iam.tf), que só aceita a main; sem a
+# variável AWS_ROLE_ARN_DEPLOY no repositório, não roda.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  REGIAO: sa-east-1
+  REPOSITORIO: visor-maria
+  ENDERECO: https://d3turnj90gx193.cloudfront.net/
+
+jobs:
+  publicar:
+    if: vars.AWS_ROLE_ARN_DEPLOY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_DEPLOY }}
+          aws-region: ${{ env.REGIAO }}
+
+      - name: Gerar e enviar a imagem
+        run: |
+          conta=$(aws sts get-caller-identity --query Account --output text)
+          registro="${conta}.dkr.ecr.${REGIAO}.amazonaws.com"
+          aws ecr get-login-password --region "$REGIAO" | docker login --username AWS --password-stdin "$registro"
+          versao="${GITHUB_SHA::7}"
+          docker build -t "$registro/$REPOSITORIO:$versao" -t "$registro/$REPOSITORIO:latest" .
+          docker push "$registro/$REPOSITORIO:$versao"
+          docker push "$registro/$REPOSITORIO:latest"
+
+      - name: Reiniciar o painel
+        run: |
+          comando=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --targets Key=tag:Name,Values=visor-maria \
+            --parameters 'commands=["systemctl restart visor-maria"]' \
+            --comment "publicar ${GITHUB_SHA::7}" \
+            --query Command.CommandId --output text)
+          for _ in $(seq 1 30); do
+            estado=$(aws ssm list-command-invocations --command-id "$comando" --query 'CommandInvocations[0].Status' --output text)
+            echo "reinício: $estado"
+            case "$estado" in
+              Success) exit 0 ;;
+              Failed|Cancelled|TimedOut) exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "O reinício não terminou em 5 minutos (a instância pode estar desligada fora do horário)."
+          exit 1
+
+      - name: Conferir que o painel responde
+        run: |
+          for _ in $(seq 1 20); do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" "$ENDERECO" || true)
+            echo "endereço: $codigo"
+            # 302 é o login com a conta Google; 200, a tela.
+            if [ "$codigo" = "302" ] || [ "$codigo" = "200" ]; then exit 0; fi
+            sleep 15
+          done
+          exit 1
