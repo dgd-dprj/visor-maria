@@ -743,7 +743,8 @@ class FonteSimulada:
                         pararam = round(comecaram * 0.06)
                         terminaram = comecaram - sem_resposta - pararam
                         humano = round(terminaram * 0.82)
-                        fluxos.append(HoraDoFluxo(hora, fluxo, comecaram, terminaram, humano, sem_resposta, pararam))
+                        ate2 = sorteio.randint(0, pararam)
+                        fluxos.append(HoraDoFluxo(hora, fluxo, comecaram, terminaram, humano, sem_resposta, pararam, ate2, sorteio.randint(0, pararam - ate2)))
                         por_motivo += [ContagemNaHora(hora, m, round(humano * p), fluxo) for m, p in motivos[fluxo].items() if round(humano * p)]
                         consultas += round(comecaram * 1.6)
                     if consultas:

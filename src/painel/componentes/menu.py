@@ -49,8 +49,6 @@ ENTRADA = (("Todas as aplicações", "Todas as aplicações", "grade"),)
 # As telas do canvas que ainda não foram feitas no Visor: no menu, sem link.
 EM_BREVE = frozenset(
     {
-        "Resultados",
-        "Desempenho do atendimento",
         "Skills",
         "Conectores de IA",
         "Versões e publicações",
