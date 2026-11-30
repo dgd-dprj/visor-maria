@@ -6,28 +6,36 @@ Docker. A Maria em si mora em outro repositório,
 [dgd-dprj/maria-langgraph-pp](https://github.com/dgd-dprj/maria-langgraph-pp);
 o painel só lê os logs, as métricas e as rotinas dela, sem nunca mexer nela.
 
-Cada tela responde a uma pergunta, e todo número aparece com a fonte e a hora
-da leitura ao lado:
+**No ar em https://d3turnj90gx193.cloudfront.net/**, só com login pela conta Google
+e só para os e-mails da lista ([Acesso](#acesso)).
 
-| Tela | Pergunta | Endereço |
-|---|---|---|
-| Agora | Está funcionando? | `/` |
-| Credencial do Verde | Está valendo, e por quanto tempo? | `/credencial` |
-| Atendimento | Como as conversas terminam? E cada problema, uma linha por ocorrência | `/atendimento` |
-| Fluxos | Por onde as conversas passam, e onde travam? | `/fluxos` |
-| Sistema | Está estável, e por que está assim? Cada parte da infraestrutura, nos dois ambientes (a antiga Infra, desde 24/11; `/infra` leva para cá) | `/sistema` |
-| Relatório do dia | Como foi o dia? | `/dia` |
-| Custos da Aplicação | De onde vem o gasto, em que dia e em que mês? | `/aplicacao` |
-| Observatório da IA | A IA está respondendo bem, e onde ela erra? | `/ia` |
-| QA | O QA está pegando os defeitos, e quanto custa? | `/qa` |
+O menu tem duas visões, trocadas pelo botão no topo: **Gestão**, para quem
+acompanha o resultado, e **Técnica**, para quem cuida do funcionamento. Cada
+tela responde a uma pergunta, e todo número aparece com a fonte e a hora da
+leitura ao lado:
 
-> **Estado em 28/10/2026:** as oito telas leem **dados reais** (CloudWatch e
-> GitHub), com as credenciais de quem roda o painel. Toda tela tem, à direita,
-> a coluna "Mais sinais" (embaixo, em tela menor que 1600 px), menos a Agora e o QA,
-> que usam a largura toda (o QA entrou em 16/11, só com o GitHub; a Infra, de 10/11, virou parte
-> do Sistema em 24/11). Para ir ao ar
-> numa tarefa própria, faltam as permissões de [Permissões](#permissões). Por que
-> o painel tem repositório próprio está em [docs/decisoes.md](docs/decisoes.md).
+| Visão | Tela | Pergunta | Endereço |
+|---|---|---|---|
+| Gestão | Relatório do dia | Como foi o dia? | `/dia` |
+| Gestão | Atendimento | Como as conversas terminam? E cada problema, uma linha por ocorrência | `/atendimento` |
+| Gestão | Custos da Aplicação | De onde vem o gasto, em que dia e em que mês? | `/aplicacao` |
+| Técnica | Agora | Está funcionando? | `/` |
+| Técnica | Credencial do Verde | Está valendo, e por quanto tempo? | `/credencial` |
+| Técnica | Fluxos | Por onde as conversas passam, e onde travam? | `/fluxos` |
+| Técnica | Sistema | Está estável, e por que está assim? Cada parte da infraestrutura, nos dois ambientes (a antiga Infra, desde 24/11; `/infra` leva para cá) | `/sistema` |
+| Técnica | Observatório da IA | A IA está respondendo bem, e onde ela erra? | `/ia` |
+| Técnica | QA | O QA está pegando os defeitos, e quanto custa? | `/qa` |
+
+> **Estado em 30/11/2026:** as nove telas leem **dados reais** (CloudWatch e
+> GitHub). O painel roda numa EC2 atrás do CloudFront, com login Google (desde
+> 24/11), ligado das 08:00 às 21:00. A **produção da Maria é lida em duas regiões**
+> desde 30/11: ela passou a rodar também em São Paulo em 26/11, e quase só lá desde
+> 27/11; o release é lido em São Paulo desde 16/11. A **base do layout novo** entrou
+> em 30/11: o menu Gestão e Técnica, o tema Claro como padrão, a paleta de 27/11 e a
+> escolha do mês numa grade de meses. As telas novas do layout entram por etapas.
+> Toda tela tem, à direita, a coluna "Mais sinais" (embaixo, em tela menor que
+> 1600 px), menos a Agora e o QA, que usam a largura toda. Por que o painel tem
+> repositório próprio está em [docs/decisoes.md](docs/decisoes.md).
 
 ### O que o painel precisa para ler os dados reais
 
@@ -52,8 +60,10 @@ com a hora em que foi lida, e a nova vem por trás (ver `docs/decisoes.md`).
 
 Todo gráfico filtra a tela, como no Power BI: um dia, uma hora (nos gráficos hora
 a hora), um resultado do Verde (no segmento da barra ou na legenda) ou um motivo
-de "Como terminaram". Clicar de novo no mesmo ponto, ou em "Tirar o filtro",
-volta ao normal. Um link com `?dia=2026-10-22` abre a tela já filtrada no dia.
+de "Como terminaram". O escolhido ganha um contorno dourado, e o resto continua
+com a cor de sempre (nada fica apagado). Clicar de novo no mesmo ponto, ou em
+"Tirar o filtro", volta ao normal. Um link com `?dia=2026-10-22` abre a tela já
+filtrada no dia.
 
 ## Branches: develop para testar, main para produção
 
@@ -83,8 +93,9 @@ Agora inteira, que é quase toda do CloudWatch). Só aparecem os que vêm do
 GitHub. Antes de rodar:
 
 1. **Acesso à AWS.** Peça ao Ícaro leitura na conta da Maria, nas duas regiões:
-   `us-east-1` (produção, CloudFront, alarmes e Lambda do e-mail) e `sa-east-1`
-   (release, desde 16/11), com as permissões do item 6 de [Permissões](#permissões).
+   `us-east-1` (produção até 27/11, CloudFront, alarmes e Lambda do e-mail) e
+   `sa-east-1` (produção desde 26/11 e release desde 16/11), com as permissões do
+   item 6 de [Permissões](#permissões).
 2. **Login na AWS** com a [AWS CLI](https://docs.aws.amazon.com/cli/), no perfil
    que o Ícaro indicar:
 
@@ -128,9 +139,7 @@ passe o token do GitHub na subida, com `GITHUB_TOKEN=$(gh auth token) docker
 compose up --build` (bash). Para outro perfil da AWS, acrescente
 `AWS_PROFILE: nome` em `environment`, no `compose.yaml`.
 
-> **Atenção:** a imagem Docker só foi testada à mão antes da mudança de visual de
-> 26/10. O job `imagem` do CI passa a conferir que ela constrói e responde, mas
-> só depois que este repositório estiver publicado no GitHub.
+O job `imagem` do CI confere, a cada PR, que a imagem constrói e responde.
 
 ### Sem Docker (para desenvolver)
 
@@ -184,9 +193,13 @@ O CI (`.github/workflows/ci.yml`) roda três jobs:
 
 | Job | Quando | O que confere |
 |---|---|---|
-| `verificar` | todo PR e push para `main` | lint, formatação, tipos e testes |
+| `verificar` | todo PR e push para `main` e `develop` | lint, formatação, tipos e testes |
 | `contrato` | todo PR, push e **todo dia às 07:00** | os nomes que o painel lê dos logs da Maria ainda existem no código dela, em `main` e em `develop` |
-| `imagem` | todo PR e push para `main` | a imagem constrói, sobe e as oito telas respondem |
+| `imagem` | todo PR e push para `main` e `develop` | a imagem constrói, sobe e as telas respondem |
+
+Os outros workflows: `publicar.yml` (publica a imagem depois do merge na `main`),
+`apagar-branch.yml` (apaga a branch do PR que entrou) e `renovar-token-verde.yml`
+(a renovação da credencial do Verde, issue #14).
 
 Os testes cobrem as regras do painel em todas as telas e nos três cenários
 (normal, vazio e falha):
@@ -233,10 +246,12 @@ uv run python scripts/extrair_contrato_da_maria.py ../maria-langgraph-pp --branc
 
 ```
 visor-maria/
-├─ .github/workflows/ci.yml        verificar, contrato e imagem
+├─ .github/workflows/              ci, publicar, apagar-branch e renovar-token-verde
 ├─ Dockerfile, compose.yaml        imagem e execução em container
 ├─ pyproject.toml, uv.lock         dependências (uv) e configuração de pytest, ruff e mypy
 ├─ docs/decisoes.md                decisões do painel, com data, motivo e custo
+├─ infra/                          Terraform: painel (EC2, CloudFront, login, papéis),
+│                                  alertas e renovador da credencial
 ├─ scripts/
 │  └─ extrair_contrato_da_maria.py retrato do que a Maria registra nos logs
 ├─ src/painel/
@@ -256,6 +271,7 @@ visor-maria/
 │  │  ├─ fontes.py                 o contrato da camada de dados e a fonte de cada consulta
 │  │  ├─ contrato.py               os eventos e campos que o painel lê dos logs da Maria
 │  │  ├─ real.py                   a fonte real: Logs Insights, métricas e GitHub, só agregado
+│  │  ├─ juntar.py                 junta a mesma consulta feita nas duas regiões da produção
 │  │  ├─ simulado.py               fonte inventada, com a mesma forma da real
 │  │  ├─ consultas.py              a janela e a validade de cada consulta (o cache lê daqui)
 │  │  ├─ cache.py                  cache em disco, dividido pelos processos do servidor
@@ -295,29 +311,23 @@ visor-maria/
 
 ## Acesso
 
-**Etapa 1, hoje: túnel da AWS, sem endereço público.** O painel roda em subrede
-privada, sem balanceador e sem CloudFront. Quem vê abre um túnel pelo Session
-Manager e acessa `http://localhost:8050`:
+O painel fica em **https://d3turnj90gx193.cloudfront.net/**: uma EC2 pequena com
+Docker, atrás de um CloudFront, ligada das 08:00 às 21:00 (horário de Brasília).
+Fora desse horário o endereço não responde.
 
-```sh
-aws ssm start-session --target ecs:<cluster>_<id-da-tarefa>_<id-do-container> \
-  --document-name AWS-StartPortForwardingSession --parameters portNumber=8050,localPortNumber=8050
-```
-
-Precisa de credencial AWS com `ssm:StartSession` só na tarefa do painel, da AWS
-CLI com o plugin do Session Manager e do ECS Exec ligado no serviço. Cada sessão
-fica no CloudTrail com o nome da pessoa.
-
-**É etapa, não solução:** o túnel atende as duas pessoas com conta AWS, e o painel
-foi desenhado para três públicos. A etapa 2 é CloudFront com *VPC origin* para um
-balanceador interno do painel, mais login no próprio painel; a etapa 3, login
-individual (Cognito), que exige domínio e certificado. Ver `docs/decisoes.md`.
+**Só entra quem faz login com a conta Google e está na lista de e-mails.** A lista
+fica no Parameter Store (`/visor-maria/emails-com-acesso`, em São Paulo), e não no
+repositório, que é público. Como pôr ou tirar alguém, e como o login funciona,
+está em [infra/painel/README.md](infra/painel/README.md).
 
 ## Permissões
 
-O que o painel precisa para trocar o simulado pelos dados reais e ir ao ar. Nada
-disso existe ainda. O Terraform do painel tem estado próprio e não toca o estado
-da Maria (as três regras estão em `docs/decisoes.md`).
+O que o painel precisa para ler os dados reais e ficar no ar. Os itens 1, 2 e 4 a 9
+já existem: o painel está no ar desde 24/11, pelo Terraform de `infra/painel`. Fica
+em aberto a decisão do item 3. O Terraform do painel tem estado próprio e não toca
+o estado da Maria (as três regras estão em `docs/decisoes.md`). A lista abaixo é a
+original, de 26/10; o desenho que foi ao ar (EC2 no lugar do Fargate) está em
+[infra/painel/README.md](infra/painel/README.md).
 
 ### A Nicole faz (administra o repositório)
 
@@ -335,12 +345,12 @@ da Maria (as três regras estão em `docs/decisoes.md`).
 4. **Chave nova no bucket de estado** (`maria-tfstate-185327115563`, chave `visor-maria/terraform.tfstate`) e uso da trava `maria-tf-lock`, que são do stack antigo.
 5. **Um papel para aplicar o Terraform do painel**, restrito a recursos com prefixo `visor-maria`. Com ele, a Nicole aplica dali em diante sem acesso a nada da Maria. (A credencial dela hoje não cria recursos na AWS, pelo que os testes de leitura mostraram; ela não tem permissão nem para simular a própria política.)
 6. **Papel da tarefa do painel, só leitura:**
-   - Logs Insights nos grupos `/ecs/maria-langgraph-pp/api` (em `us-east-1`) e `/ecs/maria-langgraph-pp-release-sp/api` (em `sa-east-1`): `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery` e `logs:DescribeLogGroups`;
+   - Logs Insights nos grupos da produção, `/ecs/maria-langgraph-pp/api` (em `us-east-1`) e `/ecs/maria-langgraph-pp-prod-sp/api` (em `sa-east-1`, desde 26/11), e no do release, `/ecs/maria-langgraph-pp-release-sp/api` (em `sa-east-1`): `logs:StartQuery`, `logs:GetQueryResults`, `logs:StopQuery` e `logs:DescribeLogGroups`;
    - o mesmo Logs Insights no grupo `/ecs/visor-maria/renovador` (em `sa-east-1`), de onde a tela Credencial lê a validade e as renovações feitas pelo Visor (issue #14). Sem essa permissão a tela segue só com o workflow;
    - métricas: `cloudwatch:GetMetricData` e `cloudwatch:ListMetrics` (`AWS/ApplicationELB`, `AWS/ECS`, `ECS/ContainerInsights`, `AWS/Bedrock` e, para a infraestrutura na tela Sistema, `AWS/CloudFront`, `AWS/RDS`, `AWS/NATGateway` e `AWS/Lambda`); o `GetMetricData` exige `"Resource": "*"`;
    - alertas (quadro "Alertas" da Agora): `cloudwatch:DescribeAlarms` e `cloudwatch:DescribeAlarmHistory`, nos alarmes `visor-maria-*` de `infra/alertas`;
    - opcionais: `pricing:GetProducts`, para conferir preço, e `rds:DescribeDBInstances`, para o rateio do stack antigo.
-7. **Papel de deploy do GitHub** que confie em `repo:dgd-dprj/visor-maria:ref:refs/heads/main`, usando o provedor OIDC que já existe (consultado por nome, sem mexer nele nem no papel da Maria), com push só no ECR do painel e `ecs:UpdateService`/`ecs:DescribeServices` só no serviço do painel.
+7. **Papel de deploy do GitHub** (`visor-maria-deploy`, na variável `AWS_ROLE_ARN_DEPLOY` do repositório desde 30/11), que só confia na `main` deste repositório, usando o provedor OIDC que já existe (consultado por nome, sem mexer nele nem no papel da Maria), com push só no ECR do painel e `ssm:SendCommand` só na instância do painel. Em 30/11 faltou `ecr:BatchGetImage` (já no `iam.tf`, falta aplicar).
 8. **Infraestrutura da etapa 1:** repositório ECR `visor-maria`, cluster ECS próprio (sem Container Insights), tarefa e serviço Fargate em subrede privada com ECS Exec ligado, grupo de segurança sem entrada, grupo de logs, segredo do token do GitHub e papel de execução que o lê. Sem balanceador e sem CloudFront.
 9. **Alarme de orçamento** no AWS Budgets para o painel (por exemplo, US$ 20 por mês), por causa do custo das consultas (ver abaixo).
 
@@ -348,7 +358,12 @@ da Maria (as três regras estão em `docs/decisoes.md`).
 ao segredo da credencial do Verde (a validade vem do log da conferência diária)
 e a qualquer recurso dentro do estado da Maria.
 
-## Custo mensal estimado (etapa 1, túnel)
+## Custo mensal estimado (desenho de 26/10, com Fargate)
+
+> **Histórico.** Esta conta é do desenho de 26/10 (Fargate e túnel). O que foi ao ar
+> é uma EC2 `t3.micro` ligada das 08:00 às 21:00, com alarme de orçamento a US$ 20 por
+> mês (`infra/painel`). O gasto de verdade aparece na tela Custos da Aplicação, quando
+> a leitura de custo (item 3) for aprovada. A parte do Logs Insights continua valendo.
 
 Com o que se sabe em 26/10/2026. Preços de tabela de `us-east-1`; o do Fargate
 foi conferido na página da AWS em 26/10, os outros não.
@@ -376,9 +391,11 @@ foi conferido na página da AWS em 26/10, os outros não.
 
 ## O que ainda falta
 
-- **Ir ao ar numa tarefa própria**, com o papel só de leitura da lista de permissões. Hoje o painel lê os dados reais com a credencial de quem o roda.
+- **A publicação automática**: o papel `visor-maria-deploy` precisa de `ecr:BatchGetImage` (já no `infra/painel/iam.tf`, falta o `terraform apply`). Até lá, publicar à mão pelo `infra/painel/README.md`.
+- **As métricas de servidor da produção** (CPU, memória, pedidos do balanceador) seguem lidas só da Virgínia; trazer as de São Paulo pede os nomes do serviço e do balanceador de lá.
+- **As telas novas do layout**, por etapas, a partir da base de 30/11.
 - **O contrato com os logs da Maria ainda não confere as mensagens** que a fonte real lê pela linha (`MENSAGENS` em `dados/contrato.py`): o retrato do código só extrai eventos. A conferência dessas foi manual, em 26/10.
-- **Temas Claro e Noturno: PROVISÓRIOS.** As cores de verdade estão na tabela do `painel-maria-LEIA.md`, que ainda não está neste repositório. Até ele chegar, os dois temas ficam com as cores atuais, sem novas aproximações, e não devem ser tomados como definitivos. O tema Escuro foi tirado do rascunho. A fonte é Archivo; a mono (JetBrains Mono) também é provisória.
+- **Temas.** O Claro é o padrão desde 30/11, com a paleta de 27/11 (`#ffffff`, `#114e2f`, `#9b8748`, `#ccc692`). Os outros temas ainda não passaram pela paleta nova. A fonte é Archivo; a mono (JetBrains Mono) é provisória.
 - **Fontes da internet.** As fontes vêm do Google Fonts. Sem internet, o painel cai nas fontes do sistema.
 - **Logs de referência da Maria** da versão Python, para fechar as lacunas de `FORA_DOS_LOGS_DE_REFERENCIA`. Isso depende de a Maria gravar amostras novas.
 - **O export do rascunho** (`Painel da Maria.html`, 1,5 MB, quase tudo fonte em base64) fica na pasta e fora do controle de versão, por decisão (veja `docs/decisoes.md`).

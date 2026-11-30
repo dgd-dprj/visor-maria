@@ -35,13 +35,25 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN_DEPLOY }}
           aws-region: ${{ env.REGIAO }}
 
+      # O Docker das máquinas do GitHub passou a guardar as imagens no containerd, que
+      # confere o manifesto no ECR (HEAD) antes de gravar; isso pede ecr:BatchGetImage,
+      # e o papel de publicação só envia. Com o armazenamento clássico, o push só usa as
+      # permissões de envio (30/11: o primeiro Publicar parou em 403 nesse HEAD).
+      - name: Docker com o armazenamento clássico de imagens
+        run: |
+          configuracao=/etc/docker/daemon.json
+          atual=$(sudo cat "$configuracao" 2>/dev/null || echo '{}')
+          echo "$atual" | jq '. + {"features": {"containerd-snapshotter": false}}' | sudo tee "$configuracao" > /dev/null
+          sudo systemctl restart docker
+          docker info --format 'armazenamento: {{.Driver}}'
+
       - name: Gerar e enviar a imagem
         run: |
           conta=$(aws sts get-caller-identity --query Account --output text)
           registro="${conta}.dkr.ecr.${REGIAO}.amazonaws.com"
           aws ecr get-login-password --region "$REGIAO" | docker login --username AWS --password-stdin "$registro"
           versao="${GITHUB_SHA::7}"
-          docker build -t "$registro/$REPOSITORIO:$versao" -t "$registro/$REPOSITORIO:latest" .
+          docker build --provenance=false --sbom=false -t "$registro/$REPOSITORIO:$versao" -t "$registro/$REPOSITORIO:latest" .
           docker push "$registro/$REPOSITORIO:$versao"
           docker push "$registro/$REPOSITORIO:latest"
 
