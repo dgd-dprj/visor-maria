@@ -360,7 +360,9 @@ def proximo(atual: Filtro, gatilho: dict[str, Any], valor: Any, agora: datetime)
         if atual.dia == dia and atual.hora == hora.hour:
             return replace(atual, hora=None)
         return replace(atual, dia=dia, hora=hora.hour)
-    dia = ler(str(ponto.get("x", "")), agora)
+    # O dia vem no x, ou no customdata quando o x não é data (o calendário da tela Por aplicação).
+    dado = ponto.get("customdata")
+    dia = (ler(dado, agora) if isinstance(dado, str) else None) or ler(str(ponto.get("x", "")), agora)
     if dia is None:
         return None
     series = [s for s in str(gatilho.get("series") or "").split("|") if s]

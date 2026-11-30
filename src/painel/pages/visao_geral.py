@@ -58,13 +58,13 @@ filtro_de_dia.registrar(TELA, FILTRADO, DE_AGORA)
 # Nome de recurso da AWS ("maria-email-nudecon"): vai em código, e não como texto lido.
 NOME_TECNICO = re.compile(r"([a-z0-9]+(?:[-_][a-z0-9]+)+)")
 
-# A tela de cada aplicação (etapa 3 do layout novo); enquanto não existe, o botão fica "em breve".
+# A aba de cada aplicação na tela Por aplicação; tela que ainda não existe deixa o botão "em breve".
 TELA_DA_APLICACAO = {
     "maria": "/por-aplicacao",
-    "email": "/gestao/nudecon",
-    "autoriza": "/gestao/autoriza",
-    "paineis": "/gestao/paineis",
-    "coilab": "/gestao/coilab",
+    "email": "/por-aplicacao?app=email",
+    "autoriza": "/por-aplicacao?app=autoriza",
+    "paineis": "/por-aplicacao?app=paineis",
+    "coilab": "/por-aplicacao?app=coilab",
 }
 NOMES = {"maria": "Maria", "email": "Email NUDECON", "autoriza": "Autoriza Maria", "paineis": "Painéis Analíticos", "coilab": "CoiLab Web"}
 TIPOS = {
@@ -338,7 +338,7 @@ def cartoes(dados: Leituras, tema: str | None = None) -> list[Cartao]:
 
 
 def _existe(caminho: str) -> bool:
-    return any(p["relative_path"] == caminho for p in dash.page_registry.values())
+    return any(p["relative_path"] == caminho.split("?")[0] for p in dash.page_registry.values())
 
 
 def _ir(chave: str, conteudo: list[Any], classe: str, dica: str = "") -> Any:

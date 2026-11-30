@@ -42,6 +42,7 @@ from painel.dados.modelo import (
     HorarioDaConferencia,
     IncidenteDeCredencial,
     Leitura,
+    MariaPorHora,
     MudancaNaIA,
     OcorrenciasDoPeriodo,
     Origem,
@@ -155,6 +156,14 @@ def _quando(padrao: str, dia: date | None) -> str:
 
 def _logs(ambiente: Ambiente, nome: str, eventos: str) -> Fonte:
     return Fonte(curto=LOGS_DO[ambiente], nome=f"Logs da aplicação, {nome}", identificador=f"{GRUPO_DE_LOGS[ambiente]}, {eventos}", atraso="segundos")
+
+
+def fonte_maria_por_hora(ambiente: Ambiente) -> Fonte:
+    return _logs(
+        ambiente,
+        f"conversas hora a hora nos últimos {DIAS_DO_REGISTRO} dias, por fluxo, com como terminaram, os motivos do atendimento humano e o Verde",
+        "eventos atendimento_criado, resposta_recebida, atendimento_finalizado (fluxoId, chatId, motivoHandoff) e verde_chamada (resultado, status)",
+    )
 
 
 def fonte_saude_servico(ambiente: Ambiente) -> Fonte:
@@ -762,6 +771,9 @@ class FonteDeDados(Protocol):
 
     # Visão geral: as outras aplicações da DGD, pelas métricas da conta
     def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]: ...
+
+    # Por aplicação: a Maria hora a hora nos 30 dias
+    def maria_por_hora(self, ambiente: Ambiente) -> Leitura[MariaPorHora]: ...
 
     # Atendimento: cada problema, uma linha por ocorrência
     def ocorrencias(self, origem: Origem, dia: date | None = None) -> Leitura[OcorrenciasDoPeriodo]: ...
