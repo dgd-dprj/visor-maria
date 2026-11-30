@@ -140,8 +140,11 @@ data "aws_iam_policy_document" "deploy" {
 
   statement {
     sid = "EnviarSoParaORepositorioDoPainel"
+    # O docker do GitHub confere o manifesto antes de gravar (HEAD no manifesto, que o
+    # ECR trata como BatchGetImage); sem ele, o push para em 403 no fim (30/11).
     actions = [
       "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
       "ecr:CompleteLayerUpload",
       "ecr:InitiateLayerUpload",
       "ecr:PutImage",
