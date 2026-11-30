@@ -1,0 +1,767 @@
+"""Tela Resultados: o resultado do que é próprio de cada aplicação (canvas, FluxosGestao, 30/11).
+
+Na Maria, o próprio dela são os fluxos: como terminam as conversas de cada um, semana a
+semana, por que foram ao atendimento humano, e o que mudou antes, durante e depois do
+incidente do Verde. As contas são as mesmas da Desempenho do atendimento
+(componentes/conversas.py), para os números das duas telas baterem.
+
+O que se clica:
+- um dia no gráfico do incidente: é o filtro de dia de todas as telas;
+- o fluxo, um trecho (semana, dia ou parte do incidente) e o motivo, só nesta tela
+  (`Escolha`). Clicar de novo no mesmo ponto tira o filtro.
+
+As outras aplicações têm aba com o lugar de cada número, até se conectarem ao Visor.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from functools import partial
+from typing import Any, NamedTuple
+
+import dash
+import plotly.graph_objects as go
+from dash import ALL, Input, Output, State, callback, dcc, html
+from dash.exceptions import PreventUpdate
+
+from painel import periodo
+from painel.componentes import conversas, filtro_de_dia, graficos
+from painel.componentes.blocos import aria, icone, lista_de_fontes, quadro, texto_de_falha
+from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.formato import numero
+from painel.dados import obter_fonte
+from painel.dados.fontes import DIAS_DO_REGISTRO
+from painel.dados.modelo import FUSO, NOME_DO_FLUXO, Ambiente, Estado, Leitura, MariaPorHora, TipoDeProblema, nome_do_desfecho, nome_do_fluxo, tipo_do_motivo
+from painel.dados.telas import ler_ja
+
+dash.register_page(__name__, path="/resultados", name="Resultados", order=3, title="Resultados · Visor")
+
+TELA = "resultados"
+ID_DO_PERIODO = "result-periodo"
+CLIQUE = "result-clique"
+filtro_de_dia.registrar(TELA, "Os fluxos e os motivos passam a ser só daquele dia.", "O semana a semana segue com o período inteiro.")
+
+TOM_DO_TIPO = {
+    TipoDeProblema.FORA: "dourado",
+    TipoDeProblema.FALHA: "ruim",
+    TipoDeProblema.IDENTIFICACAO: "azul",
+    TipoDeProblema.ENTENDIMENTO: "rosa",
+    TipoDeProblema.SEM_MOTIVO: "suave",
+}
+
+
+class Outra(NamedTuple):
+    nome: str
+    sigla: str
+    icone: str
+    proprio: str
+    numeros: tuple[tuple[str, str], ...]  # (título, unidade)
+    serie: str
+    lista_titulo: str
+    lista_sub: str
+    lista: tuple[str, ...]
+    fonte: str
+
+
+OUTRAS = {
+    "email": Outra(
+        "Email NUDECON",
+        "EMAIL NUDECON",
+        "carta",
+        "Envios",
+        (("Emails enviados", "casos que a Maria mandou ao NUDECON"), ("Entregues", "do total enviado"), ("Devolvidos", "do total enviado")),
+        "Envios por dia",
+        "Etapas do envio",
+        "do caso encaminhado à entrega",
+        ("Caso encaminhado pela Maria", "Email montado", "Enviado ao NUDECON", "Entregue"),
+        "logs da Lambda e SES",
+    ),
+    "autoriza": Outra(
+        "Autoriza Maria",
+        "AUTORIZA MARIA",
+        "escudo",
+        "Logins",
+        (("Pedidos de login", "quem começou a entrar"), ("Voltaram do GOV.BR", "dos pedidos"), ("Sessões criadas", "logins concluídos")),
+        "Logins por dia",
+        "Etapas do login",
+        "do pedido à sessão",
+        ("Pediu o login", "Voltou do GOV.BR", "Sessão criada"),
+        "logs do Django e GOV.BR",
+    ),
+    "paineis": Outra(
+        "Painéis Analíticos",
+        "PAINÉIS ANALÍTICOS",
+        "resultado",
+        "Cargas dos painéis",
+        (("Cargas no horário", "das cargas do período"), ("Cargas atrasadas", "das cargas do período"), ("Cargas com erro", "das cargas do período")),
+        "Cargas por dia",
+        "Por painel",
+        "cargas no horário",
+        ("[painel 1]", "[painel 2]", "[painel 3]", "[painel 4]"),
+        "BigQuery",
+    ),
+    "coilab": Outra(
+        "CoiLab Web",
+        "COILAB WEB",
+        "certo",
+        "Projetos e tarefas",
+        (("Projetos ativos", "agora"), ("Tarefas no prazo", "das entregues"), ("Tarefas atrasadas", "das entregues")),
+        "Tarefas entregues por dia",
+        "Por projeto",
+        "tarefas entregues no prazo",
+        ("[projeto 1]", "[projeto 2]", "[projeto 3]", "[projeto 4]"),
+        "banco do CoiLab",
+    ),
+}
+ORDEM = ("maria", *OUTRAS)
+
+
+# ── O que se escolheu ────────────────────────────────────────────────────────
+
+
+class Escolha(NamedTuple):
+    app: str = "maria"
+    fluxo: str | None = None
+    trecho: str | None = None  # "2026-11-16:2026-11-22"
+    motivo: str | None = None
+
+    @staticmethod
+    def de(guardado: Any) -> Escolha:
+        if not isinstance(guardado, dict):
+            return Escolha()
+        app, fluxo, trecho, motivo = (guardado.get(c) for c in Escolha._fields)
+        limpo = [v if isinstance(v, str) and v else None for v in (fluxo, trecho, motivo)]
+        return Escolha(app if app in ORDEM else "maria", *limpo)
+
+    def guardar(self) -> dict[str, Any]:
+        return self._asdict()
+
+    @property
+    def dias_do_trecho(self) -> tuple[date, date] | None:
+        try:
+            inicio, fim = (date.fromisoformat(p) for p in (self.trecho or "").split(":"))
+        except ValueError:
+            return None
+        return inicio, fim
+
+
+def _trocar(atual: str | None, novo: str) -> str | None:
+    return None if atual == novo else novo
+
+
+def proxima(atual: Escolha, gatilho: Any) -> tuple[Escolha, bool]:
+    """A escolha depois de um clique, e se o dia escolhido também sai."""
+    if not isinstance(gatilho, dict):
+        return atual, False
+    o, v = gatilho.get("o"), str(gatilho.get("v", ""))
+    if o == "app":
+        return (Escolha(v), False) if v in ORDEM else (atual, False)
+    if o == "fluxo":
+        return atual._replace(fluxo=_trocar(atual.fluxo, v)), False
+    if o == "trecho":
+        return atual._replace(trecho=_trocar(atual.trecho, v)), True
+    if o == "motivo":
+        return atual._replace(motivo=_trocar(atual.motivo, v)), False
+    if o == "tirar":
+        if v == "tudo":
+            return Escolha(atual.app), True
+        if v == "dia":
+            return atual, True
+        sem = {"fluxo": atual._replace(fluxo=None), "trecho": atual._replace(trecho=None), "motivo": atual._replace(motivo=None)}
+        return sem.get(v, atual), False
+    return atual, False
+
+
+# ── As leituras ──────────────────────────────────────────────────────────────
+
+
+class Leituras(NamedTuple):
+    agora: datetime
+    periodo: periodo.Periodo
+    horas: Leitura[MariaPorHora]
+    dia: date | None = None
+
+    def todas(self) -> list[Leitura[Any]]:
+        return [self.horas]
+
+
+def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None = None) -> Leituras:
+    agora = datetime.now(FUSO)
+    horas = ler_ja(partial(obter_fonte().maria_por_hora, Ambiente.PRODUCAO))
+    return Leituras(agora, periodo.montar(escolha or periodo.Escolha.TRINTA_DIAS, data, agora, mes), horas.result(), dia)
+
+
+# ── As contas da tela ────────────────────────────────────────────────────────
+
+
+def _no_registro(dados: Leituras) -> list[date]:
+    """Os dias do período que os logs ainda guardam."""
+    guardados = set(conversas.trinta(dados.agora))
+    return [d for d in dados.periodo.dias if d in guardados]
+
+
+def _dias_do_recorte(dados: Leituras, escolha: Escolha) -> list[date]:
+    if dados.dia:
+        return [dados.dia]
+    trecho = escolha.dias_do_trecho
+    dias = _no_registro(dados)
+    return [d for d in dias if trecho[0] <= d <= trecho[1]] if trecho else dias
+
+
+def _rotulo(dias: list[date]) -> str:
+    if not dias:
+        return "nenhum dia"
+    return f"{dias[0]:%d/%m}" if len(dias) == 1 else f"{dias[0]:%d/%m} a {dias[-1]:%d/%m}"
+
+
+def _chave(dias: list[date]) -> str:
+    return f"{dias[0].isoformat()}:{dias[-1].isoformat()}"
+
+
+def _botao(o: str, v: Any, filhos: Any, classe: str, escolhido: bool, dica: str = "", **extra: Any) -> html.Button:
+    return html.Button(
+        filhos,
+        id={"tipo": CLIQUE, "o": o, "v": str(v)},
+        n_clicks=0,
+        className=classe + (" escolhido" if escolhido else ""),
+        title=dica or None,
+        **aria(pressed="true" if escolhido else "false"),
+        **extra,
+    )
+
+
+def _barra(d: conversas.Dia) -> html.Span:
+    larguras = [conversas.pc(n, d.comecaram) for n in (d.concluidas, d.humano)]
+    larguras.append(max(0, 100 - sum(larguras)) if d.comecaram else 0)
+    return html.Span(
+        [html.Span(className=f"fundo-{tom}", style={"width": f"{w}%"}) for w, tom in zip(larguras, ("bom", "dourado", "outro"), strict=True)],
+        className="result-barra",
+        **aria(hidden="true"),
+    )
+
+
+# ── O topo ───────────────────────────────────────────────────────────────────
+
+
+def _abas(escolha: Escolha) -> html.Section:
+    abas = [
+        html.Button(
+            [
+                icone("conversa" if chave == "maria" else OUTRAS[chave].icone),
+                "Maria" if chave == "maria" else OUTRAS[chave].nome,
+                html.Span(
+                    className=f"porapp-ponto porapp-ponto-{'real' if chave == 'maria' else 'falta'}",
+                    title="dados reais" if chave == "maria" else "a ler quando conectar",
+                ),
+            ],
+            id={"tipo": CLIQUE, "o": "app", "v": chave},
+            n_clicks=0,
+            className="porapp-aba" + (" escolhido" if escolha.app == chave else ""),
+            **aria(pressed="true" if escolha.app == chave else "false"),
+        )
+        for chave in ORDEM
+    ]
+    proprio = "Fluxos" if escolha.app == "maria" else OUTRAS[escolha.app].proprio
+    return html.Section(
+        [
+            html.Div(abas, className="porapp-abas", role="group", **aria(label="Escolher aplicação")),
+            html.Div([html.Span("O QUE É PRÓPRIO DELA", className="porapp-rotulo"), html.Span(proprio, className="porapp-tipo")], className="porapp-tipos"),
+        ],
+        className="porapp-aplicacao",
+        **aria(label="Aplicação"),
+    )
+
+
+def _filtros(dados: Leituras, escolha: Escolha) -> html.Section:
+    tirar: list[tuple[str, str]] = []
+    if escolha.fluxo:
+        tirar.append(("fluxo", f"Fluxo: {nome_do_fluxo(escolha.fluxo)}"))
+    if dados.dia:
+        tirar.append(("dia", f"Dia {dados.dia:%d/%m}"))
+    trecho = escolha.dias_do_trecho
+    if trecho and not dados.dia:
+        tirar.append(("trecho", f"Trecho {_rotulo([trecho[0], trecho[1]])}"))
+    if escolha.motivo:
+        tirar.append(("motivo", f"Motivo: {nome_do_desfecho(escolha.motivo)}"))
+    chips: list[Any] = [
+        html.Button(
+            [texto, icone("fechar")],
+            id={"tipo": CLIQUE, "o": "tirar", "v": campo},
+            n_clicks=0,
+            className="porapp-tirar",
+            **aria(label=f"Tirar o filtro: {texto}"),
+        )
+        for campo, texto in tirar
+    ]
+    if tirar:
+        chips.append(html.Button("Limpar", id={"tipo": CLIQUE, "o": "tirar", "v": "tudo"}, n_clicks=0, className="porapp-limpar"))
+    dica = "Clique de novo no mesmo ponto, ou no x, para tirar." if tirar else "Clique num fluxo, num trecho, num motivo ou num dia para filtrar a tela toda."
+    return html.Section(
+        html.Div(
+            [
+                html.Span("FILTRO DOS GRÁFICOS", className="porapp-rotulo"),
+                html.Strong(periodo.descrever(dados.periodo)),
+                *chips,
+                html.Span(dica, className="porapp-dica"),
+            ],
+            className="porapp-linha",
+        ),
+        className="porapp-filtros",
+        **aria(label="Filtro dos gráficos"),
+    )
+
+
+# ── Os fluxos ────────────────────────────────────────────────────────────────
+
+
+def _fluxos(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
+    dias = _dias_do_recorte(dados, escolha)
+    vistos = {h.fluxo for h in valor.fluxos if h.fluxo}
+    cartoes = []
+    for fluxo in [*NOME_DO_FLUXO, *sorted(vistos - set(NOME_DO_FLUXO))]:
+        t = conversas.somar(conversas.por_dia(valor, fluxo), dias)
+        motivos = sum(conversas.somar_motivos(conversas.motivos_por_dia(valor, fluxo), dias).values())
+        escolhido = escolha.fluxo == fluxo
+        nota = (
+            "nenhuma conversa na produção neste recorte"
+            if not t.comecaram
+            else "clique de novo para tirar o filtro"
+            if escolhido
+            else f"{numero(motivos)} {'ida' if motivos == 1 else 'idas'} ao atendimento humano com motivo registrado"
+        )
+        cartoes.append(
+            _botao(
+                "fluxo",
+                fluxo,
+                [
+                    html.Span(
+                        [nome_do_fluxo(fluxo).upper(), html.Span("filtrando" if escolhido else "", className="tom-dourado")], className="result-fluxo-topo"
+                    ),
+                    html.Span(
+                        [html.Span(numero(t.comecaram), className="result-fluxo-n" + ("" if t.comecaram else " result-vazio")), html.Span("conversas")],
+                        className="result-fluxo-total",
+                    ),
+                    _barra(t),
+                    html.Span(
+                        [
+                            html.Span(
+                                [html.Strong(f"{conversas.pc(n, t.comecaram)}%" if t.comecaram else "nenhuma", className=f"tom-{tom}"), html.Span(rotulo)]
+                            )
+                            for n, rotulo, tom in ((t.concluidas, "concluídas", "bom"), (t.humano, "atend. humano", "dourado"), (t.pararam, "pararam", "suave"))
+                        ],
+                        className="result-fluxo-partes",
+                    ),
+                    html.Span(nota, className="porapp-nota"),
+                ],
+                "result-fluxo" + ("" if t.comecaram else " result-fluxo-vazio"),
+                escolhido,
+                f"{nome_do_fluxo(fluxo)}: {numero(t.comecaram)} conversas, {numero(t.concluidas)} concluídas, {numero(t.humano)} ao atendimento humano, {numero(t.pararam)} pararam",
+            )
+        )
+    return quadro(
+        "Fluxos",
+        html.Div(cartoes, className="result-fluxos"),
+        [dados.horas],
+        dados.agora,
+        lateral=f"como terminaram as conversas de cada fluxo · {_rotulo(dias)}",
+        classe="porapp-quadro",
+    )
+
+
+def _trechos(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
+    dias = _no_registro(dados)
+    passo = 1 if len(dias) <= 14 else 7
+    pedacos = [dias[i : i + passo] for i in range(0, len(dias), passo)]
+    por_dia = conversas.por_dia(valor, escolha.fluxo)
+    motivos = conversas.motivos_por_dia(valor, escolha.fluxo)
+    recusando = conversas.dias_do_verde_recusando(valor)
+    total = conversas.somar(por_dia, dias)
+    media = conversas.pc(total.concluidas, total.comecaram)
+    linhas = []
+    for pedaco in pedacos:
+        t = conversas.somar(por_dia, pedaco)
+        pc = conversas.pc(t.concluidas, t.comecaram)
+        casos = conversas.somar_motivos(motivos, pedaco)[escolha.motivo] if escolha.motivo else None
+        abaixo = t.comecaram and pc < media - 4
+        incidente = any(d in recusando for d in pedaco)
+        linhas.append(
+            _botao(
+                "trecho",
+                _chave(pedaco),
+                [
+                    html.Span(_rotulo(pedaco), className="result-trecho-rotulo" + (" tom-ruim" if incidente else "")),
+                    _barra(t),
+                    html.Span(
+                        [
+                            html.Strong(f"{pc}%" if t.comecaram else "nenhuma", className="tom-ruim" if abaixo else "tom-bom"),
+                            html.Span(f"{numero(casos)} casos" if casos is not None else f"{numero(t.comecaram)} conv."),
+                        ],
+                        className="result-trecho-numeros",
+                    ),
+                ],
+                "result-trecho",
+                escolha.trecho == _chave(pedaco),
+                f"{_rotulo(pedaco)}: {numero(t.comecaram)} conversas, {pc}% concluídas, {conversas.pc(t.humano, t.comecaram)}% atendimento humano, "
+                f"{conversas.pc(t.pararam, t.comecaram)}% pararam" + (f"; {numero(casos or 0)} casos do motivo escolhido" if casos is not None else ""),
+            )
+        )
+    nota = ("À direita, quantos casos do motivo escolhido em cada trecho. " if escolha.motivo else "") + (
+        f"Em vermelho, abaixo da média do período ({media}% concluídas). Datas em vermelho: dias com o Verde recusando a credencial."
+    )
+    corpo: Any = [
+        html.Div(
+            [
+                html.Span([html.Span(className=f"porapp-escala fundo-{tom}"), nome])
+                for tom, nome in (("bom", "concluídas"), ("dourado", "atend. humano"), ("outro", "pararam"))
+            ],
+            className="porapp-legenda",
+        ),
+        html.Div(linhas, className="result-trechos", role="group", **aria(label="Trechos do período")),
+        html.P(nota, className="porapp-nota"),
+    ]
+    if not dias:
+        corpo = html.P(f"O período fica fora dos {DIAS_DO_REGISTRO} dias que os logs guardam.", className="texto-vazio")
+    return quadro(
+        "Dia a dia" if passo == 1 else "Semana a semana",
+        corpo,
+        [dados.horas],
+        dados.agora,
+        lateral="como terminaram as conversas que começaram em cada trecho · clique para filtrar",
+        classe="porapp-quadro",
+    )
+
+
+def _motivos(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
+    dias = _dias_do_recorte(dados, escolha)
+    contagem = conversas.somar_motivos(conversas.motivos_por_dia(valor, escolha.fluxo), dias)
+    if escolha.motivo and escolha.motivo not in contagem:
+        contagem[escolha.motivo] = 0
+    total = sum(contagem.values())
+    maior = max(contagem.values(), default=0) or 1
+    linhas = [
+        _botao(
+            "motivo",
+            m,
+            [
+                html.Span(
+                    [html.Span(nome_do_desfecho(m)), html.Strong(numero(n), className=f"tom-{TOM_DO_TIPO[tipo_do_motivo(m)]}")], className="result-motivo-topo"
+                ),
+                html.Span(
+                    html.Span(className=f"fundo-{TOM_DO_TIPO[tipo_do_motivo(m)]}", style={"width": f"{max(2, round(100 * n / maior))}%"}),
+                    className="result-motivo-trilho",
+                ),
+            ],
+            "result-motivo",
+            escolha.motivo == m,
+            f"{nome_do_desfecho(m)}: {numero(n)} ({conversas.parte(n, total)} das idas ao atendimento humano)",
+        )
+        for m, n in contagem.most_common()
+    ]
+    corpo: Any = (
+        html.Div(linhas, className="result-motivos", role="group", **aria(label="Motivos"))
+        if linhas
+        else html.P(f"Nenhuma ida ao atendimento humano em {_rotulo(dias)}.", className="texto-vazio")
+    )
+    return quadro(
+        "Por que foram ao atendimento humano",
+        corpo,
+        [dados.horas],
+        dados.agora,
+        lateral=html.Span(f"{numero(total)} no recorte", className="porapp-total"),
+        classe="porapp-quadro",
+    )
+
+
+# ── Antes, durante e depois do incidente do Verde ────────────────────────────
+
+
+class Parte(NamedTuple):
+    nome: str
+    dias: list[date]
+    valor: int | None
+
+
+def _partes_do_incidente(dias: list[date], incidente: list[date], valor_de: Any) -> list[Parte]:
+    if not incidente:
+        return []
+    antes = [d for d in dias if d < incidente[0]]
+    durante = [d for d in dias if incidente[0] <= d <= incidente[-1]]
+    depois = [d for d in dias if d > incidente[-1]]
+    nomes = (f"antes de {incidente[0]:%d/%m}", _rotulo(incidente), f"depois de {incidente[-1]:%d/%m}")
+    return [Parte(nome, p, valor_de(p)) for nome, p in zip(nomes, (antes, durante, depois), strict=True) if p]
+
+
+def _figura_do_incidente(
+    dados: Leituras, dias: list[date], diario: list[int | None], incidente: list[date], partes: list[Parte], tema: str | None
+) -> go.Figure:
+    c = graficos.cores(tema)
+    x = [datetime.combine(d, time(12), tzinfo=FUSO) for d in dias]
+    figura = go.Figure()
+    figura.add_bar(x=x, y=[v or 0 for v in diario], marker_color=c["grade"], hovertemplate="%{x|%d/%m}: %{y}%<extra></extra>")
+    if incidente:
+        inicio = datetime.combine(incidente[0], time(), tzinfo=FUSO)
+        figura.add_vrect(x0=inicio, x1=inicio + timedelta(days=len(incidente)), fillcolor=c["ruim"], opacity=0.08, layer="below", line_width=0)
+    for parte in partes:
+        if parte.valor is None:
+            continue
+        cor = c["ruim"] if incidente and parte.dias[0] >= incidente[0] and parte.dias[-1] <= incidente[-1] else c["bom"]
+        figura.add_scatter(
+            x=[datetime.combine(parte.dias[0], time(), tzinfo=FUSO), datetime.combine(parte.dias[-1], time(), tzinfo=FUSO) + timedelta(days=1)],
+            y=[parte.valor, parte.valor],
+            mode="lines",
+            line={"color": cor, "width": 3},
+            hovertemplate=f"{parte.nome}: {parte.valor}%<extra></extra>",
+        )
+    figura.update_layout(
+        **graficos.layout_base(tema),
+        height=210,
+        barcornerradius=2,
+        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m"},
+        yaxis={"gridcolor": c["grade"], "fixedrange": True, "ticksuffix": "%", "rangemode": "tozero"},
+    )
+    return filtro_de_dia.destacar(figura, dados.dia, tema)
+
+
+def _incidente(dados: Leituras, escolha: Escolha, valor: MariaPorHora, tema: str | None) -> html.Section:
+    dias = _no_registro(dados)
+    por_dia = conversas.por_dia(valor, escolha.fluxo)
+    motivos = conversas.motivos_por_dia(valor, escolha.fluxo)
+    incidente = [d for d in conversas.maior_sequencia(conversas.dias_do_verde_recusando(valor)) if d in set(dias)]
+
+    def valor_de(quais: list[date]) -> int | None:
+        t = conversas.somar(por_dia, quais)
+        if escolha.motivo:
+            return conversas.pc(conversas.somar_motivos(motivos, quais)[escolha.motivo], t.humano) if t.humano else None
+        return conversas.pc(t.concluidas, t.comecaram) if t.comecaram else None
+
+    medida = "% das idas ao atendimento humano por este motivo" if escolha.motivo else "% concluídas na Maria"
+    diario = [valor_de([d]) for d in dias]
+    partes = _partes_do_incidente(dias, incidente, valor_de)
+    botoes = [
+        _botao(
+            "trecho",
+            _chave(p.dias),
+            [
+                html.Strong(
+                    f"{p.valor}%" if p.valor is not None else "nenhuma",
+                    className="tom-ruim" if p.dias[0] >= incidente[0] and p.dias[-1] <= incidente[-1] else "tom-bom",
+                ),
+                html.Span(p.nome),
+            ],
+            "result-parte",
+            escolha.trecho == _chave(p.dias),
+            f"{p.nome}: {p.valor}% · clique para ver só este trecho" if p.valor is not None else p.nome,
+        )
+        for p in partes
+    ]
+    aviso = (
+        html.P(f"Nenhum dia com o Verde recusando a credencial em {_rotulo(dias)}: o gráfico mostra só o dia a dia.", className="porapp-nota")
+        if not incidente
+        else html.P(
+            f"Faixa vermelha: os dias com o Verde recusando a credencial ({_rotulo(incidente)}). Clique num dia ou numa parte para filtrar.",
+            className="porapp-nota",
+        )
+    )
+    corpo = [
+        html.Div(botoes, className="result-partes", role="group", **aria(label="Partes do incidente")) if botoes else None,
+        filtro_de_dia.grafico(TELA, "incidente", _figura_do_incidente(dados, dias, diario, incidente, partes, tema)),
+        aviso,
+    ]
+    titulo = "Antes, durante e depois do incidente do Verde" if incidente else "Dia a dia, sem incidente do Verde"
+    return quadro(titulo, corpo, [dados.horas], dados.agora, lateral=medida, classe="porapp-quadro")
+
+
+def _alavanca(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
+    dias = _dias_do_recorte(dados, escolha)
+    contagem = conversas.somar_motivos(conversas.motivos_por_dia(valor, escolha.fluxo), dias)
+    total = sum(contagem.values())
+    if escolha.motivo:
+        motivo, n, rotulo = escolha.motivo, contagem[escolha.motivo], "MOTIVO ESCOLHIDO"
+    elif contagem:
+        (motivo, n), rotulo = contagem.most_common(1)[0], "MAIOR ALAVANCA"
+    else:
+        motivo, n, rotulo = "", 0, "MAIOR ALAVANCA"
+    tom = TOM_DO_TIPO[tipo_do_motivo(motivo)] if motivo else "suave"
+    cheios = round(30 * n / total) if total else 0
+    corpo = [
+        html.Span(rotulo, className="porapp-rotulo"),
+        html.Strong(nome_do_desfecho(motivo) if motivo else f"Nenhuma ida ao atendimento humano em {_rotulo(dias)}", className="result-alavanca-nome"),
+        html.Span(f"{numero(n)} de {numero(total)} idas ao atendimento humano · {conversas.parte(n, total)}", className="result-alavanca-n") if total else None,
+        html.Span(
+            [html.Span(className=f"porapp-bloco{' cheio fundo-' + tom if b < cheios else ''}") for b in range(30)],
+            className="porapp-blocos",
+            **aria(hidden="true"),
+        ),
+        html.Span("a causa que mais leva ao atendimento humano no recorte: é onde mexer primeiro", className="porapp-nota"),
+    ]
+    return quadro(
+        "Onde mexer primeiro", html.Div(corpo, className="result-alavanca"), [dados.horas], dados.agora, lateral=_rotulo(dias), classe="porapp-quadro"
+    )
+
+
+# ── As outras aplicações ─────────────────────────────────────────────────────
+
+
+def _outra(dados: Leituras, chave: str) -> list[Any]:
+    app = OUTRAS[chave]
+    aviso = html.P(
+        [
+            html.Span(className="porapp-selo-ponto"),
+            f"{app.nome} ainda não está conectada ao Visor. A tela mostra onde cada número vai ficar; período escolhido: ",
+            html.Strong(periodo.descrever(dados.periodo)),
+            ".",
+        ],
+        className="porapp-selo porapp-selo-falta result-aviso",
+    )
+    numeros = html.Section(
+        [
+            html.Div(
+                [
+                    html.Span(titulo.upper(), className="porapp-medidor-titulo"),
+                    html.Span("[n]", className="result-n-vazio"),
+                    html.Span(unidade, className="porapp-nota"),
+                    html.Span(className="result-trilho-vazio"),
+                ],
+                className="result-cartao-vazio",
+            )
+            for titulo, unidade in app.numeros
+        ],
+        className="result-cartoes-vazios",
+        **aria(label=app.proprio),
+    )
+    serie = html.Section(
+        [
+            html.Header([html.H2(app.serie), html.P("por dia, quando a aplicação for conectada", className="quadro-lateral")], className="quadro-topo"),
+            html.Div(
+                [html.Strong("a ler quando conectar"), html.Span("mesma área do gráfico da Maria")],
+                className="porapp-tendencia-vazia",
+                role="img",
+                **aria(label="Gráfico ainda não lido: a ler quando conectar"),
+            ),
+        ],
+        className="porapp-tendencia",
+    )
+    lista = html.Section(
+        [
+            html.Header([html.H2(app.lista_titulo), html.P(app.lista_sub, className="quadro-lateral")], className="quadro-topo"),
+            *(
+                html.Div(
+                    [html.Span(item), html.Span(className="result-trilho-vazio"), html.Span("[n]", className="result-lista-n")], className="result-lista-item"
+                )
+                for item in app.lista
+            ),
+            html.Span(f"fonte: {app.fonte}", className="porapp-medidor-fonte"),
+        ],
+        className="porapp-tendencia",
+    )
+    return [aviso, numeros, html.Div([serie, lista], className="porapp-par")]
+
+
+# ── A tela ───────────────────────────────────────────────────────────────────
+
+
+def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[Any]:
+    if escolha.app != "maria":
+        return [_abas(escolha), *_outra(dados, escolha.app), _grafico_escondido(dados, tema)]
+    valor = dados.horas.valor if dados.horas.estado is Estado.OK else None
+    if valor is None:
+        aviso = (
+            texto_de_falha(dados.horas)
+            if dados.horas.estado is Estado.INDISPONIVEL
+            else html.P("Nenhuma conversa nos logs dos últimos 30 dias.", className="texto-vazio")
+        )
+        return [
+            _abas(escolha),
+            quadro("Fluxos", aviso, [dados.horas], dados.agora, classe="porapp-quadro"),
+            _incidente(dados, Escolha(), MariaPorHora((), (), ()), tema),
+        ]
+    aviso_dos_logs: list[Any] = []
+    if (dados.agora.date() - dados.periodo.primeiro_dia).days >= DIAS_DO_REGISTRO:
+        aviso_dos_logs = [html.P(f"O período passa dos {DIAS_DO_REGISTRO} dias que os logs guardam: os números cobrem só esses dias.", className="texto-aviso")]
+    return [
+        _abas(escolha),
+        _filtros(dados, escolha),
+        *aviso_dos_logs,
+        _fluxos(dados, escolha, valor),
+        html.Div([_trechos(dados, escolha, valor), _motivos(dados, escolha, valor)], className="porapp-par"),
+        html.Div([_incidente(dados, escolha, valor, tema), _alavanca(dados, escolha, valor)], className="porapp-par result-par-igual"),
+    ]
+
+
+def _grafico_escondido(dados: Leituras, tema: str | None) -> html.Div:
+    """Nas abas das outras aplicações, o gráfico de dia da Maria fica na tela, escondido: o
+    filtro de dia de todas as telas segue com um gráfico para receber o clique."""
+    return html.Div(filtro_de_dia.grafico(TELA, "incidente", go.Figure()), hidden=True)
+
+
+def layout(dia: str | None = None, app: str | None = None, **_: str) -> html.Div:
+    agora = datetime.now(FUSO)
+    escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
+    escolha = Escolha(app if app in ORDEM else "maria")
+    dados = ler(None, None, None, escolhido)
+    return html.Div(
+        [
+            html.P(_sobretitulo(escolha), className="tela-sobretitulo", id="result-sobretitulo"),
+            cabecalho(
+                "Resultados",
+                "O resultado do que é próprio de cada aplicação: na Maria, como terminam as conversas de cada fluxo; nas outras, envios, logins, cargas ou projetos.",
+                filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS),
+            ),
+            filtro_de_dia.armazem(TELA, escolhido),
+            filtro_de_dia.faixa(TELA, escolhido),
+            dcc.Store(id="result-escolha", data=escolha.guardar()),
+            html.Div(corpo(dados, escolha), id="result-corpo", className="tela-corpo"),
+            html.Div(lista_de_fontes(dados.todas(), dados.agora), id="result-fontes"),
+        ],
+        className="tela tela-larga",
+    )
+
+
+def _sobretitulo(escolha: Escolha) -> str:
+    sigla = "MARIA" if escolha.app == "maria" else OUTRAS[escolha.app].sigla
+    return f"{sigla} · GESTÃO · RESULTADOS"
+
+
+@callback(
+    Output(f"{ID_DO_PERIODO}-texto", "children"),
+    Output(f"{ID_DO_PERIODO}-caixa-da-data", "hidden"),
+    Output(f"{ID_DO_PERIODO}-caixa-do-mes", "hidden"),
+    Output("result-corpo", "children"),
+    Output("result-fontes", "children"),
+    Output("result-sobretitulo", "children"),
+    Input("relogio", "n_intervals"),
+    Input(ID_DO_PERIODO, "value"),
+    Input(f"{ID_DO_PERIODO}-data", "value"),
+    Input(f"{ID_DO_PERIODO}-mes", "value"),
+    Input("tema", "data"),
+    filtro_de_dia.entrada(TELA),
+    Input("result-escolha", "data"),
+)
+def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | None, tema: str | None, guardado: Any, da_tela: Any) -> tuple[Any, ...]:
+    dados = ler(escolha, data, mes, filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando))
+    esta = Escolha.de(da_tela)
+    return (
+        periodo.descrever(dados.periodo),
+        escolha != "data",
+        escolha != "mes",
+        corpo(dados, esta, tema),
+        lista_de_fontes(dados.todas(), dados.agora),
+        _sobretitulo(esta),
+    )
+
+
+@callback(
+    Output("result-escolha", "data"),
+    Output({"tipo": filtro_de_dia.ARMAZEM, "tela": TELA}, "data", allow_duplicate=True),
+    Input({"tipo": CLIQUE, "o": ALL, "v": ALL}, "n_clicks"),
+    State("result-escolha", "data"),
+    prevent_initial_call=True,
+)
+def escolher(_cliques: list[Any], guardado: Any) -> tuple[Any, Any]:
+    gatilho = dash.ctx.triggered_id
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    nova, tirar_o_dia = proxima(Escolha.de(guardado), gatilho)
+    return nova.guardar(), (None if tirar_o_dia else dash.no_update)

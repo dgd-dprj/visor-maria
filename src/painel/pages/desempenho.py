@@ -33,6 +33,16 @@ from painel import periodo
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
 from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.conversas import Dia
+from painel.componentes.conversas import dia_de as _dia_de
+from painel.componentes.conversas import dias_do_verde_recusando as _dias_do_verde_recusando
+from painel.componentes.conversas import motivos_por_dia as _motivos_por_dia
+from painel.componentes.conversas import parte as _parte
+from painel.componentes.conversas import pc as _pc
+from painel.componentes.conversas import por_dia as _por_dia
+from painel.componentes.conversas import somar as _somar
+from painel.componentes.conversas import trinta as _trinta
+from painel.componentes.conversas import verde_por_dia as _verde_por_dia
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DO_REGISTRO
@@ -43,7 +53,6 @@ from painel.dados.modelo import (
     Destino,
     EncaminhamentoNoDia,
     Estado,
-    HoraDoFluxo,
     Leitura,
     MariaPorHora,
     TipoDeProblema,
@@ -361,91 +370,6 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
 # ── As contas ────────────────────────────────────────────────────────────────
 
 
-class Dia(NamedTuple):
-    """Um dia de conversas, pelo dia em que começaram."""
-
-    comecaram: int = 0
-    terminaram: int = 0
-    humano: int = 0
-    sem_resposta: int = 0
-    pararam_ate2: int = 0
-    pararam_ate4: int = 0
-    pararam_mais: int = 0
-
-    @property
-    def concluidas(self) -> int:
-        return max(self.terminaram - self.humano, 0)
-
-    @property
-    def pararam(self) -> int:
-        return self.sem_resposta + self.pararam_ate2 + self.pararam_ate4 + self.pararam_mais
-
-    def mais(self, h: HoraDoFluxo) -> Dia:
-        return Dia(
-            self.comecaram + h.comecaram,
-            self.terminaram + h.terminaram,
-            self.humano + h.humano,
-            self.sem_resposta + h.sem_resposta,
-            self.pararam_ate2 + h.pararam_ate2,
-            self.pararam_ate4 + h.pararam_ate4,
-            self.pararam_mais + h.pararam_5_ou_mais,
-        )
-
-    def __add__(self, outro: object) -> Dia:
-        if not isinstance(outro, Dia):
-            return NotImplemented
-        return Dia(*(a + b for a, b in zip(self, outro, strict=True)))
-
-
-def _dia_de(momento: datetime) -> date:
-    return momento.astimezone(FUSO).date()
-
-
-def _por_dia(valor: MariaPorHora, fluxo: str | None) -> dict[date, Dia]:
-    dias: dict[date, Dia] = defaultdict(Dia)
-    for h in valor.fluxos:
-        if fluxo is None or h.fluxo == fluxo:
-            d = _dia_de(h.hora)
-            dias[d] = dias[d].mais(h)
-    return dias
-
-
-def _motivos_por_dia(valor: MariaPorHora, fluxo: str | None) -> dict[date, Counter[str]]:
-    dias: dict[date, Counter[str]] = defaultdict(Counter)
-    for c in valor.motivos:
-        if fluxo is None or c.fluxo == fluxo:
-            dias[_dia_de(c.hora)][c.chave] += c.n
-    return dias
-
-
-def _verde_por_dia(valor: MariaPorHora) -> dict[date, Counter[str]]:
-    dias: dict[date, Counter[str]] = defaultdict(Counter)
-    for c in valor.verde:
-        dias[_dia_de(c.hora)][c.chave] += c.n
-    return dias
-
-
-def _somar(dias: dict[date, Dia], quais: Any) -> Dia:
-    total = Dia()
-    for d in quais:
-        total = total + dias.get(d, Dia())
-    return total
-
-
-def _pc(parte: float, total: float) -> int:
-    return round(100 * parte / total) if total else 0
-
-
-def _parte(parte: int, total: int) -> str:
-    """ "<1%" para o que existe mas arredonda para zero."""
-    return "<1%" if parte and _pc(parte, total) == 0 else f"{_pc(parte, total)}%"
-
-
-def _trinta(agora: datetime) -> list[date]:
-    hoje = agora.date()
-    return [hoje - timedelta(days=n) for n in range(DIAS_DO_REGISTRO - 1, -1, -1)]
-
-
 def _dias_do_recorte(dados: Leituras, escolha: Escolha) -> list[date]:
     """Os dias que os indicadores, os motivos e o funil contam: o período, o dia escolhido
     no gráfico ou o trecho do histórico."""
@@ -648,10 +572,6 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
 
 
 # ── Os 30 dias por fluxo ─────────────────────────────────────────────────────
-
-
-def _dias_do_verde_recusando(valor: MariaPorHora) -> set[date]:
-    return {d for d, c in _verde_por_dia(valor).items() if sum(c.values()) and c["recusadas"] / sum(c.values()) > 0.1}
 
 
 def _figura_dos_30_dias(dados: Leituras, por_dia: dict[date, Dia], recusando: set[date], tema: str | None) -> go.Figure:
