@@ -216,7 +216,7 @@ class LogsFalsos:
 def test_o_grupo_criado_depois_do_dia_pedido_fica_de_fora(fonte: FonteReal) -> None:
     """O grupo de São Paulo, criado no fim de novembro: um dia antes dele vem vazio, e não recusado."""
     logs = LogsFalsos("novo")
-    fonte._logs_em["sa-east-1"] = logs  # type: ignore[assignment]
+    fonte._logs_em["sa-east-1"] = logs
     inicio = datetime(2026, 10, 20, tzinfo=FUSO)
     assert fonte._consultar_em("sa-east-1", ["novo"], inicio, AGORA, "stats count(*) as n") == []
     # Com outro grupo na mesma região, o outro responde sozinho.
