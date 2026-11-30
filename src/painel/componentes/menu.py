@@ -29,7 +29,8 @@ GESTAO = (
     ("Resultados", "Resultados", "resultado"),
     ("Desempenho do atendimento", "Desempenho do atendimento", "predio"),
     ("Atendimento", "Atendimento", "conversa"),
-    ("Custos da Aplicação", "Custos", "carteira"),
+    # A tela Custos nova (30/11); a antiga, "Custos da Aplicação", vira o detalhe da Maria, aberto pela aba dela.
+    ("Custos", "Custos", "carteira"),
     ("Relatório do dia", "Relatório do dia", "arquivo"),
 )
 TECNICA = (

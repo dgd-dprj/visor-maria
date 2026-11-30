@@ -48,6 +48,24 @@ PRECOS: dict[tuple[str, str], Preco] = {
     (VIRGINIA, "us.amazon.nova-2-lite-v1:0"): Preco(
         "Amazon Nova 2 Lite, perfil regional (us)", "Testes da equipe, modelo leve", 0.33, 2.75, FONTE_DA_TABELA, True
     ),
+    # O Claude Opus usado pela equipe na conta (apareceu nas métricas em 30/11). O perfil "global."
+    # cobra o preço global; o "us.", o regional, 10% acima.
+    (VIRGINIA, "global.anthropic.claude-opus-5-5"): Preco("Claude Opus 5.5, perfil global", "Uso da equipe, modelo grande", 4.00, 20.00, FONTE_DA_TABELA, True),
+    (SAO_PAULO, "global.anthropic.claude-opus-5-5"): Preco(
+        "Claude Opus 5.5, perfil global", "Uso da equipe, modelo grande", 4.00, 20.00, FONTE_DA_TABELA, True
+    ),
+    (VIRGINIA, "us.anthropic.claude-opus-5-5"): Preco(
+        "Claude Opus 5.5, perfil regional (us)", "Uso da equipe, modelo grande", 4.40, 22.00, FONTE_DA_TABELA, True
+    ),
+    (SAO_PAULO, "global.anthropic.claude-opus-5"): Preco(
+        "Claude Opus 5, perfil global", "Uso da equipe, modelo grande anterior", 5.00, 25.00, FONTE_DA_TABELA, True
+    ),
+    (VIRGINIA, "global.anthropic.claude-opus-5"): Preco(
+        "Claude Opus 5, perfil global", "Uso da equipe, modelo grande anterior", 5.00, 25.00, FONTE_DA_TABELA, True
+    ),
+    (VIRGINIA, "global.anthropic.claude-opus-4-8"): Preco(
+        "Claude Opus 4.8, perfil global", "Uso da equipe, modelo grande anterior", 5.00, 25.00, FONTE_DA_TABELA, True
+    ),
 }
 
 # Quando cada ambiente passou a conversar com o Qwen de São Paulo (antes, o Haiku da Virgínia).
@@ -115,6 +133,20 @@ def sem_preco(gasto: GastoDeIA) -> list[str]:
 
 def total(gasto: GastoDeIA) -> float:
     return sum(parcelas(gasto).values())
+
+
+# Os modelos que a Maria usa (produção e release): a conversa, o Haiku na Virgínia até 26/11 e o
+# Qwen em São Paulo, e a busca nas duas regiões. O resto da conta são testes da equipe.
+MODELOS_DA_MARIA = frozenset(
+    {(VIRGINIA, MODELO_DE_CHAT), (SAO_PAULO, MODELO_DO[Ambiente.PRODUCAO]), (VIRGINIA, MODELO_DE_EMBEDDING), (SAO_PAULO, MODELO_DE_EMBEDDING)}
+)
+
+
+def total_da_maria(gasto: GastoDeIA) -> float:
+    """Só os modelos da Maria. Uma leitura sem o detalhe por modelo conta inteira, como antes."""
+    if not gasto.modelos:
+        return total(gasto)
+    return sum(custo(m.regiao, m.modelo, m.entrada, m.saida) or 0.0 for m in gasto.modelos if (m.regiao, m.modelo) in MODELOS_DA_MARIA)
 
 
 def custo_do_assunto(assunto: GastoDoAssunto) -> float:

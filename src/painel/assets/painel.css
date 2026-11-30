@@ -1362,6 +1362,49 @@ code, .mono { font-family: var(--fonte-mono); }
 @media (max-width: 560px) { .porapp-quadro > .quadro-corpo, .desemp-quadro > .quadro-corpo { padding: 4px 16px 0; } }
 .desemp-motivo-nome { white-space: normal; }
 
+/* ── Tela de uma aplicação (layout novo, etapa 3, 30/11) ──────────────────── */
+.app-resumo { margin: 0; max-width: 900px; font-size: 0.88rem; line-height: 1.5; color: var(--texto); }
+.app-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.app-numero-caixa { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border: 1px solid var(--borda); border-radius: 18px; background: var(--superficie); }
+.app-numero-vazio { background: var(--superficie-alta); }
+.app-numero { font-family: var(--fonte-mono); font-size: 1.8rem; font-weight: 700; line-height: 1.1; }
+.app-numero-sem { font-size: 1rem; color: var(--fraco); }
+.app-numeros-fonte { grid-column: 1 / -1; }
+.app-numeros-fonte .fonte-curta { margin: 0; }
+.app-checagens { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.app-checagem { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 0.82rem; line-height: 1.45; }
+.app-checagem code { overflow-wrap: anywhere; }
+.app-alerta { display: grid; grid-template-columns: 6px minmax(0, 1fr); gap: 12px; padding-top: 10px; border-top: 1px solid var(--borda); font-size: 0.82rem; }
+.app-alerta > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.app-alerta-barra { border-radius: 3px; }
+.app-alerta-nivel { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; }
+.app-recursos td, .app-recursos th { white-space: nowrap; }
+.app-recursos code { font-size: 0.75rem; }
+.app-custo { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.app-custo-valor { font-family: var(--fonte-mono); font-size: 2rem; font-weight: 700; color: var(--ativo); }
+.app-onde { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid var(--borda); border-radius: 20px; background: var(--superficie); }
+.app-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.app-link { flex: 1 1 150px; min-width: 150px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 14px; text-decoration: none; font-size: 0.72rem; color: var(--suave); }
+.app-link strong { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--ativo); }
+.app-link .icone { width: 12px; height: 12px; }
+.app-link:hover { border-color: #9b8748; }
+
+/* ── Custos (layout novo, etapa 3, 30/11) ──────────────────────────────────── */
+.custos-colunas { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 180px; min-width: 0; }
+.custos-coluna { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; height: 100%; padding: 0; border: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--suave); font: inherit; cursor: pointer; }
+.custos-coluna:hover, .custos-coluna.escolhido { background: var(--superficie-alta); }
+.custos-barra { display: block; min-height: 2px; border-radius: 6px 6px 0 0; background: var(--bom); }
+.custos-coluna.escolhido .custos-barra { background: #9b8748; }
+.custos-sem .custos-barra { background: var(--borda); }
+.custos-mes-nome { font-family: var(--fonte-mono); font-size: 0.62rem; text-align: center; }
+.custos-detalhe { align-self: flex-start; max-width: 520px; }
+.custos-usos { display: flex; flex-direction: column; }
+.custos-uso { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--borda); }
+.custos-uso-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.8rem; }
+.custos-uso-nome span { font-size: 0.72rem; }
+.custos-uso-valor { flex: none; font-family: var(--fonte-mono); font-size: 0.9rem; font-weight: 700; }
+.app-numeros { align-items: start; }
+
 /* ── Resultados (layout novo, etapa 2, 30/11) ──────────────────────────────── */
 .result-barra { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--superficie-alta); }
 .result-barra > span { display: block; height: 100%; }
