@@ -2,6 +2,25 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-11-30: develop para testar, e a produção lida nas duas regiões
+
+**Decisão (Nicole).** Menos branches. A `develop` é a branch de teste, onde todo trabalho
+entra primeiro; a `main` é a produção e só recebe PR da `develop`, com merge commit. Branch
+nova só quando precisa, e é apagada quando o PR entra (workflow `apagar-branch.yml`).
+As 18 branches antigas já tinham o PR aprovado ou fechado.
+
+**Correção.** O Visor mostrava 0 conversas na produção desde 27/11: a produção da Maria
+passou a rodar também em São Paulo em 26/11 (e quase só lá desde 27/11, #509 da Maria), e o
+Visor lia só o grupo de logs da Virgínia. Agora a produção lê os dois grupos
+(`fontes.GRUPOS_DE_LOGS`): a mesma consulta roda em cada região e as linhas são juntadas
+(`dados/juntar.py`), somando contagens e somas; mínimo e máximo ficam com o menor e o maior.
+Média e percentil ficam aproximados só nos dias que aparecem nas duas regiões (26 e 27/11).
+A permissão do Visor já cobria os dois grupos (`/ecs/maria-langgraph-pp*`).
+
+**O que falta.** As métricas de servidor da produção (CPU, memória, pedidos do balanceador)
+seguem lidas só da Virgínia; trazer as de São Paulo pede os nomes do serviço e do
+balanceador de lá.
+
 ## 2026-11-30: a base do layout novo
 
 **Decisão (Nicole).** O Visor começa a ganhar o layout novo desenhado no canvas

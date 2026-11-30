@@ -1,7 +1,7 @@
 name: CI
 
 # Três verificações:
-# - `verificar`: lint, formatação, tipos e testes, em todo PR e push para main;
+# - `verificar`: lint, formatação, tipos e testes, em todo PR e push para main e develop;
 # - `contrato`: os nomes de evento e de campo que o painel lê dos logs da Maria
 #   ainda existem no código dela. Roda também todo dia, porque a Maria muda em
 #   outro repositório: sem isso, uma renomeação lá quebra o painel em silêncio;
@@ -9,7 +9,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
   schedule:
     - cron: "0 10 * * *" # 07:00 em Brasília
   workflow_dispatch: {}

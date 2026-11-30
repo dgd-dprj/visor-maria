@@ -48,6 +48,7 @@ from botocore.exceptions import (
 
 from painel.dados import fontes
 from painel.dados.cache import CacheEmDisco
+from painel.dados.juntar import juntar_regioes
 from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
     FUSO,
@@ -472,13 +473,19 @@ class FonteReal:
     # ── Logs Insights ─────────────────────────────────────────────────────
 
     def _consultar(self, ambientes: Iterable[Ambiente], inicio: datetime, fim: datetime, consulta: str, limite: int = 1000) -> list[dict[str, str]]:
-        ambientes = list(ambientes)
-        grupos = [fontes.GRUPO_DE_LOGS[a] for a in ambientes]
-        regioes = {fontes.REGIAO[a] for a in ambientes}
-        if len(regioes) != 1:
-            # O Logs Insights não junta grupos de regiões diferentes numa consulta.
-            raise ValueError(f"consulta com grupos em mais de uma região: {grupos}")
-        return self._consultar_em(regioes.pop(), grupos, inicio, fim, consulta, limite)
+        """A consulta nos grupos dos ambientes. A produção grava em duas regiões desde 26/11, e o
+        Logs Insights não junta regiões numa consulta: roda uma por região, ao mesmo tempo, e junta
+        as linhas (somando as contagens, dados/juntar.py)."""
+        por_regiao: dict[str, list[str]] = {}
+        for ambiente in ambientes:
+            for regiao, grupo in fontes.GRUPOS_DE_LOGS[ambiente]:
+                por_regiao.setdefault(regiao, []).append(grupo)
+        if len(por_regiao) == 1:
+            regiao, grupos = next(iter(por_regiao.items()))
+            return self._consultar_em(regiao, grupos, inicio, fim, consulta, limite)
+        with ThreadPoolExecutor(max_workers=len(por_regiao)) as rodando:
+            partes = list(rodando.map(lambda item: self._consultar_em(item[0], item[1], inicio, fim, consulta, limite), por_regiao.items()))
+        return juntar_regioes(consulta, partes, limite)
 
     def _consultar_em(self, regiao: str, grupos: list[str], inicio: datetime, fim: datetime, consulta: str, limite: int = 1000) -> list[dict[str, str]]:
         """A consulta ao Logs Insights em grupos de uma região, pelo nome do grupo (para quem não é um `Ambiente`)."""

@@ -55,6 +55,22 @@ a hora), um resultado do Verde (no segmento da barra ou na legenda) ou um motivo
 de "Como terminaram". Clicar de novo no mesmo ponto, ou em "Tirar o filtro",
 volta ao normal. Um link com `?dia=2026-10-22` abre a tela já filtrada no dia.
 
+## Branches: develop para testar, main para produção
+
+Decisão da Nicole em 30/11 (`docs/decisoes.md`): menos branches, e uma só para testar.
+
+- **`develop`** é onde se trabalha e se testa. Todo commit vai para ela; a cada push o CI
+  roda (lint, tipos, testes, contrato e imagem). Rodar na máquina antes de subir
+  (`uv run python -m painel.app`).
+- **`main`** é a produção, o que está no ar no CloudFront. Só recebe PR vindo da `develop`,
+  e o PR entra com **"Create a merge commit"** (não squash): com squash, a `develop` e a
+  `main` deixam de ter o mesmo histórico e o PR seguinte traz tudo de novo.
+- **Branch nova só quando precisa** (duas coisas grandes ao mesmo tempo): sai da `develop`,
+  volta para a `develop` por PR e é **apagada quando o PR entra**. O workflow
+  `apagar-branch.yml` apaga sozinho; `main` e `develop` nunca são apagadas.
+- **Depois do merge na `main`:** publicar a imagem (`infra/painel/README.md`, "Para
+  atualizar o painel") e testar em produção, em https://d3turnj90gx193.cloudfront.net/.
+
 ## Como rodar
 
 ### Primeira vez
