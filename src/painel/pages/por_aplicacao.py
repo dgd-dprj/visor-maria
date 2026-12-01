@@ -24,12 +24,11 @@ from html import escape
 from typing import Any, NamedTuple
 
 import dash
-import plotly.graph_objects as go
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import periodo
-from painel.componentes import filtro_de_dia, graficos
+from painel.componentes import filtro_de_dia
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
 from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import DIAS_DA_SEMANA, MESES, data_curta, numero
@@ -289,6 +288,14 @@ def proxima(atual: Escolha, gatilho: Any, valor: Any) -> tuple[Escolha, bool]:
     return atual, False
 
 
+def dia_escolhido(atual: date | None, clicado: str) -> dict[str, Any] | None:
+    """O filtro de dia depois de um clique no calendário: o dia clicado, ou nenhum se era ele."""
+    dia = filtro_de_dia.ler(clicado, datetime.now(FUSO))
+    if dia is None or dia == atual:
+        return None
+    return filtro_de_dia.Filtro(dia).guardar()
+
+
 # ── As leituras ──────────────────────────────────────────────────────────────
 
 
@@ -466,21 +473,14 @@ def _botao(o: str, v: Any, filhos: Any, classe: str, escolhido: bool, dica: str 
 # ── O topo: abas, fluxos e o que está filtrado ───────────────────────────────
 
 
-def _titulo(escolha: Escolha, atencao: int | None) -> list[Any]:
-    """O topo do canvas: o rosto da Maria (ou o ícone da aplicação), o sobretítulo, o nome e o
-    selo do que pede atenção ao lado."""
+def _titulo(escolha: Escolha) -> list[Any]:
+    """O topo do canvas: o rosto da Maria (ou o ícone da aplicação), o sobretítulo e o nome.
+    Sem o selo de atenção ao lado do nome da Maria (pedido de 01/12, como na tela de cada
+    aplicação); as outras seguem com "a ler quando conectar"."""
+    selo: Any = None
     if escolha.app == "maria":
         figura: Any = html.Img(src="/assets/maria-rosto.webp", alt="", className="porapp-rosto")
         sigla = "MARIA"
-        selo: Any = None
-        if atencao is not None:
-            selo = html.Span(
-                [
-                    html.Span(className="porapp-selo-ponto"),
-                    "nada pedindo atenção" if not atencao else f"{atencao} {'ponto' if atencao == 1 else 'pontos'} de atenção",
-                ],
-                className="porapp-selo" + (" porapp-selo-ok" if not atencao else ""),
-            )
     else:
         figura = html.Span(icone(OUTRAS[escolha.app].icone), className="app-titulo-icone porapp-titulo-icone")
         sigla = OUTRAS[escolha.app].sigla
@@ -575,7 +575,7 @@ def _filtros(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None) -> h
             html.Div([html.Span("FLUXO", className="porapp-rotulo"), *botoes], className="porapp-linha"),
             html.Div(
                 [
-                    html.Span("VENDO", className="porapp-rotulo"),
+                    html.Span("MOSTRANDO", className="porapp-rotulo"),
                     html.Strong(_periodo_curto(dados.periodo)),
                     *chips,
                     html.Span(dica, className="porapp-dica"),
@@ -700,12 +700,6 @@ def _medidor_da_credencial(dados: Leituras) -> html.Div:
 
 
 # ── O fluxo do atendimento (Sankey) ──────────────────────────────────────────
-
-
-def _rgba(cor: str, alfa: float) -> str:
-    cor = cor.lstrip("#")
-    r, g, b = (int(cor[i : i + 2], 16) for i in (0, 2, 4))
-    return f"rgba({r},{g},{b},{alfa})"
 
 
 COR_DO_TOM = {"ruim": "#b3261e", "atencao": "#c98a12", "suave": "#55605a", "dourado": "#9b8748", "bom": "#114e2f", "outro": "#a3aba5"}
@@ -946,7 +940,6 @@ POSICAO = {
     "Banco": (404, 292),
     "Email NUDECON": (262, 292),
 }
-FUNDO_DO_TEMA = {"claro": "#ffffff", "escuro": "#111715", "noturno": "#17130d"}
 
 # Os desenhos dentro de cada círculo, os mesmos ícones do canvas (traço de 24 por 24).
 ICONE_DO_NO = {
@@ -1062,73 +1055,57 @@ def _dias_do_verde_recusando(valor: MariaPorHora) -> set[date]:
     return {d for d, n in total.items() if n and recusadas[d] / n > 0.1}
 
 
-def _figura_do_calendario(dados: Leituras, por_dia: Counter[date], recusando: set[date], tema: str | None) -> go.Figure:
-    c = graficos.cores(tema)
-    dourado = c.get("dourado", c["rosa"])
+# Os cinco tons do calendário e do mapa de hora, do canvas (MariaGeral).
+TONS = ("#d7e5dc", "#a4c6b1", "#5e9978", "#1f6a43", "#114e2f")
+
+
+def _grade_do_calendario(dados: Leituras, por_dia: Counter[date], recusando: set[date]) -> html.Div:
+    """O calendário do canvas (01/12): uma coluna por semana (de segunda a domingo), um botão por
+    dia, que ocupa a coluna inteira. Clicar escolhe o dia para a tela toda; clicar de novo tira.
+    Os dias fora do período ficam tracejados e não clicam; antes dos logs e depois de hoje, vazio."""
     hoje = dados.agora.date()
     primeiro = hoje - timedelta(days=DIAS_DO_REGISTRO - 1)
     segunda = primeiro - timedelta(days=primeiro.weekday())
-    periodo_dias = set(dados.periodo.dias)
-    dias = [primeiro + timedelta(days=n) for n in range(DIAS_DO_REGISTRO)]
-    maior = max((por_dia[d] for d in dias if d in periodo_dias), default=0) or 1
-    fundo = FUNDO_DO_TEMA.get(tema or graficos.TEMA_PADRAO, "#ffffff")
-    x, y, cores, textos, cores_do_texto, linhas, larguras, datas, dicas = [], [], [], [], [], [], [], [], []
-    for d in dias:
-        dentro = d in periodo_dias
-        n = por_dia[d]
-        nivel = _escala(n / maior)
-        x.append((d - segunda).days // 7)
-        y.append(d.weekday())
-        cores.append(_rgba(c["bom"], (0.14, 0.32, 0.55, 0.78, 1.0)[nivel]) if dentro and n else (_rgba(c["outro"], 0.25) if dentro else fundo))
-        textos.append(str(n))
-        cores_do_texto.append("#ffffff" if dentro and nivel >= 2 else (c["texto"] if dentro else c["suave"]))
-        escolhido = d == dados.dia
-        linhas.append(dourado if escolhido else c["ruim"] if d in recusando else c["grade"] if not dentro else "rgba(0,0,0,0)")
-        larguras.append(3 if escolhido else 2 if d in recusando or not dentro else 0)
-        datas.append(d.isoformat())
-        fora = "" if dentro else " (fora do período)"
-        dicas.append(f"{d:%d/%m}, {DIAS_DA_SEMANA[d.weekday()]}: {numero(n)} conversas{fora}")
     semanas = (hoje - segunda).days // 7 + 1
-    figura = go.Figure(
-        go.Scatter(
-            x=x,
-            y=y,
-            mode="markers+text",
-            text=textos,
-            textfont={"color": cores_do_texto, "size": 11, "family": "JetBrains Mono"},
-            marker={"symbol": "square", "size": 30, "color": cores, "line": {"color": linhas, "width": larguras}},
-            customdata=datas,
-            hovertext=dicas,
-            hovertemplate="%{hovertext}<extra></extra>",
-        )
+    no_periodo = set(dados.periodo.dias)
+    maior = max((por_dia[d] for d in no_periodo), default=0) or 1
+    celulas: list[Any] = [html.Span()]
+    celulas += [html.Span(f"{segunda + timedelta(days=7 * s):%d/%m}", className="porapp-cal-semana") for s in range(semanas)]
+    for w in range(7):
+        celulas.append(html.Span(SEMANA[w], className="porapp-cal-dia"))
+        for s in range(semanas):
+            d = segunda + timedelta(days=7 * s + w)
+            if d < primeiro or d > hoje:
+                celulas.append(html.Span())
+                continue
+            n = por_dia[d]
+            dica = f"{d:%d/%m}, {DIAS_DA_SEMANA[d.weekday()]}: {numero(n)} conversas"
+            classes = "porapp-cal" + (" porapp-cal-401" if d in recusando else "")
+            if d not in no_periodo:
+                celulas.append(html.Span(numero(n), className=classes + " porapp-cal-fora", title=dica + " (fora do período)"))
+                continue
+            nivel = _escala(n / maior)
+            celulas.append(
+                _botao(
+                    "dia",
+                    d.isoformat(),
+                    numero(n),
+                    classes + (" porapp-cal-claro" if nivel < 2 else ""),
+                    d == dados.dia,
+                    dica + (" · clique para tirar" if d == dados.dia else " · clique para ver a tela só deste dia"),
+                    style={"background": TONS[nivel]},
+                )
+            )
+    return html.Div(
+        celulas,
+        className="porapp-cal-grade",
+        style={"gridTemplateColumns": f"28px repeat({semanas}, minmax(0, 1fr))"},
+        role="group",
+        **aria(label="Conversas por dia; cada dia filtra a tela"),
     )
-    figura.update_layout(
-        **{**graficos.layout_base(tema), "margin": {"l": 30, "r": 4, "t": 18, "b": 4}},
-        height=7 * 34 + 26,
-        xaxis={
-            "range": [-0.6, semanas - 0.4],
-            "tickvals": list(range(semanas)),
-            "ticktext": [f"{segunda + timedelta(days=7 * s):%d/%m}" for s in range(semanas)],
-            "side": "top",
-            "showgrid": False,
-            "zeroline": False,
-            "fixedrange": True,
-            "tickfont": {"family": "JetBrains Mono", "size": 10},
-        },
-        yaxis={
-            "range": [6.6, -0.6],
-            "tickvals": list(range(7)),
-            "ticktext": list(SEMANA),
-            "showgrid": False,
-            "zeroline": False,
-            "fixedrange": True,
-            "tickfont": {"size": 10},
-        },
-    )
-    return figura
 
 
-def _calendario(dados: Leituras, escolha: Escolha, valor: MariaPorHora, base: dict[datetime, int], tema: str | None) -> html.Section:
+def _calendario(dados: Leituras, escolha: Escolha, valor: MariaPorHora, base: dict[datetime, int]) -> html.Section:
     recorte = Recorte(frozenset(dados.periodo.dias), None, escolha.hora, escolha.sem)
     filtrada = {h: n for h, n in base.items() if recorte.passa(h, com_dia=False)}
     por_dia = _por_dia(filtrada)
@@ -1140,11 +1117,11 @@ def _calendario(dados: Leituras, escolha: Escolha, valor: MariaPorHora, base: di
     )
     corpo = [
         html.P(nota, className="porapp-nota"),
-        filtro_de_dia.grafico(TELA, "calendario", _figura_do_calendario(dados, por_dia, _dias_do_verde_recusando(valor), tema), classe="porapp-calendario"),
+        _grade_do_calendario(dados, por_dia, _dias_do_verde_recusando(valor)),
         html.Div(
             [
                 html.Span("menos"),
-                *(html.Span(className=f"porapp-escala porapp-escala-{n}") for n in range(5)),
+                *(html.Span(className="porapp-escala", style={"background": t}) for t in TONS),
                 html.Span("mais"),
                 html.Span([html.Span(className="porapp-escala porapp-escala-fora"), "fora do período"], className="porapp-legenda-item"),
                 html.Span(
@@ -1403,15 +1380,6 @@ def _outra(dados: Leituras, chave: str) -> list[Any]:
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
-def _atencao(dados: Leituras) -> int | None:
-    """Quantas partes da Maria pedem atenção agora: as do mapa e a credencial."""
-    if all(leitura.estado is Estado.INDISPONIVEL for leitura in dados.do_mapa()):
-        return None
-    pontos = sum(1 for n in _nos(dados) if n.estado in ("atencao", "erro"))
-    c = dados.credencial.valor if dados.credencial.estado is Estado.OK else None
-    return pontos + int(c is not None and c.valida_ate - dados.agora <= CREDENCIAL_PERTO)
-
-
 def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[Any]:
     if escolha.app != "maria":
         return [_abas(escolha), *_outra(dados, escolha.app)]
@@ -1443,7 +1411,7 @@ def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[An
         *aviso_dos_logs,
         _medidores(dados, escolha, valor, recorte, base),
         html.Div([_fluxo_do_atendimento(dados, escolha, valor, recorte), _mapa(dados, tema)], className="porapp-par porapp-par-largo"),
-        html.Div([_calendario(dados, escolha, valor, base, tema), _hora_a_hora(dados, escolha, base)], className="porapp-par"),
+        html.Div([_calendario(dados, escolha, valor, base), _hora_a_hora(dados, escolha, base)], className="porapp-par"),
         _semana_e_hora(dados, escolha, base),
         _maiores_motivos(dados, escolha, valor, recorte),
     ]
@@ -1452,7 +1420,7 @@ def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[An
 def _calendario_vazio(dados: Leituras, tema: str | None) -> html.Section:
     """Sem a leitura hora a hora, o calendário fica, vazio, para o filtro de dia seguir clicável."""
     vazio = MariaPorHora((), (), ())
-    return _calendario(dados, Escolha(), vazio, {}, tema)
+    return _calendario(dados, Escolha(), vazio, {})
 
 
 def layout(dia: str | None = None, app: str | None = None, **_: str) -> html.Div:
@@ -1466,7 +1434,7 @@ def layout(dia: str | None = None, app: str | None = None, **_: str) -> html.Div
             # Como no canvas (MariaGeral, 01/12): o rosto, o sobretítulo, o nome e o selo; o período à direita.
             html.Header(
                 [
-                    html.Div(_titulo(escolha, _atencao(dados) if escolha.app == "maria" else None), id="porapp-titulo", className="app-titulo"),
+                    html.Div(_titulo(escolha), id="porapp-titulo", className="app-titulo"),
                     html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro"),
                 ],
                 className="tela-cabecalho app-cabecalho",
@@ -1510,7 +1478,7 @@ def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | N
         escolha != "mes",
         corpo(dados, esta, tema),
         lista_de_fontes(dados.todas(), dados.agora),
-        _titulo(esta, _atencao(dados) if esta.app == "maria" else None),
+        _titulo(esta),
     )
 
 
@@ -1520,13 +1488,17 @@ def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | N
     Input({"tipo": CLIQUE, "o": ALL, "v": ALL}, "n_clicks"),
     Input({"tipo": SANKEY, "n": ALL}, "clickData"),
     State("porapp-escolha", "data"),
+    State({"tipo": filtro_de_dia.ARMAZEM, "tela": TELA}, "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], _sankey: list[Any], guardado: Any) -> tuple[Any, Any]:
+def escolher(_cliques: list[Any], _sankey: list[Any], guardado: Any, filtro_guardado: Any) -> tuple[Any, Any]:
     gatilho = dash.ctx.triggered_id
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
     # Um botão ou gráfico que acabou de nascer na tela redesenhada também dispara, sem clique.
     if not isinstance(gatilho, dict) or not valor:
         raise PreventUpdate
+    if gatilho.get("o") == "dia":
+        # O dia do calendário é o filtro de dia de todas as telas; clicar no mesmo dia tira.
+        return dash.no_update, dia_escolhido(filtro_de_dia.filtro(filtro_guardado).dia, str(gatilho.get("v", "")))
     nova, tirar_o_dia = proxima(Escolha.de(guardado), gatilho, valor)
     return nova.guardar(), (None if tirar_o_dia else dash.no_update)
