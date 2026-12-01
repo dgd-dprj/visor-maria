@@ -27,7 +27,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import conversas, filtro_de_dia, graficos
 from painel.componentes.blocos import aria, icone, lista_de_fontes, quadro, texto_de_falha
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DO_REGISTRO
@@ -38,6 +38,7 @@ dash.register_page(__name__, path="/resultados", name="Resultados", order=3, tit
 
 TELA = "resultados"
 ID_DO_PERIODO = "result-periodo"
+registrar_calendario(ID_DO_PERIODO)
 CLIQUE = "result-clique"
 filtro_de_dia.registrar(TELA, "Os fluxos e os motivos passam a ser só daquele dia.", "O semana a semana segue com o período inteiro.")
 
@@ -358,14 +359,8 @@ def _fluxos(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Sect
                 f"{nome_do_fluxo(fluxo)}: {numero(t.comecaram)} conversas, {numero(t.concluidas)} concluídas, {numero(t.humano)} ao atendimento humano, {numero(t.pararam)} pararam",
             )
         )
-    return quadro(
-        "Fluxos",
-        html.Div(cartoes, className="result-fluxos"),
-        [dados.horas],
-        dados.agora,
-        lateral=f"como terminaram as conversas de cada fluxo · {_rotulo(dias)}",
-        classe="porapp-quadro",
-    )
+    # Como no canvas (01/12): os cartões soltos, sem moldura; a fonte fica na lista do pé da tela.
+    return html.Section(cartoes, className="result-fluxos result-fluxos-soltos", **aria(label=f"Fluxos: como terminaram as conversas · {_rotulo(dias)}"))
 
 
 def _trechos(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
@@ -594,9 +589,8 @@ def _alavanca(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Se
         ),
         html.Span("a causa que mais leva ao atendimento humano no recorte: é onde mexer primeiro", className="porapp-nota"),
     ]
-    return quadro(
-        "Onde mexer primeiro", html.Div(corpo, className="result-alavanca"), [dados.horas], dados.agora, lateral=_rotulo(dias), classe="porapp-quadro"
-    )
+    # Como no canvas (01/12): o cartão dourado sozinho, ocupando o lugar, sem a moldura de quadro.
+    return html.Section(corpo, className="result-alavanca result-alavanca-solta", **aria(label=f"Onde mexer primeiro · {_rotulo(dias)}"))
 
 
 # ── As outras aplicações ─────────────────────────────────────────────────────

@@ -17,6 +17,7 @@ from typing import Protocol
 from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
     QA,
+    AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -36,6 +37,7 @@ from painel.dados.modelo import (
     EnvioDoWhatsapp,
     ErroDaIA,
     Fonte,
+    GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -43,6 +45,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    MudancaNaAplicacao,
     MudancaNaIA,
     OcorrenciasDoPeriodo,
     Origem,
@@ -68,6 +71,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    Versoes,
 )
 
 # O release passou para São Paulo em 16/11, com os nomes terminados em -sp, e o da
@@ -480,6 +484,52 @@ def fonte_saude_do_modelo() -> Fonte:
     )
 
 
+# O log do próprio Visor, em São Paulo (infra/painel/ec2.tf).
+GRUPO_DO_PAINEL = "/visor-maria/painel"
+REGIAO_DO_PAINEL = "sa-east-1"
+# Os repositórios das aplicações que já publicam por pedido de mudança na main.
+REPOSITORIOS = {"Maria": "dgd-dprj/maria-langgraph-pp", "Visor": "dgd-dprj/visor-maria"}
+
+
+def fonte_acessos() -> Fonte:
+    return Fonte(
+        curto="log do Visor",
+        nome=f"Entradas no Visor (aceitas e recusadas) e telas abertas, por dia, nos últimos {DIAS_DO_REGISTRO} dias; só a contagem, sem identificar ninguém",
+        identificador=f"{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas visor_acesso (evento e detalhe)",
+        atraso="segundos",
+    )
+
+
+def fonte_mudancas_nas_aplicacoes() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome=f"Pedidos de mudança que entraram na produção de cada aplicação, nos últimos {DIAS_DO_REGISTRO} dias",
+        identificador="GitHub, " + " e ".join(REPOSITORIOS.values()) + ": pedidos fechados na main",
+        atraso="minutos",
+    )
+
+
+def fonte_gasto_da_conta() -> Fonte:
+    return Fonte(
+        curto="Cost Explorer da AWS",
+        nome="O gasto da conta inteira da AWS no mês, todas as aplicações juntas, como a fatura vai cobrar (estimado até o mês fechar)",
+        identificador="Cost Explorer (ce:GetCostAndUsage), UnblendedCost, por mês",
+        atraso="cerca de 1 dia",
+    )
+
+
+def fonte_versoes() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome="Onde está cada versão da Maria, o que espera para subir, as publicações em produção e os pedidos abertos",
+        identificador=(
+            "GitHub, dgd-dprj/maria-langgraph-pp: ramos develop, staging e main; comparação staging...develop e main...staging; "
+            "pedidos de mudança fechados na main (30 dias) e abertos"
+        ),
+        atraso="minutos",
+    )
+
+
 def fonte_mudancas_na_ia() -> Fonte:
     return Fonte(
         curto="GitHub",
@@ -753,6 +803,14 @@ class FonteDeDados(Protocol):
     def saude_do_modelo(self) -> Leitura[list[DiaDoModelo]]: ...
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]: ...
+
+    def versoes(self) -> Leitura[Versoes]: ...
+
+    def gasto_da_conta(self) -> Leitura[GastoDaConta]: ...
+
+    def acessos(self) -> Leitura[list[AcessoNoDia]]: ...
+
+    def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]: ...
 
     def resumo_do_periodo(self, origem: Origem, dia: date | None = None) -> Leitura[ResumoDoPeriodo]: ...
 

@@ -32,6 +32,7 @@ from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
     FUSO,
     QA,
+    AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -58,6 +59,7 @@ from painel.dados.modelo import (
     EstadoDoAlarme,
     FimDaConversa,
     Fonte,
+    GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -66,12 +68,15 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    MudancaNaAplicacao,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
     Origem,
     OrigemNaoAtendida,
+    PedidoAberto,
     ProblemaNoDia,
+    Publicacao,
     RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
@@ -97,6 +102,8 @@ from painel.dados.modelo import (
     UsoDaIA,
     ValidadeConferida,
     VersaoDoTom,
+    VersaoNoAmbiente,
+    Versoes,
 )
 from painel.dados.modelo import CasoDoTom as _CasoDoTom
 from painel.dados.modelo import NotaDoTom as _NotaDoTom
@@ -861,6 +868,71 @@ class FonteSimulada:
             return resultado
 
         return self._ler(fontes.fonte_saude_do_modelo(), gerar)
+
+    def acessos(self) -> Leitura[list[AcessoNoDia]]:
+        telas = ("/visao-geral", "/por-aplicacao", "/desempenho", "/custos", "/sistema")
+
+        def gerar(momento: datetime) -> list[AcessoNoDia] | None:
+            hoje = momento.date()
+            acessos = []
+            for n in range(6, -1, -1):
+                d = hoje - timedelta(days=n)
+                sorteio = self._sorteio("acessos", d)
+                acessos.append(AcessoNoDia(d, "entrada_aceita", "", sorteio.randint(1, 6)))
+                recusadas = sorteio.choice((0, 0, 1, 2))
+                if recusadas:
+                    acessos.append(AcessoNoDia(d, "entrada_recusada", "fora_da_lista", recusadas))
+                acessos += [AcessoNoDia(d, "tela_aberta", t, sorteio.randint(0, 9)) for t in telas]
+            return [a for a in acessos if a.vezes] or None
+
+        return self._ler(fontes.fonte_acessos(), gerar)
+
+    def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]:
+        def gerar(momento: datetime) -> list[MudancaNaAplicacao]:
+            return [
+                MudancaNaAplicacao("Maria", 604, "Promoção para a produção: painel e status", momento - timedelta(hours=3), "pessoadois"),
+                MudancaNaAplicacao("Visor", 39, "Layout novo, etapa 3: Custos e a tela de cada aplicação", momento - timedelta(hours=5), "pessoaum"),
+                MudancaNaAplicacao("Maria", 557, "Versões dos fluxos e atalho de palavras curtas", momento - timedelta(days=4), "pessoadois"),
+            ]
+
+        return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    def gasto_da_conta(self) -> Leitura[GastoDaConta]:
+        def gerar(momento: datetime) -> GastoDaConta | None:
+            hoje = momento.date()
+            return GastoDaConta(hoje.replace(day=1), 410.70, hoje, False)
+
+        return self._ler(fontes.fonte_gasto_da_conta(), gerar)
+
+    def versoes(self) -> Leitura[Versoes]:
+        def gerar(momento: datetime) -> Versoes:
+            def em(dias: int, hora: int) -> datetime:
+                return (momento - timedelta(days=dias)).replace(hour=hora, minute=0, second=0, microsecond=0)
+
+            ambientes = (
+                VersaoNoAmbiente(
+                    "Desenvolvimento",
+                    "develop",
+                    "df74a4a",
+                    em(0, 14),
+                    "Pessoa presa vai ao atendimento humano quando o processo não é da pessoa do RG",
+                    "pessoaum",
+                ),
+                VersaoNoAmbiente("QA (homologação)", "staging", "2c1def7", em(4, 12), "Merge da develop na staging", "pessoadois"),
+                VersaoNoAmbiente("Produção", "main", "d05dab6", em(4, 12), "Merge da staging na main", "pessoadois"),
+            )
+            publicacoes = (
+                Publicacao(557, "Versões dos fluxos e atalho de palavras curtas", em(4, 12), "pessoadois"),
+                Publicacao(516, "Produção em São Paulo e correções do Verde", em(14, 18), "pessoadois"),
+                Publicacao(494, "Assunto pelo flowId e listas numeradas", em(17, 16), "pessoaum"),
+            )
+            abertos = (
+                PedidoAberto(411, "Produção ainda não recebe as variáveis da função de email", em(26, 10), "develop"),
+                PedidoAberto(534, "Ingestão de documentos no RAG", em(12, 9), "develop"),
+            )
+            return Versoes(ambientes, 1, 0, publicacoes, abertos)
+
+        return self._ler(fontes.fonte_versoes(), gerar)
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]:
         return self._ler(

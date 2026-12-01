@@ -27,6 +27,8 @@ UM_MINUTO = timedelta(minutes=1)
 CINCO_MINUTOS = timedelta(minutes=5)
 QUINZE_MINUTOS = timedelta(minutes=15)
 UMA_HORA = timedelta(hours=1)
+# O Cost Explorer cobra US$ 0,01 por consulta e se atualiza algumas vezes por dia.
+SEIS_HORAS = timedelta(hours=6)
 # A métrica do Bedrock chega com cerca de 1 minuto de atraso, e um log pode
 # chegar alguns segundos depois do fim do dia. Uma hora de folga cobre os dois.
 FOLGA_PARA_FECHAR = timedelta(hours=1)
@@ -125,6 +127,10 @@ CONSULTAS: dict[str, Consulta] = {
     "uso_da_ia": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
     "saude_do_modelo": Consulta("os 14 dias até hoje, de 0h do primeiro até agora", CINCO_MINUTOS),
     "mudancas_na_ia": Consulta("os 30 commits mais novos em src/maria/ia, na develop", CINCO_MINUTOS),
+    "acessos": Consulta("os 30 dias até agora, por dia", CINCO_MINUTOS),
+    "mudancas_nas_aplicacoes": Consulta("os pedidos que entraram na main nos últimos 30 dias", CINCO_MINUTOS),
+    "gasto_da_conta": Consulta("o mês corrente e o anterior", SEIS_HORAS),
+    "versoes": Consulta("os ramos agora, as publicações dos últimos 30 dias e os pedidos abertos", CINCO_MINUTOS),
     # Fluxos: os detalhes em 7 dias, ou no dia ou hora escolhidos.
     "conversas_por_fluxo": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
     "desfechos_por_fluxo": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),

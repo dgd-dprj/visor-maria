@@ -198,7 +198,17 @@ def test_toda_tela_tem_a_coluna_da_direita(layout_da_tela: Callable[[str], Any])
 
     for nome, _, _ in TELAS:
         layout = layout_da_tela(nome)
-        if nome in ("Agora", "QA", "Todas as aplicações", "Visão geral", "Por aplicação", "Desempenho do atendimento", "Resultados", "Custos"):
+        if nome in (
+            "Agora",
+            "QA",
+            "Todas as aplicações",
+            "Visão geral",
+            "Por aplicação",
+            "Desempenho do atendimento",
+            "Resultados",
+            "Custos",
+            "Versões e publicações",
+        ):
             # A Agora (28/10) usa a largura toda: os gráficos de hora em hora pedem espaço.
             # As telas do layout novo (30/11) também, como no canvas.
             # O QA (16/11) também: as tabelas de defeitos e de rodadas pedem espaço.
@@ -241,9 +251,11 @@ def test_cada_periodo_mostra_numeros_proprios() -> None:
         return " ".join(_textos(tela["_indicadores"](dados)))
 
     textos = {e: indicadores(e) for e in ("hoje", "7dias", "30dias", "mes")}
-    assert len(set(textos.values())) == 4, "dois períodos mostram os mesmos números"
+    # No dia 1º, o mês corrente tem um dia só: os números do mês são os de hoje (01/12).
+    distintos = 3 if datetime.now(FUSO).day == 1 else 4
+    assert len(set(textos.values())) == distintos, "dois períodos mostram os mesmos números"
     assert "Gasto de hoje" in textos["hoje"]
-    for escolha in ("7dias", "30dias", "mes"):
+    for escolha in ("7dias", "30dias") if distintos == 3 else ("7dias", "30dias", "mes"):
         assert "Média por dia no período" in textos[escolha] and "Dia mais caro do período" in textos[escolha]
     assert "Gasto em 7 dias" in textos["7dias"] and "nos 7 dias antes" in textos["7dias"]
     assert "Gasto em 30 dias" in textos["30dias"] and "nos 30 dias antes" in textos["30dias"]

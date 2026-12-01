@@ -54,6 +54,7 @@ from painel.dados.modelo import (
     FUSO,
     PREFIXO_DOS_ALARMES,
     QA,
+    AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -79,6 +80,7 @@ from painel.dados.modelo import (
     EstadoDoAlarme,
     FimDaConversa,
     Fonte,
+    GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -87,12 +89,15 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    MudancaNaAplicacao,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
     Origem,
     OrigemNaoAtendida,
+    PedidoAberto,
     ProblemaNoDia,
+    Publicacao,
     RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
@@ -117,6 +122,8 @@ from painel.dados.modelo import (
     TrechoDeNaoEncontrado,
     UsoDaIA,
     ValidadeConferida,
+    VersaoNoAmbiente,
+    Versoes,
     alarme_do_nome,
     destino_do_log,
     somar_gastos,
@@ -1816,6 +1823,99 @@ class FonteReal:
             ]
 
         return self._ler(fontes.fonte_saude_do_modelo(), gerar)
+
+    def acessos(self) -> Leitura[list[AcessoNoDia]]:
+        """Os acessos contados no log do próprio Visor (login.registrar_acesso): só evento e
+        detalhe, nunca quem foi."""
+
+        def gerar(agora: datetime) -> list[AcessoNoDia] | None:
+            inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
+            linhas = self._consultar_em(
+                fontes.REGIAO_DO_PAINEL,
+                [fontes.GRUPO_DO_PAINEL],
+                inicio,
+                agora,
+                'filter @message like /visor_acesso evento=/ | parse @message "visor_acesso evento=* detalhe=*" as evento, detalhe'
+                " | stats count(*) as n by datefloor(@timestamp - 3h, 1d) as dia, evento, detalhe",
+                LIMITE_POR_HORA,
+            )
+            acessos = [
+                AcessoNoDia(date.fromisoformat(linha["dia"][:10]), linha.get("evento", "").strip(), linha.get("detalhe", "").strip(), _inteiro(linha, "n"))
+                for linha in linhas
+                if linha.get("dia") and linha.get("evento")
+            ]
+            return sorted(acessos, key=lambda a: (a.dia, a.evento, a.detalhe)) or None
+
+        return self._ler(fontes.fonte_acessos(), gerar)
+
+    def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]:
+        def gerar(agora: datetime) -> list[MudancaNaAplicacao] | None:
+            mudancas = []
+            for aplicacao, repositorio in fontes.REPOSITORIOS.items():
+                github = self._github if repositorio == REPOSITORIO else GitHub(repositorio)
+                fechados = github.json("pulls", {"state": "closed", "base": "main", "sort": "updated", "direction": "desc", "per_page": 50})
+                for p in fechados:
+                    if p.get("merged_at") and _hora_do_github(p["merged_at"]) >= agora - timedelta(days=fontes.DIAS_DO_REGISTRO):
+                        mudancas.append(MudancaNaAplicacao(aplicacao, p["number"], p["title"][:160], _hora_do_github(p["merged_at"]), p["user"]["login"]))
+            return sorted(mudancas, key=lambda m: m.quando, reverse=True) or None
+
+        return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    def gasto_da_conta(self) -> Leitura[GastoDaConta]:
+        """O mês corrente, pelo Cost Explorer; no começo do mês, quando ele ainda não mostra
+        gasto (chega com cerca de 1 dia de atraso), o mês anterior inteiro."""
+
+        def gerar(agora: datetime) -> GastoDaConta | None:
+            hoje = agora.astimezone(FUSO).date()
+            este = hoje.replace(day=1)
+            anterior = (este - timedelta(days=1)).replace(day=1)
+            ce = boto3.Session(region_name=fontes.REGIAO_GLOBAL).client("ce")
+            resposta = ce.get_cost_and_usage(
+                TimePeriod={"Start": anterior.isoformat(), "End": (hoje + timedelta(days=1)).isoformat()},
+                Granularity="MONTHLY",
+                Metrics=["UnblendedCost"],
+            )
+            meses = {date.fromisoformat(m["TimePeriod"]["Start"]): float(m["Total"]["UnblendedCost"]["Amount"]) for m in resposta.get("ResultsByTime", [])}
+            if meses.get(este, 0.0) >= 0.01:
+                return GastoDaConta(este, meses[este], hoje - timedelta(days=1), False)
+            if meses.get(anterior, 0.0) >= 0.01:
+                return GastoDaConta(anterior, meses[anterior], este - timedelta(days=1), True)
+            return None
+
+        return self._ler(fontes.fonte_gasto_da_conta(), gerar)
+
+    def versoes(self) -> Leitura[Versoes]:
+        """Os 3 ramos da Maria (GitLab Flow: develop, staging e main), o que espera para subir,
+        as publicações em produção (pedidos que entraram na main) e os pedidos abertos. Os
+        merges na staging e na main são merges de verdade (30/11), então a comparação dos
+        ramos conta o que falta subir."""
+
+        def gerar(agora: datetime) -> Versoes:
+            ambientes = []
+            for nome, ramo in (("Desenvolvimento", "develop"), ("QA (homologação)", "staging"), ("Produção", "main")):
+                commit = self._github.json(f"branches/{ramo}")["commit"]
+                dados = commit["commit"]
+                quem = (commit.get("author") or {}).get("login") or dados["author"]["name"]
+                ambientes.append(
+                    VersaoNoAmbiente(nome, ramo, commit["sha"][:7], _hora_do_github(dados["committer"]["date"]), dados["message"].split("\n")[0][:160], quem)
+                )
+            para_qa = int(self._github.json("compare/staging...develop")["ahead_by"])
+            para_producao = int(self._github.json("compare/main...staging")["ahead_by"])
+            fechados = self._github.json("pulls", {"state": "closed", "base": "main", "sort": "updated", "direction": "desc", "per_page": 50})
+            publicacoes = sorted(
+                (
+                    Publicacao(p["number"], p["title"][:160], _hora_do_github(p["merged_at"]), p["user"]["login"])
+                    for p in fechados
+                    if p.get("merged_at") and _hora_do_github(p["merged_at"]) >= agora - timedelta(days=fontes.DIAS_DO_REGISTRO)
+                ),
+                key=lambda p: p.quando,
+                reverse=True,
+            )
+            abertos = self._github.json("pulls", {"state": "open", "sort": "created", "direction": "asc", "per_page": 50})
+            pedidos = tuple(PedidoAberto(p["number"], p["title"][:160], _hora_do_github(p["created_at"]), p["base"]["ref"]) for p in abertos)
+            return Versoes(tuple(ambientes), para_qa, para_producao, tuple(publicacoes), pedidos)
+
+        return self._ler(fontes.fonte_versoes(), gerar)
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]:
         def gerar(_: datetime) -> list[MudancaNaIA] | None:

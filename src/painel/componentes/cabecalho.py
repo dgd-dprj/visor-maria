@@ -6,11 +6,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, cast
 
-from dash import dcc, html
+from dash import Input, Output, clientside_callback, dcc, html
 
 from painel.componentes.blocos import aria, icone
 from painel.dados.modelo import FUSO, NOME_DO_AMBIENTE, Ambiente
-from painel.periodo import ROTULOS, Escolha, opcoes_de_data, opcoes_de_mes
+from painel.periodo import ROTULOS, Escolha, opcoes_de_data
 
 TEMAS = (("claro", "Claro", "sol"), ("escuro", "Escuro", "lua"), ("noturno", "Noturno", "noturno"))
 
@@ -76,22 +76,156 @@ def grade_de_meses(id_: str, opcoes: list[dict[str, str]], valor: str) -> dcc.Ra
     )
 
 
-def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE) -> html.Div:
-    """Hoje, 7 dias, 30 dias ou uma data, com o período coberto escrito ao lado.
+CURTOS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
-    A data é uma lista de dias, e não o calendário do Dash: o calendário escreve
-    os meses em inglês. Os ids derivados: `{id_}-data` (a lista, que só aparece
-    na data específica), `{id_}-mes` (a lista de meses, que só aparece em Mês) e `{id_}-texto` (o período, refeito a cada minuto)."""
+
+def meses_do_ano(ano: int, agora: datetime) -> list[dict[str, Any]]:
+    """Os 12 meses de um ano para a grade do calendário: os que ainda não chegaram e os que
+    passam de um ano para trás (o alcance do período) ficam desligados."""
+    hoje = agora.astimezone(FUSO).date()
+    limite = hoje.replace(year=hoje.year - 1, day=1)
+    return [
+        {"label": nome, "value": f"{ano}-{m:02d}", "disabled": not (limite <= datetime(ano, m, 1).date() <= hoje)} for m, nome in enumerate(CURTOS, start=1)
+    ]
+
+
+def _calendario(id_: str, agora: datetime) -> html.Details:
+    """O botão "Mês inteiro" do canvas (01/12): abre um quadro com o ano, os 12 meses e "Este
+    mês". É um <details>: abre e fecha no navegador, sem ida ao servidor. Escolher um mês
+    põe o período em Mês (registrar_calendario)."""
+    hoje = agora.astimezone(FUSO).date()
+    return html.Details(
+        [
+            html.Summary(
+                [icone("calendario"), html.Span("Mês inteiro", id=f"{id_}-mes-rotulo"), icone("abaixo")],
+                className="periodo-mes-botao",
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            html.Strong("Escolha o mês"),
+                            html.Button(icone("fechar"), type="button", className="periodo-mes-fechar", **aria(label="Fechar")),
+                        ],
+                        className="periodo-mes-topo",
+                    ),
+                    dcc.RadioItems(
+                        id=f"{id_}-ano",
+                        options=cast(Any, [{"label": str(a), "value": a} for a in (hoje.year - 1, hoje.year)]),
+                        value=hoje.year,
+                        inline=True,
+                        className="periodo-anos",
+                        inputClassName="filtro-ambiente-entrada",
+                        labelClassName="periodo-ano",
+                    ),
+                    dcc.RadioItems(
+                        id=f"{id_}-mes",
+                        options=cast(Any, meses_do_ano(hoje.year, agora)),
+                        value=f"{hoje:%Y-%m}",
+                        className="grade-de-meses periodo-meses",
+                        inputClassName="filtro-ambiente-entrada",
+                        labelClassName="grade-de-meses-opcao",
+                    ),
+                    html.Button("Este mês", id=f"{id_}-este-mes", type="button", n_clicks=0, className="periodo-este-mes"),
+                ],
+                className="periodo-mes-painel",
+                role="dialog",
+                **aria(label="Escolher mês e ano"),
+            ),
+        ],
+        id=f"{id_}-calendario",
+        className="periodo-calendario",
+    )
+
+
+# O código do calendário no navegador (registrar_calendario). Os meses em português, a data de
+# hoje no fuso de Brasília.
+_HOJE_EM_SP = """
+  var p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).split("-");
+  var y = parseInt(p[0], 10), m = parseInt(p[1], 10);
+"""
+MESES_DO_ANO_JS = (
+    """
+function (ano) {"""
+    + _HOJE_EM_SP
+    + """
+  var curtos = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  return curtos.map(function (nome, i) {
+    var mes = i + 1, n = ano * 12 + mes, agora = y * 12 + m;
+    return { label: nome, value: ano + "-" + (mes < 10 ? "0" : "") + mes, disabled: n > agora || n < agora - 12 };
+  });
+}
+"""
+)
+ESTE_MES_JS = (
+    """
+function (n) {
+  if (!n) return window.dash_clientside.no_update;"""
+    + _HOJE_EM_SP
+    + """
+  return [y + "-" + (m < 10 ? "0" : "") + m, y];
+}
+"""
+)
+POR_EM_MES_JS = """
+function () {
+  if (!window.dash_clientside.callback_context.triggered_id) return window.dash_clientside.no_update;
+  return "mes";
+}
+"""
+ROTULO_DO_MES_JS = """
+function (escolha, mes) {
+  var nomes = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  document.querySelectorAll("details.periodo-calendario[open]").forEach(function (d) { d.removeAttribute("open"); });
+  var ativo = escolha === "mes" && mes;
+  return [ativo ? nomes[parseInt(mes.slice(5), 10) - 1] + " de " + mes.slice(0, 4) : "Mês inteiro", ativo ? "periodo-calendario ativo" : "periodo-calendario"];
+}
+"""
+
+
+def registrar_calendario(id_: str) -> None:
+    """Liga o calendário do filtro `id_` (chamar uma vez, no módulo da tela): o ano troca os
+    meses da grade, "Este mês" escolhe o mês corrente, escolher um mês põe o período em Mês, e o
+    botão passa a dizer o mês escolhido ("novembro de 2026")."""
+    clientside_callback(MESES_DO_ANO_JS, Output(f"{id_}-mes", "options"), Input(f"{id_}-ano", "value"), prevent_initial_call=True)
+    clientside_callback(
+        ESTE_MES_JS, Output(f"{id_}-mes", "value"), Output(f"{id_}-ano", "value"), Input(f"{id_}-este-mes", "n_clicks"), prevent_initial_call=True
+    )
+    clientside_callback(POR_EM_MES_JS, Output(id_, "value"), Input(f"{id_}-mes", "value"), Input(f"{id_}-este-mes", "n_clicks"), prevent_initial_call=True)
+    clientside_callback(
+        ROTULO_DO_MES_JS,
+        Output(f"{id_}-mes-rotulo", "children"),
+        Output(f"{id_}-calendario", "className"),
+        Input(id_, "value"),
+        Input(f"{id_}-mes", "value"),
+    )
+
+
+def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE, com_data: bool = False) -> html.Div:
+    """Hoje, 7, 15 e 30 dias e o mês inteiro, como no canvas, com o período coberto escrito embaixo.
+
+    O mês se escolhe no calendário (`_calendario`); a tela chama `registrar_calendario(id_)`.
+    `com_data` acrescenta "Data específica", uma lista de dias (o calendário do Dash escreve os
+    meses em inglês). Os ids derivados: `{id_}-data` (a lista de dias), `{id_}-mes` (o mês),
+    `{id_}-caixa-da-data` e `{id_}-caixa-do-mes` (que as telas escondem e mostram) e
+    `{id_}-texto` (o período, refeito a cada minuto)."""
+    escolhas = [e for e in ROTULOS if e is not Escolha.MES and (com_data or e is not Escolha.DATA)]
     return html.Div(
         [
-            dcc.RadioItems(
-                id=id_,
-                options=cast(Any, [{"label": rotulo, "value": escolha.value} for escolha, rotulo in ROTULOS.items()]),
-                value=inicial.value,
-                inline=True,
-                className="filtro-ambiente",
-                inputClassName="filtro-ambiente-entrada",
-                labelClassName="filtro-ambiente-opcao",
+            html.Div(
+                [
+                    dcc.RadioItems(
+                        id=id_,
+                        options=cast(Any, [{"label": ROTULOS[e], "value": e.value} for e in escolhas]),
+                        value=inicial.value,
+                        inline=True,
+                        className="filtro-ambiente periodo-opcoes",
+                        inputClassName="filtro-ambiente-entrada",
+                        labelClassName="filtro-ambiente-opcao",
+                    ),
+                    _calendario(id_, agora),
+                ],
+                className="periodo-caixa",
             ),
             html.Div(
                 dcc.Dropdown(
@@ -108,12 +242,8 @@ def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE
                 className="filtro-data-caixa",
                 hidden=True,
             ),
-            html.Div(
-                grade_de_meses(f"{id_}-mes", opcoes_de_mes(agora), f"{agora.astimezone(FUSO):%Y-%m}"),
-                id=f"{id_}-caixa-do-mes",
-                className="filtro-data-caixa",
-                hidden=True,
-            ),
+            # O mês agora fica no calendário; a caixa antiga só existe porque as telas a escondem e mostram.
+            html.Div(id=f"{id_}-caixa-do-mes", hidden=True),
             html.P(id=f"{id_}-texto", className="periodo-texto", **aria(live="polite")),
         ],
         className="filtro-periodo",
@@ -123,13 +253,15 @@ def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE
 
 
 def cabecalho(nome: str, pergunta: Any, acoes: list[Any] | None = None, filtro: Any = None) -> html.Header:
-    """`filtro` vai numa linha própria, abaixo da pergunta (o filtro de período).
-    `pergunta` pode ser um componente com id, para um callback trocá-la."""
+    """Como no canvas (01/12): o nome à esquerda e o `filtro` (o período) no canto direito, com o
+    rótulo "PERÍODO" em cima; a `pergunta` vem embaixo, na largura toda. Em tela estreita o
+    filtro desce para baixo do nome. `pergunta` pode ser um componente com id, para um callback trocá-la."""
     return html.Header(
         [
-            html.Div([html.H1(nome, className="tela-nome"), html.P(pergunta, className="tela-pergunta")]),
-            html.Div([seletor_de_tema(), *(acoes or [])], className="tela-acoes"),
-            html.Div(filtro, className="tela-filtro") if filtro is not None else None,
+            html.H1(nome, className="tela-nome"),
+            html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro") if filtro is not None else None,
+            html.P(pergunta, className="tela-pergunta"),
+            html.Div(acoes or [], className="tela-acoes") if acoes else None,
         ],
-        className="tela-cabecalho",
+        className="tela-cabecalho" + (" com-filtro" if filtro is not None else ""),
     )

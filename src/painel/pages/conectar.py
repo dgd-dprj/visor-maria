@@ -77,7 +77,7 @@ def layout(**_: str) -> html.Div:
     return html.Div(
         [
             html.P(
-                [dcc.Link("Todas as aplicações", href="/todas"), html.Span(" › ", **aria(hidden="true")), "Conectar aplicação"],
+                [dcc.Link("Todas as aplicações", href="/"), html.Span(" › ", **aria(hidden="true")), "Conectar aplicação"],
                 className="tela-sobretitulo trilha",
             ),
             cabecalho(

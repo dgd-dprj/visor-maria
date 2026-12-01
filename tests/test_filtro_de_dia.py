@@ -32,6 +32,8 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 
 # A tela financeira tem o filtro de período dela, que já filtra pelo clique.
 COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome != "Custos da Aplicação"]
+# A Visão geral do canvas não tem gráfico (01/12): o dia chega pelo período ou pelo link com ?dia=.
+COM_GRAFICO_DE_DIA = [nome for nome in COM_FILTRO_DE_DIA if nome != "Visão geral"]
 HOJE = datetime.now(FUSO).date()
 ONTEM = HOJE - timedelta(days=1)
 
@@ -163,7 +165,7 @@ def test_o_que_foi_escolhido_fica_em_destaque_no_grafico() -> None:
 # ── As telas no dia escolhido ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("nome", COM_FILTRO_DE_DIA)
+@pytest.mark.parametrize("nome", COM_GRAFICO_DE_DIA)
 def test_toda_tela_tem_um_grafico_de_dia_clicavel(nome: str, layout_da_tela: Callable[[str], Any]) -> None:
     graficos = [c for c in _componentes(layout_da_tela(nome)) if isinstance(_props(c).get("id"), dict) and _props(c)["id"]["tipo"] == filtro_de_dia.GRAFICO]
     assert graficos, f"{nome}: nenhum gráfico de dia para clicar"
@@ -305,7 +307,8 @@ def test_toda_tela_tem_uma_faixa_e_um_armazem_do_filtro(layout_da_tela: Callable
     for nome in COM_FILTRO_DE_DIA:
         ids = [_props(c).get("id") for c in _componentes(layout_da_tela(nome))]
         tipos = {i["tipo"] for i in ids if isinstance(i, dict)}
-        assert {filtro_de_dia.ARMAZEM, filtro_de_dia.FAIXA, filtro_de_dia.GRAFICO} <= tipos, nome
+        esperados = {filtro_de_dia.ARMAZEM, filtro_de_dia.FAIXA} | ({filtro_de_dia.GRAFICO} if nome in COM_GRAFICO_DE_DIA else set())
+        assert esperados <= tipos, nome
 
 
 # ── O cache do dia escolhido ──────────────────────────────────────────────
