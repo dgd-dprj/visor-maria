@@ -17,9 +17,9 @@ from dash import Input, Output, State, callback, dcc, html
 
 from painel import aplicacoes, periodo
 from painel.aplicacoes import ESTADOS, ICONES, NOMES, O_QUE_FAZ, ORDEM, SIGLAS, Cartao, Leituras, codigo, ler
-from painel.componentes.blocos import Pendencia, aria, icone, lista_de_fontes, nota_de_fonte, quadro, reservado
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
-from painel.componentes.formato import MESES, dinheiro
+from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
+from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
+from painel.componentes.formato import MESES, dinheiro, numero
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import Alarme, Estado, EstadoDoAlarme, GastoDeIA, Leitura, TipoDeAlarme
 from painel.dados.telas import ler_ja
@@ -91,71 +91,109 @@ def _botoes(chave: str, lista: list[Cartao]) -> html.Nav:
     )
 
 
-def _numeros(dados: Leituras, c: Cartao) -> html.Section:
-    return html.Section(
+CK = {"ok": "certo", "atencao": "alerta", "erro": "fechar", "sem": "mais"}
+
+
+def _numero(rotulo: str, valor: str, nota: str, tom: str = "bom") -> html.Div:
+    vazio = valor == "[n]"
+    return html.Div(
         [
-            html.Div(
-                [
-                    html.Span(rotulo.upper(), className="porapp-medidor-titulo"),
-                    html.Span(valor, className=f"app-numero tom-{tom}" + (" app-numero-sem" if valor == "sem leitura" else "")),
-                ],
-                className="app-numero-caixa" + (" app-numero-vazio" if valor == "sem leitura" else ""),
-            )
-            for valor, rotulo, tom in c.numeros
-        ]
-        + [html.Div(nota_de_fonte(c.leituras, dados.agora), className="app-numeros-fonte")],
-        className="app-numeros",
-        **aria(label="Números principais"),
+            html.Span(rotulo, className="app-n-rotulo"),
+            html.Span(valor, className=f"app-n-valor tom-{'vazio' if vazio else tom}"),
+            html.Span(nota, className="app-n-nota"),
+        ],
+        className="app-n" + (" app-n-vazio" if vazio else ""),
     )
 
 
-def _checagens(dados: Leituras, c: Cartao) -> html.Section:
+def _numeros(dados: Leituras, c: Cartao) -> html.Section:
+    """Os números principais, como no canvas: quatro na Maria; nas outras, os da Visão geral,
+    com "[n]" onde não há leitura."""
+    if c.chave == "maria":
+        n = aplicacoes.numeros_da_maria(dados)
+        if n is None:
+            caixas = [_numero(r, "[n]", "sem leitura agora") for r in ("CONVERSAS", "CONCLUÍDAS NA MARIA", "ATENDIMENTO HUMANO", "PARARAM NO MEIO")]
+        else:
+            caixas = [
+                _numero("CONVERSAS", numero(n.conversas), f"que começaram {aplicacoes.rotulo(dados)}"),
+                _numero("CONCLUÍDAS NA MARIA", aplicacoes.parte(n.concluidas, n.conversas), f"{numero(n.concluidas)} conversas"),
+                _numero("ATENDIMENTO HUMANO", aplicacoes.parte(n.humano, n.conversas), f"{numero(n.humano)} conversas", "dourado"),
+                _numero("PARARAM NO MEIO", aplicacoes.parte(n.pararam, n.conversas), f"{numero(n.pararam)} conversas", "suave"),
+            ]
+    else:
+        caixas = [
+            _numero(rotulo.upper(), "[n]" if valor == "sem leitura" else valor, "a ler quando conectar" if valor == "sem leitura" else "", tom)
+            for valor, rotulo, tom in c.numeros
+        ]
+    # A fonte e a hora de cada número ficam na lista do pé da tela (regra do projeto), escondidas aqui.
+    return html.Section(
+        [*caixas, html.Div(nota_de_fonte(c.leituras, dados.agora), className="app-numeros-fonte")], className="app-ns", **aria(label="Números principais")
+    )
+
+
+def _topo_do_quadro(titulo: str, dica: str, lateral: Any = None) -> html.Div:
+    return html.Div([html.H2(titulo), html.Span(dica, className="app-q-dica"), lateral], className="app-q-topo")
+
+
+def _checagens(c: Cartao) -> html.Section:
     itens = [
         html.Li(
             [
-                html.Span(icone(SITUACAO[s][1]), className=f"desemp-regra-icone fundo-claro-{SITUACAO[s][0]} tom-{SITUACAO[s][0]}"),
-                html.Span([html.Strong(codigo(nome)), " ", *codigo(detalhe)]),
-            ],
-            className="app-checagem",
+                html.Span(icone(CK[s]), className=f"app-ck app-ck-{s}"),
+                html.Span([html.Strong(codigo(nome)), " ", html.Span(codigo(detalhe), className="app-ck-detalhe")]),
+            ]
         )
         for s, nome, detalhe in c.checagens
     ]
-    return quadro(
-        "O que está funcionando",
-        html.Ul(itens, className="app-checagens"),
-        c.leituras,
-        dados.agora,
-        lateral="pelas métricas da conta e pelos logs",
-        classe="porapp-quadro",
+    return html.Section(
+        [
+            _topo_do_quadro(
+                "O que está funcionando",
+                "pelas métricas da conta e pelos logs",
+                html.Span(f"últimos {fontes.DIAS_DAS_APLICACOES} dias", className="app-q-mono"),
+            ),
+            html.Ul(itens, className="app-cks"),
+        ],
+        className="app-q",
     )
 
 
-def _alertas(dados: Leituras, c: Cartao, alarmes: Leitura[list[Alarme]]) -> html.Section:
-    linhas: list[tuple[str, str, str]] = [
-        ("ATENÇÃO" if s == "atencao" else "CRÍTICO", f"{nome} {detalhe}", "atencao" if s == "atencao" else "ruim")
+def _alertas(c: Cartao, alarmes: Leitura[list[Alarme]]) -> html.Section:
+    # (nível, situação, título, quando, tom)
+    linhas: list[tuple[str, str, str, str, str]] = [
+        ("ATENÇÃO" if s == "atencao" else "CRÍTICO", "Ativo", f"{nome} {detalhe}", "agora", "atencao" if s == "atencao" else "ruim")
         for s, nome, detalhe in c.checagens
         if s in ("atencao", "erro")
     ]
     if alarmes.estado is Estado.OK and alarmes.valor:
         # Os alarmes de infra/alertas são todos da Maria.
         disparados = [a for a in alarmes.valor if a.estado is EstadoDoAlarme.DISPARADO] if c.chave == "maria" else []
-        linhas += [("CRÍTICO", f"Alarme disparado: {NOME_DO_ALARME[a.tipo]}", "ruim") for a in disparados]
+        linhas += [("CRÍTICO", "Ativo", f"Alarme disparado: {NOME_DO_ALARME[a.tipo]}", "agora", "ruim") for a in disparados]
     elif alarmes.estado is Estado.VAZIO:
-        linhas.append(("ATENÇÃO", "Nenhum alarme ligado na conta da AWS: vale para todas as aplicações.", "atencao"))
+        linhas.append(("ATENÇÃO", "Ativo", "Nenhum alarme ligado na conta da AWS", "vale para todas as aplicações", "atencao"))
     if not linhas:
         corpo: Any = html.P("Nada pedindo atenção nesta aplicação agora.", className="texto-vazio")
     else:
         corpo = [
             html.Div(
                 [
-                    html.Span(className=f"app-alerta-barra fundo-{tom}"),
-                    html.Div([html.Span(nivel, className=f"app-alerta-nivel tom-{tom}"), html.Strong(codigo(texto))]),
+                    html.Span(className=f"app-al-barra fundo-{tom}"),
+                    html.Div(
+                        [
+                            html.Span(
+                                [html.Span(nivel, className=f"app-al-nivel tom-{tom}"), html.Span(situacao, className="app-al-situacao")],
+                                className="app-al-linha",
+                            ),
+                            html.Strong(codigo(titulo)),
+                            html.Span(quando, className="app-al-quando"),
+                        ]
+                    ),
                 ],
-                className="app-alerta",
+                className="app-al",
             )
-            for nivel, texto, tom in linhas
+            for nivel, situacao, titulo, quando, tom in linhas
         ]
-    return quadro("Alertas", corpo, [*c.leituras, alarmes], dados.agora, lateral="os avisos desta aplicação", classe="porapp-quadro")
+    return html.Section([_topo_do_quadro("Alertas", "os avisos desta aplicação"), html.Div(corpo, className="app-als")], className="app-q")
 
 
 def _recursos(dados: Leituras, chave: str) -> html.Section:
@@ -188,7 +226,7 @@ def _recursos(dados: Leituras, chave: str) -> html.Section:
                     regiao.get(r.nome, ""),
                     "com erro" if r.erros else "funcionando",
                     "ruim" if r.erros else "ok",
-                    f"{r.chamadas} execuções, {r.erros} erros em 7 dias",
+                    f"{r.chamadas} execuções, {r.erros} erros",
                 )
             )
         else:
@@ -199,84 +237,68 @@ def _recursos(dados: Leituras, chave: str) -> html.Section:
                     regiao.get(r.nome, ""),
                     "disponível" if r.no_ar else "sem métrica",
                     "ok" if r.no_ar else "ruim",
-                    "mandou métrica na última hora" if r.no_ar else "nada na última hora",
+                    "em uso" if r.no_ar else "nada na última hora",
                 )
             )
+    cabeca = html.Div(
+        [html.Span(t) for t in ("RECURSO", "TIPO", "REGIÃO", "ESTADO", f"ÚLTIMOS {fontes.DIAS_DAS_APLICACOES} DIAS")], className="app-rc app-rc-cabeca"
+    )
+    corpo: list[Any] = [cabeca]
+    corpo += [
+        html.Div(
+            [
+                html.Code(nome),
+                html.Span(TIPO_EM_PALAVRAS[tipo]),
+                html.Span(REGIAO_EM_PALAVRAS.get(reg, reg)),
+                html.Span([html.Span(className=f"app-rc-ponto fundo-{tom}"), estado], className=f"app-rc-estado tom-{tom}"),
+                html.Span(uso, className="app-rc-uso"),
+            ],
+            className="app-rc",
+        )
+        for nome, tipo, reg, estado, tom, uso in linhas
+    ]
     if not linhas:
-        corpo: Any = html.P(
-            "Nenhum recurso desta aplicação nas métricas de serviços, funções ou bancos. Se ela roda em servidor próprio (EC2), o acesso atual não deixa ver.",
-            className="texto-vazio",
+        corpo.append(
+            html.P(
+                "Nenhum recurso com o nome desta aplicação em ECS, Lambda ou RDS. Se ela roda em servidor próprio (EC2), o acesso atual não deixa ver.",
+                className="app-rc-vazio",
+            )
         )
-    else:
-        cabeca = html.Tr([html.Th(t) for t in ("Recurso", "Tipo", "Região", "Estado", "Uso")])
-        corpo = html.Div(
-            html.Table(
-                [
-                    html.Thead(cabeca),
-                    html.Tbody(
-                        [
-                            html.Tr(
-                                [
-                                    html.Td(html.Code(nome)),
-                                    html.Td(TIPO_EM_PALAVRAS[tipo]),
-                                    html.Td(REGIAO_EM_PALAVRAS.get(reg, reg)),
-                                    html.Td([html.Span(className=f"porapp-bolinha fundo-{tom}"), " ", estado], className=f"tom-{tom}"),
-                                    html.Td(uso, className="tom-suave"),
-                                ]
-                            )
-                            for nome, tipo, reg, estado, tom, uso in linhas
-                        ]
-                    ),
-                ],
-                className="tabela app-recursos",
-            ),
-            className="tabela-rolavel",
-        )
-    return quadro(
-        "Recursos na AWS",
-        corpo,
-        [dados.aplicacoes, *dados.saude.values()],
-        dados.agora,
-        lateral="achados pelo nome, nas métricas da conta",
-        classe="porapp-quadro",
+    return html.Section(
+        [
+            html.Div([html.H2("Recursos na AWS"), html.Span("achados pelo nome, nas métricas da conta", className="app-q-dica")], className="app-q-topo"),
+            html.Div(html.Div(corpo, className="app-rcs"), className="tabela-rolavel"),
+        ],
+        className="app-q app-q-largo",
+        **aria(label="Recursos na AWS"),
     )
 
 
 def _custo(dados: Leituras, chave: str, gasto: Leitura[GastoDeIA] | None) -> html.Section:
-    mes = MESES[dados.agora.month - 1]
-    pendencia = Pendencia(
-        "Ler a fatura da conta",
-        "Servidores, bancos, rede e monitoramento só a fatura da AWS separa por aplicação. A leitura dela (Cost Explorer) ficou de fora por enquanto.",
-        "Nicole e Ícaro decidem",
-    )
-    if chave != "maria" or gasto is None:
-        return reservado(f"Custo em {mes}", [pendencia], "fatura da AWS, ainda sem leitura")
-    if gasto.estado is not Estado.OK or gasto.valor is None:
-        valor: Any = html.P("Não deu para ler o gasto da IA agora.", className="texto-aviso")
+    rotulo = f"CUSTO EM {MESES[dados.agora.month - 1].upper()} (ATÉ {dados.agora:%d/%m})"
+    if chave == "maria" and gasto is not None and gasto.estado is Estado.OK and gasto.valor is not None:
+        valor, tom = dinheiro(total_da_maria(gasto.valor)), "bom"
+        nota = "Só a inteligência artificial da Maria. Bancos, serviços e rede ainda não são separados por aplicação."
+    elif chave == "maria" and gasto is not None and gasto.estado is Estado.INDISPONIVEL:
+        valor, tom, nota = "[n]", "vazio", "Não deu para ler o gasto da IA agora."
     else:
-        valor = html.Span(dinheiro(total_da_maria(gasto.valor)), className="app-custo-valor")
-    corpo = [
-        valor,
-        html.P(
-            "Só os modelos de conversa e de busca da Maria, na produção e no release, cada um com o preço da sua região. Os testes da equipe com outros "
-            "modelos ficam na tela Custos. Servidores, bancos e rede esperam a leitura da fatura.",
-            className="porapp-nota",
-        ),
-    ]
-    return quadro(
-        f"Custo da IA em {mes}",
-        html.Div(corpo, className="app-custo"),
-        [gasto],
-        dados.agora,
-        lateral=html.Span("até agora", className="porapp-total"),
-        classe="porapp-quadro",
+        valor, tom = "[n]", "vazio"
+        nota = "Entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao."
+    return html.Section(
+        [
+            html.Span(rotulo, className="app-custo-rotulo"),
+            html.Span(valor, className=f"app-custo-valor tom-{tom}"),
+            html.Span(nota, className="app-custo-nota"),
+        ],
+        className="app-custo",
+        **aria(label="Custo"),
     )
 
 
 def _onde_ver(chave: str) -> html.Section:
     return html.Section(
         [
-            html.Span(f"ONDE VER MAIS SOBRE {SIGLAS[chave]}", className="porapp-rotulo"),
+            html.Span(f"ONDE VER MAIS SOBRE {SIGLAS[chave]}", className="app-onde-rotulo"),
             html.Div(
                 [
                     dcc.Link([html.Strong([nome, icone("encaminhar")]), html.Span(nota)], href=caminho, className="app-link")
@@ -297,12 +319,12 @@ def corpo(dados: Leituras, chave: str, alarmes: Leitura[list[Alarme]], gasto: Le
         _botoes(chave, lista),
         html.P([O_QUE_FAZ[chave], " ", *codigo(c.frase)], className="app-resumo"),
         _numeros(dados, c),
-        html.Div([_checagens(dados, c), _alertas(dados, c, alarmes)], className="porapp-par result-par-igual"),
+        html.Div([_checagens(c), _alertas(c, alarmes)], className="app-par"),
         _recursos(dados, chave),
-        html.Div([_custo(dados, chave, gasto), _onde_ver(chave)], className="porapp-par result-par-igual"),
-        html.P(
-            "Leitura pelas métricas da conta (serviços, funções e bancos) em Virgínia e São Paulo. Servidores próprios (EC2) ficam de fora: o acesso atual não permite ler.",
-            className="nota-do-cadastro",
+        html.Div([_custo(dados, chave, gasto), _onde_ver(chave)], className="app-par app-par-custo"),
+        html.Footer(
+            "Leitura pelas métricas da conta (serviços, funções e bancos) em Virgínia e São Paulo. Servidores próprios (EC2) e balanceador ficam de fora: o acesso atual não permite ler.",
+            className="geral-rodape",
         ),
     ]
 
@@ -315,19 +337,29 @@ def layout(app: str | None = None, **_: str) -> html.Div:
     chave = _chave(app)
     dados = ler(None, None, None)
     alarmes, gasto = _ler_extra(chave, dados.agora)
-    estado = next(c.estado for c in aplicacoes.cartoes(dados) if c.chave == chave)
     filtro = filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS)
     return html.Div(
         [
-            html.P(f"GESTÃO · VISÃO GERAL · {SIGLAS[chave]}", className="tela-sobretitulo"),
-            cabecalho(
-                NOMES[chave],
+            # Como no canvas (01/12): o ícone, o sobretítulo e o nome; o estado fica nos botões das aplicações.
+            html.Header(
                 [
-                    "A situação de uma aplicação: o que está funcionando, os alertas, o que ela usa na AWS e quanto custa. ",
-                    html.Span([html.Span(className=f"geral-ponto geral-{estado}"), ESTADOS[estado]], className=f"geral-estado geral-{estado}"),
+                    html.Div(
+                        [
+                            html.Span(icone(ICONES[chave]), className="app-titulo-icone"),
+                            html.Div(
+                                [html.P(f"GESTÃO · VISÃO GERAL · {SIGLAS[chave]}", className="app-sobretitulo"), html.H1(NOMES[chave], className="tela-nome")]
+                            ),
+                        ],
+                        className="app-titulo",
+                    ),
+                    # O período só muda os números da Maria; nas outras, os números são dos últimos 7 dias.
+                    html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro", hidden=chave != "maria"),
                 ],
-                # O período só muda os números da Maria; nas outras, os números são dos últimos 7 dias.
-                filtro=filtro if chave == "maria" else html.Div(filtro, hidden=True),
+                className="tela-cabecalho app-cabecalho",
+            ),
+            html.P(
+                "A situação de uma aplicação: o que está funcionando, os alertas, o que ela usa na AWS e quanto custa. Os botões abaixo trocam de aplicação.",
+                className="tela-pergunta",
             ),
             dcc.Store(id="app-chave", data=chave),
             html.Div(corpo(dados, chave, alarmes, gasto), id="app-corpo", className="tela-corpo"),

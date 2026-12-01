@@ -67,9 +67,10 @@ def test_aplicacao_desconhecida_abre_a_maria() -> None:
 
 
 def test_o_custo_so_e_lido_para_a_maria() -> None:
+    # Como no canvas (01/12): nas outras, "[n]" e a etiqueta que falta; na Maria, o custo da IA.
     texto = " ".join(_textos(_tela()["layout"](app="coilab")))
-    assert "Ler a fatura da conta" in texto and "Custo da IA" not in texto
-    assert "Custo da IA" in " ".join(_textos(_tela()["layout"](app="maria")))
+    assert "etiqueta Aplicacao" in texto and "inteligência artificial da Maria" not in texto
+    assert "Só a inteligência artificial da Maria" in " ".join(_textos(_tela()["layout"](app="maria")))
 
 
 def test_a_visao_geral_abre_a_tela_de_cada_aplicacao() -> None:
