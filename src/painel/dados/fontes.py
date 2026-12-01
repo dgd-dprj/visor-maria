@@ -40,6 +40,7 @@ from painel.dados.modelo import (
     GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
+    GrupoDeLog,
     HoraDaInfra,
     HorarioDaConferencia,
     IncidenteDeCredencial,
@@ -509,6 +510,24 @@ def fonte_mudancas_nas_aplicacoes() -> Fonte:
     )
 
 
+# Os grupos de log das aplicações que o Visor confere: (nome, aplicação). Um grupo sem prazo
+# guarda para sempre, e o custo dele cresce todo mês.
+GRUPOS_DE_LOG = (
+    ("/aws/lambda/maria-email-nudecon", "email"),
+    ("/aws/rds/proxy/maria-chat-prod-proxy", "maria"),
+    ("/aws/rds/proxy/maria-chat-sp-proxy", "maria"),
+)
+
+
+def fonte_grupos_de_log() -> Fonte:
+    return Fonte(
+        curto="CloudWatch Logs",
+        nome="Quanto tempo cada grupo de log das aplicações guarda o que recebe",
+        identificador="CloudWatch Logs (logs:DescribeLogGroups), retentionInDays, em Virgínia e São Paulo",
+        atraso="segundos",
+    )
+
+
 def fonte_gasto_da_conta() -> Fonte:
     return Fonte(
         curto="Cost Explorer da AWS",
@@ -807,6 +826,8 @@ class FonteDeDados(Protocol):
     def versoes(self) -> Leitura[Versoes]: ...
 
     def gasto_da_conta(self) -> Leitura[GastoDaConta]: ...
+
+    def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]: ...
 
     def acessos(self) -> Leitura[list[AcessoNoDia]]: ...
 

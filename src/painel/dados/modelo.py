@@ -349,6 +349,17 @@ class PedidoAberto:
 
 
 @dataclass(frozen=True)
+class GrupoDeLog:
+    """Um grupo de log de uma aplicação e quantos dias ele guarda (None: para sempre, e o custo
+    cresce todo mês). Tela de cada aplicação, alerta do Email NUDECON (01/12)."""
+
+    nome: str
+    regiao: str
+    aplicacao: str
+    dias: int | None
+
+
+@dataclass(frozen=True)
 class GastoDaConta:
     """O gasto da conta inteira da AWS num mês, pelo Cost Explorer (Visão geral, 01/12):
     todas as aplicações juntas. `inteiro` diz se o mês já fechou; senão, vai até `ate`."""

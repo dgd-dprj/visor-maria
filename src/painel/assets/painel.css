@@ -1314,7 +1314,7 @@ code, .mono { font-family: var(--fonte-mono); }
 .app-ns .app-numeros-fonte { display: none; }
 .app-par { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
 .app-q { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid #e6e9e2; border-radius: 20px; background: #ffffff; box-shadow: 0 1px 2px rgb(17 78 47 / 4%), 0 12px 28px -22px rgb(17 78 47 / 35%); }
-.app-q-largo { box-shadow: none; gap: 10px; }
+.app-q-largo { flex: none; box-shadow: none; gap: 10px; }
 .app-q-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 .app-q-topo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 16px; font-weight: 600; color: #114e2f; }
 .app-q-dica { font-size: 12px; color: #55605a; }

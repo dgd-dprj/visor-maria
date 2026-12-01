@@ -31,6 +31,7 @@ from painel.dados.modelo import (
     EncaminhamentoNoDia,
     Estado,
     GastoDaConta,
+    GrupoDeLog,
     Leitura,
     RecursoDaAplicacao,
     ResumoDoDia,
@@ -78,9 +79,19 @@ class Leituras(NamedTuple):
     hoje: Leitura[ResumoDoDia]
     dia: date | None = None  # o dia escolhido no gráfico da Maria
     gasto: Leitura[GastoDaConta] | None = None  # o gasto da conta inteira (Cost Explorer)
+    logs: Leitura[list[GrupoDeLog]] | None = None  # quanto cada grupo de log das aplicações guarda
 
     def todas(self) -> list[Leitura[Any]]:
-        return [self.por_dia, self.destinos, self.aplicacoes, *self.saude.values(), self.credencial, self.hoje, *([self.gasto] if self.gasto else [])]
+        return [
+            self.por_dia,
+            self.destinos,
+            self.aplicacoes,
+            *self.saude.values(),
+            self.credencial,
+            self.hoje,
+            *([self.gasto] if self.gasto else []),
+            *([self.logs] if self.logs else []),
+        ]
 
 
 def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None = None) -> Leituras:
@@ -93,6 +104,7 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
     credencial = ler_ja(lambda: fonte.credencial(Ambiente.PRODUCAO))
     hoje = ler_ja(lambda: fonte.resumo_do_dia(Ambiente.PRODUCAO))
     gasto = ler_ja(fonte.gasto_da_conta)
+    logs = ler_ja(fonte.grupos_de_log)
     return Leituras(
         agora,
         periodo.montar(escolha or periodo.Escolha.TRINTA_DIAS, data, agora, mes),
@@ -104,6 +116,7 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
         hoje.result(),
         dia,
         gasto.result(),
+        logs.result(),
     )
 
 
@@ -213,6 +226,25 @@ def _funcao(recursos: list[RecursoDaAplicacao], nome: str) -> RecursoDaAplicacao
     return next((r for r in recursos if r.nome == nome), None)
 
 
+def grupos_sem_prazo(dados: Leituras) -> list[GrupoDeLog]:
+    """Os grupos de log das aplicações que guardam para sempre."""
+    if dados.logs is None or dados.logs.estado is not Estado.OK or dados.logs.valor is None:
+        return []
+    return [g for g in dados.logs.valor if g.dias is None]
+
+
+def _checagem_do_log(dados: Leituras, aplicacao: str) -> list[tuple[str, str, str]]:
+    """Quanto o log da aplicação guarda, como no canvas (01/12): sem prazo, o custo cresce todo mês."""
+    if dados.logs is None or dados.logs.estado is not Estado.OK or dados.logs.valor is None:
+        return []
+    da_app = [g for g in dados.logs.valor if g.aplicacao == aplicacao]
+    if not da_app:
+        return []
+    if any(g.dias is None for g in da_app):
+        return [("atencao", "Log da função:", "guarda para sempre; o custo cresce todo mês")]
+    return [("ok", "Log da função:", f"guarda {min(g.dias or 0 for g in da_app)} dias")]
+
+
 def cartao_do_email(dados: Leituras) -> Cartao:
     funcao = _funcao(recursos_de(dados, "email") or [], "maria-email-nudecon")
     if funcao is None:
@@ -236,6 +268,7 @@ def cartao_do_email(dados: Leituras) -> Cartao:
         [
             ("atencao" if funcao.erros else "ok", f"Função {funcao.nome}:", f"{numero(funcao.chamadas)} execuções, {numero(funcao.erros)} com erro"),
             ("sem", "Entrega e devolução:", "a ler quando conectar o SES"),
+            *_checagem_do_log(dados, "email"),
         ],
         f"{numero(funcao.chamadas)} envios ao NUDECON em {DIAS_DAS_APLICACOES} dias, "
         + (f"{numero(funcao.erros)} com erro." if funcao.erros else "nenhum erro."),
@@ -265,7 +298,7 @@ def cartao_do_coilab(dados: Leituras) -> Cartao:
             (
                 "erro" if login.erros else "ok",
                 f"Login ({login.nome}):",
-                f"{numero(login.erros)} erros em {numero(login.chamadas)} tentativas; é o login que o Visor também usa",
+                f"{numero(login.erros)} erros em {numero(login.chamadas)} tentativas",
             )
         )
     if banco:
@@ -282,7 +315,10 @@ def cartao_do_coilab(dados: Leituras) -> Cartao:
 
 def cartao_dos_paineis(dados: Leituras) -> Cartao:
     banco = next(iter(recursos_de(dados, "paineis") or []), None)
-    checagens: list[tuple[str, str, str]] = [("sem", "Site dos painéis:", "se roda num servidor EC2, o acesso atual não deixa ver")]
+    checagens: list[tuple[str, str, str]] = [
+        ("sem", "Site dos painéis:", "se roda num servidor EC2, o acesso atual não deixa ver"),
+        ("sem", "Cargas:", "a ler quando conectar o BigQuery"),
+    ]
     if banco:
         checagens.insert(0, ("ok" if banco.no_ar else "erro", f"Banco {banco.nome}:", "no ar" if banco.no_ar else "sem métrica na última hora"))
     frase = (
@@ -300,6 +336,7 @@ def cartao_da_autoriza(dados: Leituras) -> Cartao:
         [
             ("sem", "Recursos:", "nada com este nome nas métricas de funções, serviços ou bancos"),
             ("sem", "Servidor:", "se roda num servidor EC2, o acesso atual não deixa ver"),
+            ("sem", "Cliente do GOV.BR:", "prazo da credencial desconhecido"),
         ],
         "Nenhum recurso visível com o acesso atual.",
         [dados.aplicacoes],
