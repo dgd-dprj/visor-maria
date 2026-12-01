@@ -44,6 +44,7 @@ from painel.dados.modelo import (
     ConversasNoDia,
     CpuELatencia,
     Credencial,
+    CustosDaConta,
     DefeitoDoQA,
     Desfecho,
     DesfechoDoFluxo,
@@ -62,6 +63,7 @@ from painel.dados.modelo import (
     GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
+    GastoDoServico,
     GrupoDeLog,
     HoraDaInfra,
     HoraDoFluxo,
@@ -73,6 +75,7 @@ from painel.dados.modelo import (
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
+    OrcamentoDaConta,
     Origem,
     OrigemNaoAtendida,
     PedidoAberto,
@@ -101,6 +104,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    UsoDoBanco,
     ValidadeConferida,
     VersaoDoTom,
     VersaoNoAmbiente,
@@ -911,6 +915,75 @@ class FonteSimulada:
             return GastoDaConta(hoje.replace(day=1), 410.70, hoje, False)
 
         return self._ler(fontes.fonte_gasto_da_conta(), gerar)
+
+    def custos_da_conta(self) -> Leitura[CustosDaConta]:
+        """13 meses com a forma da conta de verdade: pouco gasto até junho, a subida em julho
+        (a Maria em produção) e uns US$ 400 a 500 por mês depois."""
+
+        def gerar(momento: datetime) -> CustosDaConta | None:
+            hoje = momento.date()
+            meses = []
+            ano, mes = hoje.year, hoje.month
+            for _ in range(13):
+                meses.append(date(ano, mes, 1))
+                mes -= 1
+                if mes == 0:
+                    mes, ano = 12, ano - 1
+            meses.reverse()
+            base = {
+                ("Amazon Relational Database Service", "us-east-1"): 64.0,
+                ("Amazon Relational Database Service", "sa-east-1"): 46.0,
+                ("EC2 - Other", "us-east-1"): 44.0,
+                ("Amazon Elastic Compute Cloud - Compute", "us-east-1"): 40.0,
+                ("Amazon Elastic Container Service", "sa-east-1"): 23.0,
+                ("Amazon Virtual Private Cloud", "us-east-1"): 30.0,
+                ("Amazon Virtual Private Cloud", "sa-east-1"): 26.0,
+                ("Amazon Elastic Load Balancing", "sa-east-1"): 24.0,
+                ("AmazonCloudWatch", "us-east-1"): 23.0,
+                ("Tax", "NoRegion"): 41.5,
+                ("Claude Haiku 4.5 (Amazon Bedrock Edition)", "us-east-1"): 7.4,
+                ("Amazon Bedrock", "sa-east-1"): 6.5,
+                ("AWS Secrets Manager", "us-east-1"): 3.8,
+                ("Amazon ElastiCache", "us-east-1"): 7.3,
+                ("Amazon Simple Storage Service", "us-east-1"): 0.1,
+            }
+            servicos = []
+            for i, inicio in enumerate(meses):
+                fator = 0.08 if i < 7 else 1.0
+                parcial = (hoje.day / 30) if inicio == hoje.replace(day=1) else 1.0
+                for (servico, regiao), v in base.items():
+                    servicos.append(GastoDoServico(inicio, servico, regiao, round(v * fator * parcial * (0.9 + 0.02 * i), 2)))
+            por_dia = []
+            dia = meses[0]
+            while dia <= hoje:
+                total = sum(s.valor for s in servicos if s.mes == dia.replace(day=1))
+                dias_no_mes = ((dia.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+                por_dia.append((dia, round(total / (hoje.day if dia.replace(day=1) == hoje.replace(day=1) else dias_no_mes), 2)))
+                dia += timedelta(days=1)
+            usos = (
+                ("sa-east-1", "SAE1-InstanceUsage:db.t3.small", 34.9),
+                ("sa-east-1", "SAE1-RDS:ProxyUsage", 27.5),
+                ("sa-east-1", "SAE1-RDS:GP3-Storage", 2.8),
+                ("sa-east-1", "SAE1-RDS:ChargedBackupUsage", 0.2),
+                ("us-east-1", "InstanceUsage:db.t3.small", 25.8),
+                ("us-east-1", "InstanceUsage:db.t3.micro", 12.9),
+                ("us-east-1", "InstanceUsage:db.t4g.micro", 11.5),
+                ("us-east-1", "USE1-RDS:ProxyUsage", 21.5),
+                ("us-east-1", "RDS:GP3-Storage", 4.6),
+                ("us-east-1", "RDS:GP2-Storage", 2.3),
+                ("us-east-1", "RDS:ChargedBackupUsage", 1.3),
+            )
+            bancos = tuple(UsoDoBanco(m, r, u, v) for m in meses[7:] for r, u, v in usos)
+            etiquetas = tuple((m, "", round(sum(s.valor for s in servicos if s.mes == m), 2)) for m in meses)
+            return CustosDaConta(tuple(servicos), tuple(por_dia), bancos, hoje, etiquetas)
+
+        return self._ler(fontes.fonte_custos_da_conta(), gerar)
+
+    def orcamento_da_conta(self) -> Leitura[OrcamentoDaConta]:
+        def gerar(momento: datetime) -> OrcamentoDaConta | None:
+            return OrcamentoDaConta("Alerta 600 dollars", 600.0, 110.0)
+
+        return self._ler(fontes.fonte_orcamento_da_conta(), gerar)
 
     def versoes(self) -> Leitura[Versoes]:
         def gerar(momento: datetime) -> Versoes:

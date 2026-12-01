@@ -66,6 +66,7 @@ from painel.dados.modelo import (
     ConversasNoDia,
     CpuELatencia,
     Credencial,
+    CustosDaConta,
     DefeitoDoQA,
     Desfecho,
     DesfechoDoFluxo,
@@ -83,6 +84,7 @@ from painel.dados.modelo import (
     GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
+    GastoDoServico,
     GrupoDeLog,
     HoraDaInfra,
     HoraDoFluxo,
@@ -94,6 +96,7 @@ from painel.dados.modelo import (
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
+    OrcamentoDaConta,
     Origem,
     OrigemNaoAtendida,
     PedidoAberto,
@@ -122,6 +125,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    UsoDoBanco,
     ValidadeConferida,
     VersaoNoAmbiente,
     Versoes,
@@ -461,6 +465,10 @@ def marcar_resolvidos(rodadas: list[RodadaDoQA], defeitos: list[DefeitoDoQA]) ->
         return seguintes[0].quando if seguintes else None
 
     return [replace(d, resolvido_em=resolvido_em(d)) for d in defeitos]
+
+
+# A etiqueta de custo que separa o gasto por aplicação (tela Custos, 01/12).
+ETIQUETA_DA_APLICACAO = "Aplicacao"
 
 
 class FonteReal:
@@ -1896,6 +1904,108 @@ class FonteReal:
             return None
 
         return self._ler(fontes.fonte_gasto_da_conta(), gerar)
+
+    def _custo_explorer(self, **pedido: Any) -> list[dict[str, Any]]:
+        """Todas as páginas de um pedido ao Cost Explorer (cada pedido custa US$ 0,01)."""
+        ce = boto3.Session(region_name=fontes.REGIAO_GLOBAL).client("ce")
+        resultados: list[dict[str, Any]] = []
+        token: str | None = None
+        while True:
+            resposta = ce.get_cost_and_usage(**pedido, **({"NextPageToken": token} if token else {}))
+            resultados += resposta.get("ResultsByTime", [])
+            token = resposta.get("NextPageToken")
+            if not token:
+                return resultados
+
+    def custos_da_conta(self) -> Leitura[CustosDaConta]:
+        """Os 13 meses da conta (o corrente e os 12 de antes, o alcance do calendário da tela), em
+        quatro pedidos: por serviço e região, dia a dia, o RDS por região e tipo de uso (para
+        separar o custo de cada banco) e pela etiqueta Aplicacao (o que já tem dono)."""
+
+        def gerar(agora: datetime) -> CustosDaConta | None:
+            hoje = agora.astimezone(FUSO).date()
+            ano, mes = hoje.year, hoje.month - 12
+            while mes <= 0:
+                mes += 12
+                ano -= 1
+            periodo = {"Start": date(ano, mes, 1).isoformat(), "End": (hoje + timedelta(days=1)).isoformat()}
+            custo = ["UnblendedCost"]
+
+            def valor(g: dict[str, Any]) -> float:
+                return float(g["Metrics"]["UnblendedCost"]["Amount"])
+
+            mensal = self._custo_explorer(
+                TimePeriod=periodo,
+                Granularity="MONTHLY",
+                Metrics=custo,
+                GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}, {"Type": "DIMENSION", "Key": "REGION"}],
+            )
+            servicos = tuple(
+                GastoDoServico(date.fromisoformat(r["TimePeriod"]["Start"]), g["Keys"][0], g["Keys"][1], valor(g))
+                for r in mensal
+                for g in r.get("Groups", [])
+                if valor(g) >= 0.005
+            )
+            diario = self._custo_explorer(TimePeriod=periodo, Granularity="DAILY", Metrics=custo)
+            por_dia = tuple((date.fromisoformat(r["TimePeriod"]["Start"]), float(r["Total"]["UnblendedCost"]["Amount"])) for r in diario)
+            rds = self._custo_explorer(
+                TimePeriod=periodo,
+                Granularity="MONTHLY",
+                Metrics=custo,
+                Filter={"Dimensions": {"Key": "SERVICE", "Values": ["Amazon Relational Database Service"]}},
+                GroupBy=[{"Type": "DIMENSION", "Key": "REGION"}, {"Type": "DIMENSION", "Key": "USAGE_TYPE"}],
+            )
+            bancos = tuple(
+                UsoDoBanco(date.fromisoformat(r["TimePeriod"]["Start"]), g["Keys"][0], g["Keys"][1], valor(g))
+                for r in rds
+                for g in r.get("Groups", [])
+                if valor(g) >= 0.005
+            )
+            por_etiqueta = self._custo_explorer(
+                TimePeriod=periodo, Granularity="MONTHLY", Metrics=custo, GroupBy=[{"Type": "TAG", "Key": ETIQUETA_DA_APLICACAO}]
+            )
+            etiquetas = tuple(
+                (date.fromisoformat(r["TimePeriod"]["Start"]), g["Keys"][0].partition("$")[2], valor(g))
+                for r in por_etiqueta
+                for g in r.get("Groups", [])
+                if valor(g) >= 0.005
+            )
+            com_gasto = [d for d, v in por_dia if v >= 0.01]
+            if not servicos or not com_gasto:
+                return None
+            return CustosDaConta(servicos, por_dia, bancos, max(com_gasto), etiquetas)
+
+        return self._ler(fontes.fonte_custos_da_conta(), gerar)
+
+    def orcamento_da_conta(self) -> Leitura[OrcamentoDaConta]:
+        """O orçamento mensal da conta inteira (o que não tem filtro de custo; havendo mais de
+        um, o maior) e a previsão do Cost Explorer para o resto do mês."""
+
+        def gerar(agora: datetime) -> OrcamentoDaConta | None:
+            hoje = agora.astimezone(FUSO).date()
+            conta = boto3.Session(region_name=fontes.REGIAO_GLOBAL).client("sts").get_caller_identity()["Account"]
+            budgets = boto3.Session(region_name=fontes.REGIAO_GLOBAL).client("budgets")
+            todos = budgets.describe_budgets(AccountId=conta).get("Budgets", [])
+            da_conta = [b for b in todos if b.get("BudgetType") == "COST" and b.get("TimeUnit") == "MONTHLY" and not b.get("CostFilters")]
+            if not da_conta:
+                return None
+            escolhido = max(da_conta, key=lambda b: float(b["BudgetLimit"]["Amount"]))
+            proximo = (hoje.replace(day=28) + timedelta(days=4)).replace(day=1)
+            restante: float | None = None
+            if hoje + timedelta(days=1) < proximo:
+                try:
+                    ce = boto3.Session(region_name=fontes.REGIAO_GLOBAL).client("ce")
+                    previsto = ce.get_cost_forecast(
+                        TimePeriod={"Start": (hoje + timedelta(days=1)).isoformat(), "End": proximo.isoformat()},
+                        Metric="UNBLENDED_COST",
+                        Granularity="MONTHLY",
+                    )
+                    restante = float(previsto["Total"]["Amount"])
+                except Exception as erro:  # sem permissão ou poucos dados: o orçamento segue sem previsão
+                    registro.info("previsão do Cost Explorer indisponível: %s", erro)
+            return OrcamentoDaConta(escolhido["BudgetName"], float(escolhido["BudgetLimit"]["Amount"]), restante)
+
+        return self._ler(fontes.fonte_orcamento_da_conta(), gerar)
 
     def versoes(self) -> Leitura[Versoes]:
         """Os 3 ramos da Maria (GitLab Flow: develop, staging e main), o que espera para subir,

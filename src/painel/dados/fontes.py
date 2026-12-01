@@ -27,6 +27,7 @@ from painel.dados.modelo import (
     ConversasNoDia,
     CpuELatencia,
     Credencial,
+    CustosDaConta,
     Desfecho,
     DesfechoDoFluxo,
     DiaDoModelo,
@@ -49,6 +50,7 @@ from painel.dados.modelo import (
     MudancaNaAplicacao,
     MudancaNaIA,
     OcorrenciasDoPeriodo,
+    OrcamentoDaConta,
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
@@ -537,6 +539,24 @@ def fonte_gasto_da_conta() -> Fonte:
     )
 
 
+def fonte_custos_da_conta() -> Fonte:
+    return Fonte(
+        curto="Cost Explorer da AWS",
+        nome="O gasto da conta inteira da AWS nos últimos 13 meses, por serviço, por região e dia a dia, e o dos bancos por tipo de uso",
+        identificador="Cost Explorer (ce:GetCostAndUsage), UnblendedCost: mensal por SERVICE e REGION, diário, RDS por REGION e USAGE_TYPE, e mensal pela etiqueta Aplicacao",
+        atraso="cerca de 1 dia",
+    )
+
+
+def fonte_orcamento_da_conta() -> Fonte:
+    return Fonte(
+        curto="orçamento da AWS",
+        nome="O orçamento mensal da conta e a previsão do gasto do mês",
+        identificador="AWS Budgets (budgets:ViewBudget) e Cost Explorer (ce:GetCostForecast)",
+        atraso="cerca de 1 dia",
+    )
+
+
 def fonte_versoes() -> Fonte:
     return Fonte(
         curto="GitHub",
@@ -826,6 +846,10 @@ class FonteDeDados(Protocol):
     def versoes(self) -> Leitura[Versoes]: ...
 
     def gasto_da_conta(self) -> Leitura[GastoDaConta]: ...
+
+    def custos_da_conta(self) -> Leitura[CustosDaConta]: ...
+
+    def orcamento_da_conta(self) -> Leitura[OrcamentoDaConta]: ...
 
     def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]: ...
 

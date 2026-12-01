@@ -360,6 +360,49 @@ class GrupoDeLog:
 
 
 @dataclass(frozen=True)
+class GastoDoServico:
+    """O gasto de um serviço da AWS numa região, num mês (Cost Explorer, tela Custos, 01/12)."""
+
+    mes: date
+    servico: str
+    regiao: str
+    valor: float
+
+
+@dataclass(frozen=True)
+class UsoDoBanco:
+    """O gasto do RDS num mês por região e tipo de uso (a máquina de cada classe, o proxy, o
+    disco e a cópia de segurança): é o que deixa separar o custo de cada banco."""
+
+    mes: date
+    regiao: str
+    uso: str
+    valor: float
+
+
+@dataclass(frozen=True)
+class CustosDaConta:
+    """Os 13 meses da conta pelo Cost Explorer: por serviço e região, dia a dia e o RDS por uso.
+    `ate` é o último dia com gasto lido (o Cost Explorer chega com cerca de 1 dia de atraso)."""
+
+    servicos: tuple[GastoDoServico, ...]
+    por_dia: tuple[tuple[date, float], ...]
+    bancos: tuple[UsoDoBanco, ...]
+    ate: date
+    # O gasto de cada mês pela etiqueta Aplicacao: (mês, valor da etiqueta, gasto); "" é sem etiqueta.
+    etiquetas: tuple[tuple[date, str, float], ...] = ()
+
+
+@dataclass(frozen=True)
+class OrcamentoDaConta:
+    """O orçamento mensal da conta (AWS Budgets) e a previsão do mês corrente (Cost Explorer)."""
+
+    nome: str
+    limite: float
+    previsao: float | None
+
+
+@dataclass(frozen=True)
 class GastoDaConta:
     """O gasto da conta inteira da AWS num mês, pelo Cost Explorer (Visão geral, 01/12):
     todas as aplicações juntas. `inteiro` diz se o mês já fechou; senão, vai até `ate`."""

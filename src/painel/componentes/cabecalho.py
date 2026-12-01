@@ -3,7 +3,7 @@ pergunta que ela responde logo abaixo, e à direita o tema e as ações da tela.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, cast
 
 from dash import Input, Output, clientside_callback, dcc, html
@@ -89,11 +89,12 @@ def meses_do_ano(ano: int, agora: datetime) -> list[dict[str, Any]]:
     ]
 
 
-def _calendario(id_: str, agora: datetime) -> html.Details:
+def _calendario(id_: str, agora: datetime, mes: date | None = None) -> html.Details:
     """O botão "Mês inteiro" do canvas (01/12): abre um quadro com o ano, os 12 meses e "Este
     mês". É um <details>: abre e fecha no navegador, sem ida ao servidor. Escolher um mês
-    põe o período em Mês (registrar_calendario)."""
+    põe o período em Mês (registrar_calendario). `mes` é o mês que já vem escolhido."""
     hoje = agora.astimezone(FUSO).date()
+    mes = mes or hoje
     return html.Details(
         [
             html.Summary(
@@ -112,7 +113,7 @@ def _calendario(id_: str, agora: datetime) -> html.Details:
                     dcc.RadioItems(
                         id=f"{id_}-ano",
                         options=cast(Any, [{"label": str(a), "value": a} for a in (hoje.year - 1, hoje.year)]),
-                        value=hoje.year,
+                        value=mes.year,
                         inline=True,
                         className="periodo-anos",
                         inputClassName="filtro-ambiente-entrada",
@@ -120,8 +121,8 @@ def _calendario(id_: str, agora: datetime) -> html.Details:
                     ),
                     dcc.RadioItems(
                         id=f"{id_}-mes",
-                        options=cast(Any, meses_do_ano(hoje.year, agora)),
-                        value=f"{hoje:%Y-%m}",
+                        options=cast(Any, meses_do_ano(mes.year, agora)),
+                        value=f"{mes:%Y-%m}",
                         className="grade-de-meses periodo-meses",
                         inputClassName="filtro-ambiente-entrada",
                         labelClassName="grade-de-meses-opcao",
@@ -249,6 +250,22 @@ def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE
         className="filtro-periodo",
         role="group",
         **aria(label="Período"),
+    )
+
+
+def filtro_de_mes(id_: str, agora: datetime, mes: date) -> html.Div:
+    """O filtro "MÊS" do canvas (Filtros com periodo="mes", tela Custos, 01/12): só o botão do
+    calendário, que já diz o mês escolhido ("novembro de 2026"). O valor vem em `{id_}-mes`
+    ("2026-11"); `id_` é um período escondido, sempre em Mês, para o calendário funcionar como
+    nas outras telas (a tela chama `registrar_calendario(id_)`)."""
+    return html.Div(
+        [
+            dcc.RadioItems(id=id_, options=cast(Any, [{"label": "Mês", "value": Escolha.MES.value}]), value=Escolha.MES.value, style={"display": "none"}),
+            html.Div(_calendario(id_, agora, mes), className="periodo-caixa"),
+        ],
+        className="filtro-periodo filtro-so-mes",
+        role="group",
+        **aria(label="Mês"),
     )
 
 
