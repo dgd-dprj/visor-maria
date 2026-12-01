@@ -77,14 +77,25 @@ def test_o_clique_no_sankey_escolhe_o_motivo_pelo_codigo_ou_pelo_nome() -> None:
     assert proxima(Escolha(), sankey, {"points": [{"customdata": "", "label": "Consulta ao Verde · 920"}]})[0] == Escolha()
 
 
-def test_o_calendario_manda_o_dia_pelo_customdata() -> None:
-    agora = datetime.now(FUSO)
-    ontem = (agora - timedelta(days=1)).date()
-    grafico = {"tipo": filtro_de_dia.GRAFICO, "tela": "porapp", "nome": "calendario", "por": "dia", "series": ""}
-    clique = {"points": [{"x": 3, "y": 2, "customdata": ontem.isoformat()}]}
-    escolha = filtro_de_dia.proximo(filtro_de_dia.Filtro(), grafico, clique, agora)
-    assert escolha == filtro_de_dia.Filtro(ontem)
-    assert filtro_de_dia.proximo(escolha, grafico, clique, agora) == filtro_de_dia.Filtro()
+def test_o_calendario_escolhe_o_dia_e_o_mesmo_clique_tira() -> None:
+    """O calendário do canvas é de botões (01/12): cada dia do período escolhe o dia da tela toda."""
+    ontem = (datetime.now(FUSO) - timedelta(days=1)).date()
+    dia_escolhido = _tela()["dia_escolhido"]
+    assert dia_escolhido(None, ontem.isoformat()) == filtro_de_dia.Filtro(ontem).guardar()
+    assert dia_escolhido(ontem, ontem.isoformat()) is None
+    assert dia_escolhido(None, "2020-01-01") is None  # fora dos 30 dias dos logs
+    layout = next(p for p in dash.page_registry.values() if p["name"] == "Por aplicação")["layout"]()
+    dias = [c for c in _componentes(layout) if isinstance(getattr(c, "id", None), dict) and c.id.get("o") == "dia"]
+    assert dias, "o calendário não tem botões de dia"
+
+
+def _componentes(no: Any) -> Iterator[Component]:
+    if isinstance(no, (list, tuple)):
+        for filho in no:
+            yield from _componentes(filho)
+    elif isinstance(no, Component):
+        yield no
+        yield from _componentes(getattr(no, "children", None))
 
 
 ESCOLHAS = [

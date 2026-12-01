@@ -257,12 +257,12 @@ CONVERSAS_POR_HORA = (
 )
 MOTIVOS_POR_HORA = (
     'filter evento = "atendimento_finalizado" and ispresent(motivoHandoff)'
-    " | stats count(*) as n by datefloor(@timestamp - 3h, 1h) as hora, fluxoId, motivoHandoff"
+    " | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1h) as hora, fluxoId, motivoHandoff"
 )
 VERDE_POR_HORA = (
     'filter evento = "verde_chamada"'
     ' | stats sum(resultado = "sucesso") as aceitas, sum(status = 401 or status = 403) as recusadas, count(*) as total'
-    " by datefloor(@timestamp - 3h, 1h) as hora"
+    " by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1h) as hora"
 )
 
 
@@ -1054,7 +1054,7 @@ class FonteReal:
             'filter evento = "verde_chamada" | stats sum(resultado = "sucesso") as aceitas, sum(status = 401 or status = 403) as recusadas,'
             # O resto, aberto: processo que não existe (400, 404, 422) e consulta que não voltou (sem status).
             ' sum(tipoErro = "nao_encontrado") as nao_achou, sum(resultado = "erro") as sem_resposta,'
-            " count(*) as total by datefloor(@timestamp - 3h, 1d) as dia",
+            " count(*) as total by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia",
         )
         por_dia = {date.fromisoformat(linha["dia"][:10]): linha for linha in linhas if linha.get("dia")}
         resultado = []
@@ -1341,7 +1341,7 @@ class FonteReal:
                 agora,
                 f'filter (evento = "atendimento_finalizado" and ispresent(tokensGastos.input)) or (evento in [{eventos}] and ispresent(tokensGastosTotal))'
                 " | stats sum(tokensGastos.input) as lido, sum(tokensGastos.output) as escrito, sum(tokensGastosTotal) as so_total"
-                " by datefloor(@timestamp - 3h, 1d) as dia",
+                " by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia",
             )
             dias = [
                 TokensRegistrados(date.fromisoformat(linha["dia"][:10]), _inteiro(linha, "lido"), _inteiro(linha, "escrito"), _inteiro(linha, "so_total"))
@@ -1493,7 +1493,7 @@ class FonteReal:
                 agora,
                 'filter evento in ["atendimento_criado", "atendimento_finalizado"]'
                 ' | stats sum(evento = "atendimento_criado") as comecaram, sum(evento = "atendimento_finalizado") as terminaram'
-                " by datefloor(@timestamp - 3h, 1d) as dia",
+                " by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia",
             )
             por_dia = {date.fromisoformat(linha["dia"][:10]): linha for linha in linhas if linha.get("dia")}
             return [ContagemPorDia(d, _inteiro(por_dia.get(d, {}), "comecaram"), _inteiro(por_dia.get(d, {}), "terminaram")) for d in dias]
@@ -1837,7 +1837,7 @@ class FonteReal:
                 inicio,
                 agora,
                 'filter @message like /visor_acesso evento=/ | parse @message "visor_acesso evento=* detalhe=*" as evento, detalhe'
-                " | stats count(*) as n by datefloor(@timestamp - 3h, 1d) as dia, evento, detalhe",
+                " | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia, evento, detalhe",
                 LIMITE_POR_HORA,
             )
             acessos = [
@@ -2086,7 +2086,7 @@ class FonteReal:
                 agora,
                 f'filter (evento = "atendimento_finalizado" and motivoHandoff = "falha_infra_verde") or evento in [{eventos}]'
                 ' or (evento = "whatsapp_status_entrega" and status = "failed")'
-                " | stats count(*) as n by datefloor(@timestamp - 3h, 1d) as dia, evento, fluxoId",
+                " | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia, evento, fluxoId",
             )
             problemas = [
                 ProblemaNoDia(
@@ -2114,7 +2114,7 @@ class FonteReal:
                 inicio_do_dia(primeiro),
                 agora,
                 f'filter evento = "atendimento_finalizado" or (evento in [{eventos}] and destino = "atendimento_humano")'
-                " | stats count(*) as n by datefloor(@timestamp - 3h, 1d) as dia, evento, fluxoId, destino, motivoHandoff",
+                " | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia, evento, fluxoId, destino, motivoHandoff",
             )
             resultado = []
             for linha in linhas:

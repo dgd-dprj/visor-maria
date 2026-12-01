@@ -33,7 +33,8 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 # A tela financeira tem o filtro de período dela, que já filtra pelo clique.
 COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome != "Custos da Aplicação"]
 # A Visão geral do canvas não tem gráfico (01/12): o dia chega pelo período ou pelo link com ?dia=.
-COM_GRAFICO_DE_DIA = [nome for nome in COM_FILTRO_DE_DIA if nome != "Visão geral"]
+# A Por aplicação escolhe o dia pelos botões do calendário do canvas (test_por_aplicacao).
+COM_GRAFICO_DE_DIA = [nome for nome in COM_FILTRO_DE_DIA if nome not in ("Visão geral", "Por aplicação")]
 HOJE = datetime.now(FUSO).date()
 ONTEM = HOJE - timedelta(days=1)
 

@@ -1433,9 +1433,11 @@ code, .mono { font-family: var(--fonte-mono); }
 /* Como no canvas (01/12): anel menor e o texto ocupando o resto do cartão; a fonte de cada
    número fica na lista do pé da tela, e não dentro do cartão. */
 .porapp-medidor { gap: 12px; padding: 14px 16px; }
-.porapp-medidor .porapp-anel { width: 92px; height: 92px; }
-.porapp-medidor .porapp-anel::before { inset: 7px; }
-.porapp-medidor .porapp-anel-valor { font-size: 1.15rem; }
+/* O anel do canvas: 118 px, o número com 22 px e o texto de baixo em até 76 px, quebrando linha. */
+.porapp-medidor .porapp-anel { width: 118px; height: 118px; gap: 3px; }
+.porapp-medidor .porapp-anel::before { inset: 10px; }
+.porapp-medidor .porapp-anel-valor { font-size: 22px; }
+.porapp-medidor .porapp-anel-unidade { max-width: 76px; font-size: 8px; letter-spacing: 0.8px; }
 .porapp-medidor-texto { flex: 1; gap: 4px; }
 .porapp-medidor-detalhe { font-size: 0.78rem; line-height: 1.35; }
 .porapp-medidor .fonte-curta { font-size: 0.66rem; }
@@ -1874,3 +1876,14 @@ code, .mono { font-family: var(--fonte-mono); }
 .porapp-motivo { box-shadow: 0 1px 2px rgb(17 78 47 / 4%), 0 12px 28px -22px rgb(17 78 47 / 35%); }
 .porapp-motivo-vazio { cursor: default; }
 .porapp-bloco { background: #eef0ea; }
+/* O calendário do canvas (01/12): botões que ocupam a coluna da semana. */
+.porapp-cal-grade { display: grid; gap: 6px; align-items: center; }
+.porapp-cal-semana { font-family: var(--fonte-mono); font-size: 10px; color: #55605a; text-align: center; }
+.porapp-cal-dia { font-size: 10px; color: #55605a; }
+.porapp-cal { display: flex; align-items: center; justify-content: center; height: 28px; padding: 0; border: 0; border-radius: 6px; font-family: var(--fonte-mono); font-size: 11px; font-weight: 600; color: #ffffff; cursor: pointer; }
+.porapp-cal-claro { color: #1d2a24; }
+.porapp-cal-fora { background: #ffffff; border: 1px dashed #b9bfb8; color: #8a948d; cursor: default; box-sizing: border-box; }
+.porapp-cal-401 { box-shadow: inset 0 0 0 2px #b3261e; }
+.porapp-cal.escolhido { box-shadow: 0 0 0 3px #9b8748; font-weight: 800; }
+.porapp-cal:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.porapp-escala-fora { background: #ffffff; border: 1px dashed #b9bfb8; box-sizing: border-box; }
