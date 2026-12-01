@@ -62,6 +62,7 @@ from painel.dados.modelo import (
     GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
+    GrupoDeLog,
     HoraDaInfra,
     HoraDoFluxo,
     HorarioDaConferencia,
@@ -896,6 +897,13 @@ class FonteSimulada:
             ]
 
         return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]:
+        def gerar(_momento: datetime) -> list[GrupoDeLog] | None:
+            regiao = {"maria-chat-sp-proxy": "sa-east-1"}
+            return [GrupoDeLog(nome, regiao.get(nome.rsplit("/", 1)[-1], "us-east-1"), app, None) for nome, app in fontes.GRUPOS_DE_LOG]
+
+        return self._ler(fontes.fonte_grupos_de_log(), gerar)
 
     def gasto_da_conta(self) -> Leitura[GastoDaConta]:
         def gerar(momento: datetime) -> GastoDaConta | None:

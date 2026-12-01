@@ -420,10 +420,11 @@ def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[An
     ]
 
 
-def layout(dia: str | None = None, **_: str) -> html.Div:
+def layout(dia: str | None = None, app: str | None = None, **_: str) -> html.Div:
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
-    escolha = Escolha()
+    # ?app=email abre a aba da aplicação (o atalho "Custos" da tela de cada aplicação, 01/12).
+    escolha = Escolha(app=app) if app in ORDEM else Escolha()
     dados = ler(escolha, escolhido)
     return html.Div(
         [

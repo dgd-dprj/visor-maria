@@ -83,6 +83,7 @@ from painel.dados.modelo import (
     GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
+    GrupoDeLog,
     HoraDaInfra,
     HoraDoFluxo,
     HorarioDaConferencia,
@@ -1860,6 +1861,18 @@ class FonteReal:
             return sorted(mudancas, key=lambda m: m.quando, reverse=True) or None
 
         return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]:
+        def gerar(_agora: datetime) -> list[GrupoDeLog] | None:
+            grupos = []
+            for regiao, cliente in self._logs_em.items():
+                for nome, aplicacao in fontes.GRUPOS_DE_LOG:
+                    for g in cliente.describe_log_groups(logGroupNamePrefix=nome).get("logGroups", []):
+                        if g.get("logGroupName") == nome:
+                            grupos.append(GrupoDeLog(nome, regiao, aplicacao, g.get("retentionInDays")))
+            return grupos or None
+
+        return self._ler(fontes.fonte_grupos_de_log(), gerar)
 
     def gasto_da_conta(self) -> Leitura[GastoDaConta]:
         """O mês corrente, pelo Cost Explorer; no começo do mês, quando ele ainda não mostra

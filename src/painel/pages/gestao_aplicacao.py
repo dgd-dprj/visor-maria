@@ -21,7 +21,7 @@ from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_font
 from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import MESES, dinheiro, numero
 from painel.dados import fontes, obter_fonte
-from painel.dados.modelo import Alarme, Estado, EstadoDoAlarme, GastoDeIA, Leitura, TipoDeAlarme
+from painel.dados.modelo import Alarme, Estado, EstadoDoAlarme, GastoDeIA, Leitura, RecursoDaAplicacao, TipoDeAlarme
 from painel.dados.telas import ler_ja
 from painel.precos import total_da_maria
 
@@ -39,6 +39,18 @@ NOME_DO_ALARME = {
 }
 REGIAO_EM_PALAVRAS = {"us-east-1": "Virgínia", "sa-east-1": "São Paulo"}
 TIPO_EM_PALAVRAS = {"funcao": "função (Lambda)", "banco": "banco (RDS)", "servico": "serviço (ECS)"}
+# Os números do canvas das aplicações ainda sem leitura: todos "[n]", a ler quando conectar.
+NUMEROS_A_LER = {
+    "autoriza": ("LOGINS CONCLUÍDOS", "FALHAS NO LOGIN", "TEMPO DO GOV.BR", "SISTEMAS ATENDIDOS"),
+    "paineis": ("PAINÉIS ATUALIZADOS", "ATRASO DA CARGA", "ACESSOS", "PAINÉIS COM ERRO"),
+}
+# A nota do custo de cada aplicação sem custo separado, como no canvas.
+NOTA_DO_CUSTO = {
+    "email": "A função entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
+    "autoriza": "Sem recurso achado pelo nome. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
+    "paineis": "O banco db-dashboards entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
+    "coilab": "O banco coilab-db e as funções entram no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
+}
 # Onde ver mais sobre cada aplicação: (nome, caminho, nota).
 LINKS = {
     "maria": (
@@ -46,6 +58,26 @@ LINKS = {
         ("Resultados", "/resultados", "fluxos da Maria"),
         ("Desempenho do atendimento", "/desempenho", "funil e por que não concluíram"),
         ("Custos", "/aplicacao", "o gasto da IA em detalhe"),
+    ),
+    "autoriza": (
+        ("Por aplicação", "/por-aplicacao?app=autoriza", "aba Autoriza Maria"),
+        ("Resultados", "/resultados?app=autoriza", "logins"),
+        ("Custos", "/custos?app=autoriza", "aba Autoriza Maria"),
+    ),
+    "paineis": (
+        ("Por aplicação", "/por-aplicacao?app=paineis", "aba Painéis Analíticos"),
+        ("Resultados", "/resultados?app=paineis", "cargas dos painéis"),
+        ("Custos", "/custos?app=paineis", "aba Painéis Analíticos"),
+    ),
+    "coilab": (
+        ("Por aplicação", "/por-aplicacao?app=coilab", "aba CoiLab Web"),
+        ("Resultados", "/resultados?app=coilab", "projetos e tarefas"),
+        ("Custos", "/custos?app=coilab", "aba CoiLab Web"),
+    ),
+    "email": (
+        ("Por aplicação", "/por-aplicacao?app=email", "aba Email NUDECON"),
+        ("Resultados", "/resultados?app=email", "envios"),
+        ("Custos", "/custos?app=email", "aba Email NUDECON"),
     ),
 }
 
@@ -106,6 +138,41 @@ def _numero(rotulo: str, valor: str, nota: str, tom: str = "bom") -> html.Div:
     )
 
 
+def _funcao_do_email(dados: Leituras) -> RecursoDaAplicacao | None:
+    return next((r for r in aplicacoes.recursos_de(dados, "email") or [] if r.nome == "maria-email-nudecon"), None)
+
+
+def _funcoes_do_coilab(dados: Leituras) -> tuple[RecursoDaAplicacao | None, RecursoDaAplicacao | None]:
+    recursos = aplicacoes.recursos_de(dados, "coilab") or []
+    achar = lambda nome: next((r for r in recursos if r.nome == nome), None)  # noqa: E731
+    return achar("coilab-api-prod-api"), achar("coilab-pre-authentication")
+
+
+def _resumo(dados: Leituras, c: Cartao) -> list[Any]:
+    """O que a aplicação faz e como está, como no canvas."""
+    if c.chave == "email" and (funcao := _funcao_do_email(dados)) is not None:
+        erros = "sem nenhum erro" if not funcao.erros else f"com {numero(funcao.erros)} erros"
+        return [O_QUE_FAZ["email"], f" A função rodou {numero(funcao.chamadas)} vezes na última semana {erros}; entrega e devolução ainda não são lidas."]
+    if c.chave == "coilab":
+        api, login = _funcoes_do_coilab(dados)
+        if api is not None and login is not None:
+            api_txt = "A API responde sem erro" if not api.erros else f"A API teve {numero(api.erros)} erros"
+            if login.erros:
+                falhas = f"o login falhou {numero(login.erros)} vezes em {numero(login.chamadas)} na última semana"
+                return [O_QUE_FAZ["coilab"], f" {api_txt}, mas {falhas}; é a mesma função de login que o Visor usa."]
+            return [O_QUE_FAZ["coilab"], f" {api_txt} e o login não falhou na última semana."]
+    if c.chave == "autoriza":
+        return [
+            O_QUE_FAZ["autoriza"],
+            " Nas métricas da conta não aparece nenhum recurso com este nome: se roda em servidor próprio (EC2), o acesso atual não deixa ver.",
+        ]
+    if c.chave == "paineis":
+        banco = next(iter(aplicacoes.recursos_de(dados, "paineis") or []), None)
+        if banco is not None and banco.no_ar:
+            return [O_QUE_FAZ["paineis"], " Dá para ver só o banco, que está disponível; o site dos painéis não aparece com o acesso atual."]
+    return [O_QUE_FAZ[c.chave], " ", *codigo(c.frase)]
+
+
 def _numeros(dados: Leituras, c: Cartao) -> html.Section:
     """Os números principais, como no canvas: quatro na Maria; nas outras, os da Visão geral,
     com "[n]" onde não há leitura."""
@@ -120,6 +187,25 @@ def _numeros(dados: Leituras, c: Cartao) -> html.Section:
                 _numero("ATENDIMENTO HUMANO", aplicacoes.parte(n.humano, n.conversas), f"{numero(n.humano)} conversas", "dourado"),
                 _numero("PARARAM NO MEIO", aplicacoes.parte(n.pararam, n.conversas), f"{numero(n.pararam)} conversas", "suave"),
             ]
+    elif c.chave == "email" and (funcao := _funcao_do_email(dados)) is not None:
+        caixas = [
+            _numero("ENVIOS", numero(funcao.chamadas), f"execuções em {fontes.DIAS_DAS_APLICACOES} dias"),
+            _numero("ERROS", numero(funcao.erros), f"em {fontes.DIAS_DAS_APLICACOES} dias", "ruim" if funcao.erros else "bom"),
+            _numero("ENTREGUES", "[n]", "a ler quando conectar o SES"),
+            _numero("DEVOLVIDOS", "[n]", "a ler quando conectar o SES"),
+        ]
+    elif c.chave == "coilab" and None not in (funcoes := _funcoes_do_coilab(dados)):
+        api, login = funcoes
+        assert api is not None and login is not None
+        dias = f"em {fontes.DIAS_DAS_APLICACOES} dias"
+        caixas = [
+            _numero("CHAMADAS À API", numero(api.chamadas), dias),
+            _numero("ERROS DA API", numero(api.erros), dias, "ruim" if api.erros else "bom"),
+            _numero("LOGINS COM ERRO", f"{numero(login.erros)} de {numero(login.chamadas)}", dias, "ruim" if login.erros else "bom"),
+            _numero("PROJETOS ATIVOS", "[n]", "a ler quando conectar"),
+        ]
+    elif c.chave in NUMEROS_A_LER:
+        caixas = [_numero(rotulo, "[n]", "a ler quando conectar") for rotulo in NUMEROS_A_LER[c.chave]]
     else:
         caixas = [
             _numero(rotulo.upper(), "[n]" if valor == "sem leitura" else valor, "a ler quando conectar" if valor == "sem leitura" else "", tom)
@@ -158,13 +244,40 @@ def _checagens(c: Cartao) -> html.Section:
     )
 
 
-def _alertas(c: Cartao, alarmes: Leitura[list[Alarme]]) -> html.Section:
+GRUPO_EM_PALAVRAS = {
+    "/aws/lambda/maria-email-nudecon": "o da função do email",
+    "/aws/rds/proxy/maria-chat-prod-proxy": "o do proxy do banco em Virgínia",
+    "/aws/rds/proxy/maria-chat-sp-proxy": "o do proxy do banco em São Paulo",
+}
+
+
+def _alerta_dos_logs(dados: Leituras) -> list[tuple[str, str, str, str, str]]:
+    sem_prazo = aplicacoes.grupos_sem_prazo(dados)
+    if not sem_prazo:
+        return []
+    nomes = [GRUPO_EM_PALAVRAS.get(g.nome, g.nome) for g in sem_prazo]
+    quando = nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + " e " + nomes[-1]
+    titulo = "1 grupo de log guarda para sempre" if len(nomes) == 1 else f"{len(nomes)} grupos de log guardam para sempre"
+    return [("ATENÇÃO", "Ativo", titulo, quando, "atencao")]
+
+
+def _alertas(dados: Leituras, c: Cartao, alarmes: Leitura[list[Alarme]]) -> html.Section:
     # (nível, situação, título, quando, tom)
     linhas: list[tuple[str, str, str, str, str]] = [
         ("ATENÇÃO" if s == "atencao" else "CRÍTICO", "Ativo", f"{nome} {detalhe}", "agora", "atencao" if s == "atencao" else "ruim")
         for s, nome, detalhe in c.checagens
-        if s in ("atencao", "erro")
+        # O log sem prazo vira um alerta só, com todos os grupos (abaixo).
+        if s in ("atencao", "erro") and nome != "Log da função:"
     ]
+    if c.chave == "email":
+        linhas += _alerta_dos_logs(dados)
+    if c.chave == "coilab":
+        # O login do CoiLab vira o alerta do canvas, em atenção, com o período.
+        _, login = _funcoes_do_coilab(dados)
+        linhas = [linha for linha in linhas if not linha[2].startswith("Login")]
+        if login is not None and login.erros:
+            quando = f"últimos {fontes.DIAS_DAS_APLICACOES} dias (até {dados.agora:%d/%m})"
+            linhas.insert(0, ("ATENÇÃO", "Ativo", f"Login do CoiLab falhou {numero(login.erros)} vezes em {numero(login.chamadas)}", quando, "atencao"))
     if alarmes.estado is Estado.OK and alarmes.valor:
         # Os alarmes de infra/alertas são todos da Maria.
         disparados = [a for a in alarmes.valor if a.estado is EstadoDoAlarme.DISPARADO] if c.chave == "maria" else []
@@ -283,12 +396,12 @@ def _custo(dados: Leituras, chave: str, gasto: Leitura[GastoDeIA] | None) -> htm
         valor, tom, nota = "[n]", "vazio", "Não deu para ler o gasto da IA agora."
     else:
         valor, tom = "[n]", "vazio"
-        nota = "Entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao."
+        nota = NOTA_DO_CUSTO.get(chave, "Entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.")
     return html.Section(
         [
             html.Span(rotulo, className="app-custo-rotulo"),
             html.Span(valor, className=f"app-custo-valor tom-{tom}"),
-            html.Span(nota, className="app-custo-nota"),
+            html.Span(codigo(nota), className="app-custo-nota"),
         ],
         className="app-custo",
         **aria(label="Custo"),
@@ -317,9 +430,9 @@ def corpo(dados: Leituras, chave: str, alarmes: Leitura[list[Alarme]], gasto: Le
     c = next(x for x in lista if x.chave == chave)
     return [
         _botoes(chave, lista),
-        html.P([O_QUE_FAZ[chave], " ", *codigo(c.frase)], className="app-resumo"),
+        html.P(_resumo(dados, c), className="app-resumo"),
         _numeros(dados, c),
-        html.Div([_checagens(c), _alertas(c, alarmes)], className="app-par"),
+        html.Div([_checagens(c), _alertas(dados, c, alarmes)], className="app-par"),
         _recursos(dados, chave),
         html.Div([_custo(dados, chave, gasto), _onde_ver(chave)], className="app-par app-par-custo"),
         html.Footer(
