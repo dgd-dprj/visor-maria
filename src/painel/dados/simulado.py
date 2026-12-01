@@ -32,6 +32,7 @@ from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
     FUSO,
     QA,
+    AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -66,6 +67,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    MudancaNaAplicacao,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
@@ -865,6 +867,34 @@ class FonteSimulada:
             return resultado
 
         return self._ler(fontes.fonte_saude_do_modelo(), gerar)
+
+    def acessos(self) -> Leitura[list[AcessoNoDia]]:
+        telas = ("/visao-geral", "/por-aplicacao", "/desempenho", "/custos", "/sistema")
+
+        def gerar(momento: datetime) -> list[AcessoNoDia] | None:
+            hoje = momento.date()
+            acessos = []
+            for n in range(6, -1, -1):
+                d = hoje - timedelta(days=n)
+                sorteio = self._sorteio("acessos", d)
+                acessos.append(AcessoNoDia(d, "entrada_aceita", "", sorteio.randint(1, 6)))
+                recusadas = sorteio.choice((0, 0, 1, 2))
+                if recusadas:
+                    acessos.append(AcessoNoDia(d, "entrada_recusada", "fora_da_lista", recusadas))
+                acessos += [AcessoNoDia(d, "tela_aberta", t, sorteio.randint(0, 9)) for t in telas]
+            return [a for a in acessos if a.vezes] or None
+
+        return self._ler(fontes.fonte_acessos(), gerar)
+
+    def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]:
+        def gerar(momento: datetime) -> list[MudancaNaAplicacao]:
+            return [
+                MudancaNaAplicacao("Maria", 604, "Promoção para a produção: painel e status", momento - timedelta(hours=3), "pessoadois"),
+                MudancaNaAplicacao("Visor", 39, "Layout novo, etapa 3: Custos e a tela de cada aplicação", momento - timedelta(hours=5), "pessoaum"),
+                MudancaNaAplicacao("Maria", 557, "Versões dos fluxos e atalho de palavras curtas", momento - timedelta(days=4), "pessoadois"),
+            ]
+
+        return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
 
     def versoes(self) -> Leitura[Versoes]:
         def gerar(momento: datetime) -> Versoes:

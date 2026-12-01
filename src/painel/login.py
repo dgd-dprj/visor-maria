@@ -40,6 +40,16 @@ from werkzeug.wrappers import Response as Resposta
 from painel.dados.cache import pasta_padrao
 
 registro = logging.getLogger(__name__)
+# Os acessos ao Visor, para a tela Acessos e mudanças (decisão de 30/11): só a contagem,
+# nunca o nome nem o e-mail de quem entrou ou foi recusado.
+MARCA_DO_ACESSO = "visor_acesso"
+
+
+def registrar_acesso(evento: str, detalhe: str = "") -> None:
+    """Uma linha no log do Visor: `visor_acesso evento=entrada_aceita detalhe=`. Sem identificar ninguém.
+    Como aviso, e não informação: o Visor não configura o nível do log, e só aviso chega ao grupo dele."""
+    registro.warning("%s evento=%s detalhe=%s", MARCA_DO_ACESSO, evento, detalhe)
+
 
 PARAMETRO_DA_CONFIGURACAO = "/visor-maria/login"
 PARAMETRO_DOS_EMAILS = "/visor-maria/emails-com-acesso"
@@ -346,6 +356,17 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
     """Liga o login no servidor, se o modo pedir. Devolve se ligou."""
     modo = modo if modo is not None else modo_do_login()
     if modo in ("", "desligado"):
+        # Sem login (rodando na máquina), o botão de sair do menu ainda aparece, como no canvas
+        # (pedido de 01/12): ele abre esta página, que diz que não há conta de onde sair.
+        @servidor.route("/sair")
+        def sair_sem_login() -> Response:
+            return _pagina(
+                "Sem login nesta máquina",
+                "Aqui o Visor roda sem login, então não há conta de onde sair. No Visor publicado, este botão sai da conta Google.",
+                ("/", "Voltar ao Visor"),
+                200,
+            )
+
         return False
     if modo != "cognito":
         raise ValueError(f"PAINEL_LOGIN={modo!r}: use 'cognito' ou 'desligado'")
@@ -436,9 +457,12 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
         email = str(usuario.get("email") or "").strip().lower()
         verificado = usuario.get("email_verified") in (True, "true", "True")
         if not email or not verificado:
+            registrar_acesso("entrada_recusada", "sem_email_confirmado")
             return _pagina("Login não concluído", "A conta do Google não tem um e-mail confirmado.", ("/sair", "Entrar com outra conta"), 403)
         if email not in lista:
+            registrar_acesso("entrada_recusada", "fora_da_lista")
             return _sem_acesso(email)
+        registrar_acesso("entrada_aceita")
         session.clear()
         session.permanent = True
         session["email"] = email

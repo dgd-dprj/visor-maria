@@ -360,6 +360,28 @@ class Versoes:
 
 
 @dataclass(frozen=True)
+class AcessoNoDia:
+    """Quantas vezes, num dia, aconteceu um acesso ao Visor: entrada aceita, recusada, ou uma
+    tela aberta (`detalhe` é o endereço da tela, ou o motivo da recusa). Nunca quem foi."""
+
+    dia: date
+    evento: str
+    detalhe: str
+    vezes: int
+
+
+@dataclass(frozen=True)
+class MudancaNaAplicacao:
+    """Um pedido de mudança que entrou na produção de uma aplicação (tela Acessos e mudanças)."""
+
+    aplicacao: str
+    numero: int
+    titulo: str
+    quando: datetime
+    quem: str
+
+
+@dataclass(frozen=True)
 class TokensDoModelo:
     """Tokens de um modelo numa região, pela métrica do Bedrock."""
 

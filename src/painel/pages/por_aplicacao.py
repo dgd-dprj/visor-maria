@@ -16,9 +16,11 @@ se conectarem ao Visor: nenhum número inventado.
 
 from __future__ import annotations
 
+import base64
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from functools import partial
+from html import escape
 from typing import Any, NamedTuple
 
 import dash
@@ -29,7 +31,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import DIAS_DA_SEMANA, MESES, data_curta, numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DAS_APLICACOES, DIAS_DO_REGISTRO
@@ -54,6 +56,7 @@ dash.register_page(__name__, path="/por-aplicacao", name="Por aplicação", orde
 
 TELA = "porapp"
 ID_DO_PERIODO = "porapp-periodo"
+registrar_calendario(ID_DO_PERIODO)
 CLIQUE = "porapp-clique"
 SANKEY = "porapp-sankey"
 filtro_de_dia.registrar(TELA, "A tela toda passa a ser só daquele dia.", "A credencial do Verde e o mapa da Maria seguem com agora.")
@@ -639,62 +642,95 @@ def _rgba(cor: str, alfa: float) -> str:
     return f"rgba({r},{g},{b},{alfa})"
 
 
-def _cor_do_tom(tom: str, c: dict[str, str]) -> str:
-    return {"suave": c["suave"], "dourado": c.get("dourado", c["rosa"])}.get(tom) or c.get(tom) or c["suave"]
+COR_DO_TOM = {"ruim": "#b3261e", "atencao": "#c98a12", "suave": "#6b756f", "dourado": "#9b8748", "bom": "#114e2f", "outro": "#8a948e"}
 
 
-def _figura_do_fluxo(motivos: Counter[str], t: Totais, escolhido: str | None, tema: str | None) -> go.Figure:
-    c = graficos.cores(tema)
-    dourado = c.get("dourado", c["rosa"])
-    itens: list[tuple[str, str, int, str, int]] = []  # (etapa, chave, n, cor, resultado)
+def _itens_do_fluxo(motivos: Counter[str], t: Totais) -> list[tuple[str, str, int, str, int]]:
+    """(etapa, motivo, conversas, cor, resultado), na ordem do desenho: os motivos de cada etapa,
+    do maior para o menor, depois as que pararam e as concluídas. Resultado: 0 atendimento
+    humano, 1 pararam no meio, 2 concluída na Maria."""
+    itens: list[tuple[str, str, int, str, int]] = []
     for etapa in ETAPAS:
         for motivo, n in sorted(motivos.items(), key=lambda par: -par[1]):
             if n and ETAPA_DO_MOTIVO.get(motivo, "Outros motivos") == etapa:
-                itens.append((etapa, motivo, n, _cor_do_tom(TOM_DO_MOTIVO.get(motivo, "dourado"), c), 0))
+                itens.append((etapa, motivo, n, COR_DO_TOM.get(TOM_DO_MOTIVO.get(motivo, "dourado"), "#9b8748"), 0))
     if t.pararam:
-        itens.append(("No meio da conversa", PAROU, t.pararam, c["outro"], 1))
+        itens.append(("No meio da conversa", PAROU, t.pararam, COR_DO_TOM["outro"], 1))
     if t.concluidas:
-        itens.append(("Resposta da Maria", CONCLUIU, t.concluidas, c["bom"], 2))
-    etapas = list(dict.fromkeys(i[0] for i in itens))
-    resultados = [("Atendimento humano", dourado), ("Pararam no meio", c["outro"]), ("Concluída na Maria", c["bom"])]
-    por_resultado = [sum(i[2] for i in itens if i[4] == r) for r in range(3)]
-    total = sum(por_resultado)
-    rotulos = [f"{e} · {numero(sum(i[2] for i in itens if i[0] == e))}" for e in etapas]
-    rotulos += [f"{nome_do_motivo(i[1])} · {numero(i[2])}" for i in itens]
-    rotulos += [f"{nome} · {numero(n)} ({_pc(n, total)}%)" for (nome, _), n in zip(resultados, por_resultado, strict=True)]
-    cores_dos_nos = [dourado] * len(etapas) + [i[3] for i in itens] + [cor for _, cor in resultados]
-    larguras = [0] * len(etapas) + [3 if i[1] == escolhido else 0 for i in itens] + [0] * 3
-    dados_dos_nos = [""] * len(etapas) + [i[1] for i in itens] + [""] * 3
-    origem, destino, valores, cores = [], [], [], []
-    for n, (etapa, _, v, cor, resultado) in enumerate(itens):
-        meio = len(etapas) + n
-        origem += [etapas.index(etapa), meio]
-        destino += [meio, len(etapas) + len(itens) + resultado]
-        valores += [v, v]
-        cores += [_rgba(cor, 0.28), _rgba(cor, 0.28)]
-    x = [0.001] * len(etapas) + [0.5] * len(itens) + [0.999] * 3
-    figura = go.Figure(
-        go.Sankey(
-            arrangement="snap",
-            node={
-                "label": rotulos,
-                "color": cores_dos_nos,
-                "line": {"color": dourado, "width": larguras},
-                "pad": 10,
-                "thickness": 12,
-                "x": x,
-                "customdata": dados_dos_nos,
-                "hovertemplate": "%{label}<extra></extra>",
-            },
-            link={"source": origem, "target": destino, "value": valores, "color": cores, "hovertemplate": "%{target.label}<extra></extra>"},
-            textfont={"color": c["texto"], "size": 12, "family": "Archivo, system-ui, sans-serif"},
+        itens.append(("Resposta da Maria", CONCLUIU, t.concluidas, COR_DO_TOM["bom"], 2))
+    return itens
+
+
+def _desenho_do_fluxo(motivos: Counter[str], t: Totais, escolha: Escolha) -> html.Div:
+    """O fluxo do canvas em três colunas (01/12): onde se decidiu, o que aconteceu e o resultado.
+    Cada linha é um motivo, com a altura pela quantidade; a etapa à esquerda e o resultado à
+    direita cobrem as linhas que são deles. O motivo do meio é botão: filtra a tela toda."""
+    itens = _itens_do_fluxo(motivos, t)
+    total = sum(i[2] for i in itens)
+    linhas = " ".join(f"minmax(32px, {i[2]}fr)" for i in itens)
+    celulas: list[Any] = []
+    # As etapas: um bloco por etapa, nas linhas dos motivos dela.
+    comeco = 0
+    for etapa in dict.fromkeys(i[0] for i in itens):
+        n_linhas = sum(1 for i in itens if i[0] == etapa)
+        soma = sum(i[2] for i in itens if i[0] == etapa)
+        celulas.append(
+            html.Div(
+                [html.Span(etapa), " ", html.Strong(numero(soma))],
+                className="fluxo-etapa",
+                style={"gridColumn": "1", "gridRow": f"{comeco + 1} / span {n_linhas}"},
+            )
         )
+        comeco += n_linhas
+    # Os motivos: a faixa que liga à etapa, o botão e a faixa que liga ao resultado.
+    for linha, (_, motivo, n, cor, _resultado) in enumerate(itens, start=1):
+        faixa = {"gridRow": str(linha), "background": _rgba(cor, 0.22)}
+        celulas.append(html.Div(className="fluxo-faixa", style={**faixa, "gridColumn": "2"}))
+        celulas.append(
+            _botao(
+                "motivo",
+                motivo,
+                [html.Span(nome_do_motivo(motivo)), " ", html.Strong(numero(n))],
+                "fluxo-motivo",
+                escolha.motivo == motivo,
+                f"{nome_do_motivo(motivo)}: {numero(n)} conversas. Clique para ver só este motivo na tela.",
+                style={"gridColumn": "3", "gridRow": str(linha), "background": _rgba(cor, 0.22), "borderLeftColor": cor}
+                | ({"color": cor} if cor == COR_DO_TOM["ruim"] else {}),
+            )
+        )
+        celulas.append(html.Div(className="fluxo-faixa", style={**faixa, "gridColumn": "4"}))
+    # Os resultados: a barra e o número grande, nas linhas dos motivos de cada um.
+    for resultado, (nome, cor) in enumerate((("Atendimento humano", "#9b8748"), ("Pararam no meio", "#8a948e"), ("Concluída na Maria", "#114e2f"))):
+        deste = [linha for linha, i in enumerate(itens, start=1) if i[4] == resultado]
+        if not deste:
+            continue
+        n = sum(itens[linha - 1][2] for linha in deste)
+        vao = f"{deste[0]} / span {len(deste)}"
+        celulas.append(html.Div(className="fluxo-barra", style={"gridColumn": "5", "gridRow": vao, "background": cor}))
+        celulas.append(
+            html.Div(
+                [html.Span(nome, className="fluxo-resultado-nome"), html.Span(f"{numero(n)} · {_pc(n, total)}%", className="fluxo-resultado-numero")],
+                className="fluxo-resultado",
+                style={"gridColumn": "6", "gridRow": vao},
+            )
+        )
+    return html.Div(
+        [
+            html.Div([html.Span("ONDE SE DECIDIU"), html.Span("O QUE ACONTECEU"), html.Span("RESULTADO")], className="fluxo-colunas", **aria(hidden="true")),
+            html.Div(
+                celulas,
+                className="fluxo-grade",
+                # Altura fixa: as linhas em "fr" dividem esta altura pela quantidade de cada motivo.
+                style={"gridTemplateRows": linhas, "height": f"{max(380, len(itens) * 36)}px"},
+                role="group",
+                **aria(label="Fluxo do atendimento: clique num motivo para filtrar"),
+            ),
+        ],
+        className="fluxo-desenho",
     )
-    figura.update_layout(**{**graficos.layout_base(tema), "margin": {"l": 4, "r": 4, "t": 8, "b": 8}}, height=400)
-    return figura
 
 
-def _fluxo_do_atendimento(dados: Leituras, escolha: Escolha, valor: MariaPorHora, recorte: Recorte, tema: str | None) -> html.Section:
+def _fluxo_do_atendimento(dados: Leituras, escolha: Escolha, valor: MariaPorHora, recorte: Recorte) -> html.Section:
     t = _totais(valor, escolha, recorte)
     motivos = _motivos(valor, escolha, recorte)
     total = sum(motivos.values()) + t.pararam + t.concluidas
@@ -702,51 +738,20 @@ def _fluxo_do_atendimento(dados: Leituras, escolha: Escolha, valor: MariaPorHora
         corpo: Any = html.P("Nenhuma conversa terminou neste recorte.", className="texto-vazio")
     else:
         corpo = [
-            html.Div([html.Span("ONDE SE DECIDIU"), html.Span("O QUE ACONTECEU"), html.Span("RESULTADO")], className="porapp-colunas", **aria(hidden="true")),
-            html.Div(
-                dcc.Graph(
-                    id={"tipo": SANKEY, "n": "fluxo"},
-                    figure=_figura_do_fluxo(motivos, t, escolha.motivo, tema),
-                    config={"displayModeBar": False},
-                    className="porapp-sankey grafico-clicavel",
-                ),
-                className="porapp-rolavel",
-            ),
+            html.Div(_desenho_do_fluxo(motivos, t, escolha), className="porapp-rolavel"),
+            html.P("Arraste de lado para ver o fluxo inteiro.", className="so-em-tela-estreita porapp-nota"),
             html.P(
-                "Clique num motivo, no meio, para ver só ele no calendário, no hora a hora e no mapa. Os motivos contam na hora em que a conversa "
-                "terminou; concluídas e paradas, na hora em que começou.",
+                "Motivos contados na hora em que a conversa terminou; concluídas e paradas, na hora em que começou. Clique num motivo para filtrar a tela.",
                 className="porapp-nota",
             ),
-            _lista_do_fluxo(motivos, t, escolha),
         ]
     return quadro(
         "Fluxo do atendimento",
         corpo,
         [dados.horas],
         dados.agora,
-        lateral=html.Span(f"{numero(total)} no recorte", className="porapp-total"),
+        lateral=html.Span(f"{numero(total)} terminadas no recorte", className="porapp-total"),
         classe="porapp-quadro porapp-fluxo",
-    )
-
-
-def _lista_do_fluxo(motivos: Counter[str], t: Totais, escolha: Escolha) -> html.Div:
-    """O mesmo do gráfico em botões: para o teclado e para o leitor de tela."""
-    itens = [*sorted(motivos.items(), key=lambda par: -par[1]), (PAROU, t.pararam), (CONCLUIU, t.concluidas)]
-    return html.Div(
-        [
-            _botao(
-                "motivo",
-                chave,
-                [nome_do_motivo(chave), " ", html.Span(numero(n), className="porapp-n")],
-                "porapp-chip porapp-chip-pequeno",
-                escolha.motivo == chave,
-            )
-            for chave, n in itens
-            if n
-        ],
-        className="porapp-motivos-botoes",
-        role="group",
-        **aria(label="Filtrar por motivo"),
     )
 
 
@@ -825,53 +830,49 @@ def _nos(dados: Leituras) -> list[No]:
     return nos
 
 
-def _figura_do_mapa(nos: list[No], tema: str | None) -> go.Figure:
-    c = graficos.cores(tema)
-    fundo = FUNDO_DO_TEMA.get(tema or graficos.TEMA_PADRAO, "#ffffff")
-    dourado = c.get("dourado", c["rosa"])
-    cor = {"ok": c["bom"], "atencao": c["atencao"], "erro": c["ruim"], "sem": c["suave"]}
+# Os desenhos dentro de cada círculo, os mesmos ícones do canvas (traço de 24 por 24).
+ICONE_DO_NO = {
+    "WhatsApp": "M7.9 20A9 9 0 1 0 4 16.1L2 22Z",
+    "Tykhe": "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
+    "Verde": "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+    "Modelo de IA": "M12 3l1.9 5.8L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.2z",
+    "Banco": "M3 5c0 1.7 4 3 9 3s9-1.3 9-3-4-3-9-3-9 1.3-9 3zM3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3",
+    "Email NUDECON": "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6",
+}
+COR_DO_ESTADO = {"ok": "#114e2f", "atencao": "#c98a12", "erro": "#b3261e", "sem": "#6b756f"}
+LETRA = "Archivo, system-ui, sans-serif"
+MONO = "JetBrains Mono, ui-monospace, monospace"
+
+
+def svg_do_mapa(nos: list[No]) -> str:
+    """O mapa como desenho vetorial (01/12): cabe inteiro em qualquer largura, como no canvas.
+    O gráfico do Plotly que vinha antes travava a proporção e cortava as pontas em caixa estreita."""
     por_nome = {n.nome: n for n in nos}
-    figura = go.Figure()
+    partes = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 380" font-family="{LETRA}">']
     for a, b in (("WhatsApp", "Tykhe"), ("Tykhe", "Maria"), ("Maria", "Verde"), ("Maria", "Modelo de IA"), ("Maria", "Banco"), ("Maria", "Email NUDECON")):
         (x0, y0), (x1, y1), para = POSICAO[a], POSICAO[b], por_nome[b]
-        figura.add_shape(
-            type="line",
-            x0=x0,
-            y0=380 - y0,
-            x1=x1,
-            y1=380 - y1,
-            line={"color": cor[para.estado], "width": 3 if para.estado != "ok" else 2.5, "dash": "dash" if para.estado in ("atencao", "erro") else "solid"},
-            layer="below",
-        )
+        tracejado = ' stroke-dasharray="6 5"' if para.estado in ("atencao", "erro") else ""
+        partes.append(f'<line x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}" stroke="{COR_DO_ESTADO[para.estado]}" stroke-width="2.5"{tracejado}/>')
     for n in nos:
-        maria = n.nome == "Maria"
         x, y = POSICAO[n.nome]
-        figura.add_scatter(
-            x=[x],
-            y=[380 - y],
-            mode="markers",
-            marker={
-                "size": 92 if maria else 52,
-                "color": c["bom"] if maria else fundo,
-                "line": {"color": dourado if maria else cor[n.estado], "width": 4 if maria else 3},
-            },
-            hovertemplate=f"{n.nome}: {n.detalhe}<extra></extra>",
+        nome, detalhe = escape(n.nome), escape(n.detalhe)
+        if n.nome == "Maria":
+            partes.append(f'<circle cx="{x}" cy="{y}" r="44" fill="#114e2f" stroke="#9b8748" stroke-width="4"/>')
+            partes.append(f'<text x="{x}" y="{y + 2}" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">Maria</text>')
+            partes.append(f'<text x="{x}" y="{y + 20}" text-anchor="middle" font-size="12" font-family="{MONO}" fill="#ccc692">{detalhe}</text>')
+            continue
+        cor = COR_DO_ESTADO[n.estado]
+        partes.append(f'<circle cx="{x}" cy="{y}" r="24" fill="#ffffff" stroke="{cor}" stroke-width="2.5"/>')
+        partes.append(
+            f'<path d="{ICONE_DO_NO[n.nome]}" transform="translate({x - 10.8} {y - 10.8}) scale(0.9)" fill="none" stroke="{cor}" '
+            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
         )
-        if maria:
-            figura.add_annotation(x=x, y=380 - y + 8, text="<b>Maria</b>", showarrow=False, font={"size": 18, "color": "#ffffff"})
-            figura.add_annotation(x=x, y=380 - y - 14, text=n.detalhe, showarrow=False, font={"size": 13, "color": "#ccc692", "family": "JetBrains Mono"})
-        else:
-            # O WhatsApp escreve acima: embaixo dele passa a linha até a Tykhe.
-            nome_y, detalhe_y = (380 - y + 62, 380 - y + 44) if n.nome in ACIMA else (380 - y - 44, 380 - y - 62)
-            figura.add_annotation(x=x, y=nome_y, text=f"<b>{n.nome}</b>", showarrow=False, font={"size": 14, "color": c["texto"]})
-            figura.add_annotation(x=x, y=detalhe_y, text=n.detalhe, showarrow=False, font={"size": 12, "color": cor[n.estado], "family": "JetBrains Mono"})
-    figura.update_layout(
-        **{**graficos.layout_base(tema), "margin": {"l": 0, "r": 0, "t": 0, "b": 0}},
-        height=380,
-        xaxis={"visible": False, "range": [0, 470], "fixedrange": True},
-        yaxis={"visible": False, "range": [0, 380], "fixedrange": True, "scaleanchor": "x"},
-    )
-    return figura
+        # O WhatsApp escreve acima: embaixo dele passa a linha até a Tykhe.
+        nome_y, detalhe_y = (y - 46, y - 32) if n.nome in ACIMA else (y + 42, y + 56)
+        partes.append(f'<text x="{x}" y="{nome_y}" text-anchor="middle" font-size="13" font-weight="700" fill="#1a2b22">{nome}</text>')
+        partes.append(f'<text x="{x}" y="{detalhe_y}" text-anchor="middle" font-size="11" font-family="{MONO}" fill="{cor}">{detalhe}</text>')
+    partes.append("</svg>")
+    return "".join(partes)
 
 
 def _mapa(dados: Leituras, tema: str | None) -> html.Section:
@@ -884,15 +885,8 @@ def _mapa(dados: Leituras, tema: str | None) -> html.Section:
         ],
         className="porapp-legenda",
     )
-    corpo = [
-        html.Div(
-            dcc.Graph(figure=_figura_do_mapa(nos, tema), config={"displayModeBar": False, "staticPlot": True}, className="porapp-mapa"),
-            role="img",
-            **aria(label=descricao),
-            className="porapp-rolavel",
-        ),
-        legenda,
-    ]
+    imagem = "data:image/svg+xml;base64," + base64.b64encode(svg_do_mapa(nos).encode()).decode()
+    corpo = [html.Img(src=imagem, alt=descricao, className="porapp-mapa"), legenda]
     return quadro("Mapa da Maria", corpo, dados.do_mapa(), dados.agora, lateral="como cada parte está agora", classe="porapp-quadro porapp-mapa-quadro")
 
 
@@ -1279,7 +1273,7 @@ def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[An
         _filtros(dados, escolha, valor),
         *aviso_dos_logs,
         _medidores(dados, escolha, valor, recorte, base),
-        html.Div([_fluxo_do_atendimento(dados, escolha, valor, recorte, tema), _mapa(dados, tema)], className="porapp-par porapp-par-largo"),
+        html.Div([_fluxo_do_atendimento(dados, escolha, valor, recorte), _mapa(dados, tema)], className="porapp-par porapp-par-largo"),
         html.Div([_calendario(dados, escolha, valor, base, tema), _hora_a_hora(dados, escolha, base)], className="porapp-par"),
         _semana_e_hora(dados, escolha, base),
         _maiores_motivos(dados, escolha, valor, recorte),

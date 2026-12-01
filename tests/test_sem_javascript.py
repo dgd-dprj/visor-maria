@@ -25,7 +25,7 @@ def test_nenhum_arquivo_javascript_ou_typescript() -> None:
 
 
 def test_as_funcoes_de_navegador_sao_funcoes_completas() -> None:
-    for nome in ("ALTERNAR_MENU", "MARCAR_TELA_ATUAL", "ESCOLHER_TEMA", "MOSTRAR_RELOGIO"):
+    for nome in ("ALTERNAR_MENU", "MARCAR_TELA_ATUAL", "ESCOLHER_TEMA"):
         codigo = getattr(navegador, nome).strip()
         assert codigo.startswith("function (") and codigo.endswith("}"), nome
     assert '["claro", "escuro", "noturno"]' in navegador.ESCOLHER_TEMA

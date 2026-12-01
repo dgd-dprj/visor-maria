@@ -179,6 +179,7 @@ def grafico(tela: str, nome: str, figura: go.Figure, classe: str = "grafico", po
         figure=figura,
         config={"displayModeBar": False},
         className=f"{classe} grafico-clicavel",
+        **graficos.responsivo(figura),
     )
 
 
@@ -294,7 +295,8 @@ def terminaram_no_motivo(desfechos: Leitura[list[Desfecho]], motivo: str | None,
 
 def _conteudo(tela: str, f: Filtro) -> Any:
     if f == Filtro():
-        return html.P("Clique num gráfico para ver a tela inteira no que foi clicado: um dia, uma hora ou um resultado.", className="dica-do-filtro")
+        # Sem filtro, nada: o canvas não tem essa linha; o "clique para filtrar" fica no título de cada gráfico (01/12).
+        return None
     filtrado, de_agora = _TEXTOS.get(tela, ("Os quadros ligados ao que foi clicado mostram só isso.", None))
     nome = nome_da_serie(f.serie) if f.serie is not None else ""
     if f.dia is None:

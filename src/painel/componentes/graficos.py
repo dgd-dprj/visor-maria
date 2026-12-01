@@ -12,8 +12,10 @@ então o gráfico é refeito quando o tema muda. Mudou uma, mude a outra.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import plotly.graph_objects as go
+from dash import dcc
 
 from painel.dados.modelo import FUSO
 
@@ -83,6 +85,19 @@ def marcar_corte_de_versao(figura: go.Figure, inicio: datetime, fim: datetime, c
             font={"size": 11, "color": cor},
         )
     return figura
+
+
+def responsivo(figura: go.Figure) -> dict[str, Any]:
+    """O gráfico acompanha a largura da caixa e da janela (30/11: sem isto, ele guarda a largura
+    de quando foi desenhado e vaza da caixa ao mudar a tela). O Dash, com `responsive`, tira a
+    altura da figura: ela vai no estilo da caixa."""
+    altura = figura.layout.height
+    return {"responsive": True, "style": {"height": f"{altura}px", "width": "100%"} if altura else {"width": "100%"}}
+
+
+def caixa(**argumentos: Any) -> dcc.Graph:
+    """Um dcc.Graph que acompanha a largura da caixa (`responsivo`)."""
+    return dcc.Graph(**argumentos, **responsivo(argumentos["figure"]))
 
 
 def layout_base(tema: str | None) -> dict[str, object]:

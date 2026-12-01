@@ -17,7 +17,6 @@ from flask import redirect, request
 from werkzeug.wrappers import Response
 
 from painel import login, navegador
-from painel.componentes.cabecalho import TEMAS
 from painel.componentes.menu import menu
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.telas import aquecer
@@ -41,6 +40,7 @@ PAGINA = (
 {%css%}
 <script>"""
     + navegador.NO_CABECALHO_DA_PAGINA
+    + navegador.GRAFICO_ACOMPANHA_A_CAIXA
     + """</script>
 </head>
 <body>
@@ -109,7 +109,9 @@ if sem_credencial_da_aws():
 app.layout = html.Div(
     [
         dcc.Location(id="url"),
-        dcc.Store(id="tema", storage_type="local"),
+        dcc.Store(id="tela-registrada"),
+        # Um tema só, o claro do canvas (30/11): o seletor saiu. O Store fica, porque os gráficos o leem.
+        dcc.Store(id="tema", data="claro"),
         dcc.Interval(id="relogio", interval=ATUALIZACAO_MS),
         *menu(),
         html.Main(
@@ -120,6 +122,15 @@ app.layout = html.Div(
     ],
     className="moldura",
 )
+
+
+@callback(Output("tela-registrada", "data"), Input("url", "pathname"))
+def registrar_a_tela(caminho: str | None) -> str | None:
+    """Cada tela aberta, para a tela Acessos e mudanças: só o endereço, nunca quem abriu (30/11)."""
+    if caminho and not caminho.startswith(("/login", "/auth", "/sair", "/saiu", "/_")):
+        login.registrar_acesso("tela_aberta", caminho.rstrip("/") or "/")
+    return caminho
+
 
 clientside_callback(
     navegador.ALTERNAR_MENU,
@@ -153,23 +164,6 @@ clientside_callback(
     Output({"tipo": "menu-link", "caminho": ALL}, "className"),
     Input("url", "pathname"),
     State({"tipo": "menu-link", "caminho": ALL}, "id"),
-)
-
-# Os três botões do seletor de tema: o clique grava o tema, e a subida do
-# cabeçalho (botões novos na tela) marca o botão do tema guardado.
-clientside_callback(
-    navegador.ESCOLHER_TEMA,
-    Output("tema", "data"),
-    *(Output(f"tema-{valor}", "className") for valor, _, _ in TEMAS),
-    *(Output(f"tema-{valor}", "aria-pressed") for valor, _, _ in TEMAS),
-    *(Input(f"tema-{valor}", "n_clicks") for valor, _, _ in TEMAS),
-    State("tema", "data"),
-)
-
-clientside_callback(
-    navegador.MOSTRAR_RELOGIO,
-    Output("relogio-texto", "children"),
-    Input("relogio", "n_intervals"),
 )
 
 

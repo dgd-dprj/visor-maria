@@ -305,7 +305,7 @@ def _hora_do_dia(lista: Sequence[Ocorrencia], tema: str | None) -> dcc.Graph:
     # Eixo de números, com o rótulo a cada 3 horas: em texto, o Plotly lia "10h" como data.
     figura.update_xaxes(showgrid=False, fixedrange=True, range=[-0.6, 23.6], tickvals=list(range(0, 24, 3)), ticktext=[f"{h}h" for h in range(0, 24, 3)])
     figura.update_yaxes(showgrid=True, gridcolor=c["grade"], fixedrange=True, rangemode="tozero")
-    return dcc.Graph(figure=figura, config={"displayModeBar": False}, className="grafico")
+    return graficos.caixa(figure=figura, config={"displayModeBar": False}, className="grafico")
 
 
 def _por_tipo(lista: Sequence[Ocorrencia], escolha: Filtro, tema: str | None) -> dcc.Graph:

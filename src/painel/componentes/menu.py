@@ -50,6 +50,9 @@ ENTRADA = (("Todas as aplicações", "Todas as aplicações", "grade"),)
 # As telas do canvas que ainda não foram feitas no Visor: no menu, sem link.
 EM_BREVE = frozenset(
     {
+        # Pedido de 30/11: as duas ficam no menu, mas como "em breve", até virarem telas do canvas.
+        "Atendimento",
+        "Relatório do dia",
         "Skills",
         "Conectores de IA",
         "Acessos e mudanças",
@@ -85,14 +88,33 @@ def _itens(telas: tuple[tuple[str, str, str], ...] = TELAS) -> list[dcc.Link | h
                 )
             )
         else:
-            itens.append(
-                html.Span(
-                    [icone(nome_do_icone), html.Span([rotulo, html.Small("em breve")])],
-                    className="menu-item menu-item-desativado",
-                    **aria(disabled="true"),
-                )
-            )
+            itens.append(_em_breve(rotulo, nome_do_icone))
     return itens
+
+
+def _em_breve(rotulo: str, nome_do_icone: str) -> html.Span:
+    """Item sem link, com a etiqueta "em breve" à direita, como no canvas."""
+    return html.Span(
+        [icone(nome_do_icone), html.Span(rotulo, className="menu-item-rotulo"), html.Small("em breve", className="menu-em-breve")],
+        className="menu-item menu-item-desativado",
+        title="Tela ainda não feita",
+        **aria(disabled="true"),
+    )
+
+
+def conta() -> html.Div:
+    """O pé do menu, como no canvas: com que conta entrou e o botão de sair, sempre. Sem o login
+    (rodando na máquina), o botão abre uma página que explica que não há conta de onde sair."""
+    texto = "Entrou com o Google" if login_ligado() else "Sem login nesta máquina"
+    return html.Div(
+        [
+            html.Span("G", className="menu-conta-inicial", **aria(hidden="true")),
+            html.Span(texto, className="menu-conta-texto"),
+            # Link comum (e não dcc.Link): sair recarrega a página inteira.
+            html.A(icone("sair"), href="/sair", className="menu-sair", title="Sair da conta Google", **aria(label="Sair")),
+        ],
+        className="menu-conta",
+    )
 
 
 def topo_movel() -> html.Div:
@@ -122,11 +144,7 @@ def menu() -> list[html.Div | html.Nav]:
                     className="menu-topo",
                 ),
                 # Notificações: a tela de alertas do canvas ainda não foi feita.
-                html.Span(
-                    [icone("sino"), html.Span(["Notificações", html.Small("em breve")])],
-                    className="menu-item menu-item-desativado",
-                    **aria(disabled="true"),
-                ),
+                html.Div(_em_breve("Notificações", "sino"), className="menu-notificacoes"),
                 # A aplicação aberta; o clique leva a todas as aplicações da DGD.
                 dcc.Link(
                     [
@@ -134,9 +152,9 @@ def menu() -> list[html.Div | html.Nav]:
                         html.Span([html.Span("Maria"), html.Small("trocar de aplicação")], className="menu-app-nome"),
                         icone("trocar"),
                     ],
-                    href="/todas",
+                    href="/",
                     className="menu-app",
-                    id={"tipo": "menu-link", "caminho": "/todas"},
+                    id={"tipo": "menu-link", "caminho": "/"},
                     title="Trocar de aplicação. Aberta: Maria",
                 ),
                 html.Div(
@@ -155,26 +173,9 @@ def menu() -> list[html.Div | html.Nav]:
                     )
                     for visao, rotulo, telas in VISOES
                 ),
-                html.Div(
-                    [
-                        html.P([html.Span(className="ponto tom-bom"), "ao vivo"], className="ao-vivo"),
-                        html.P(id="relogio-texto", className="relogio-texto"),
-                        html.P("atualiza a cada minuto", className="relogio-texto"),
-                        # Link comum (e não dcc.Link): sair recarrega a página inteira.
-                    ],
-                    className="menu-relogio",
-                ),
-                # Link comum (e não dcc.Link): sair recarrega a página inteira.
-                html.Div(
-                    [
-                        html.Span("G", className="menu-conta-inicial", **aria(hidden="true")),
-                        html.Span("Entrou com o Google", className="menu-conta-texto"),
-                        html.A(icone("sair"), href="/sair", className="menu-sair", **aria(label="Sair")),
-                    ],
-                    className="menu-conta",
-                )
-                if login_ligado()
-                else None,
+                # O relógio "ao vivo" saiu (30/11): o canvas não tem; as telas seguem se
+                # atualizando a cada minuto pelo dcc.Interval "relogio".
+                conta(),
             ],
             id="menu",
             className="menu",

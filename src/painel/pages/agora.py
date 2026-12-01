@@ -75,7 +75,7 @@ from painel.dados.modelo import (
 )
 from painel.dados.telas import LeiturasDaAgora, dias_passados, ler_agora, ler_ja, montar_ja, preparar
 
-dash.register_page(__name__, path="/", name="Agora", order=0, title="Agora · Visor Maria")
+dash.register_page(__name__, path="/agora", name="Agora", order=0, title="Agora · Visor Maria")
 
 
 # ── Indicadores ───────────────────────────────────────────────────────────

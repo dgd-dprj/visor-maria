@@ -17,6 +17,7 @@ from typing import Protocol
 from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
     QA,
+    AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -43,6 +44,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    MudancaNaAplicacao,
     MudancaNaIA,
     OcorrenciasDoPeriodo,
     Origem,
@@ -481,6 +483,31 @@ def fonte_saude_do_modelo() -> Fonte:
     )
 
 
+# O log do próprio Visor, em São Paulo (infra/painel/ec2.tf).
+GRUPO_DO_PAINEL = "/visor-maria/painel"
+REGIAO_DO_PAINEL = "sa-east-1"
+# Os repositórios das aplicações que já publicam por pedido de mudança na main.
+REPOSITORIOS = {"Maria": "dgd-dprj/maria-langgraph-pp", "Visor": "dgd-dprj/visor-maria"}
+
+
+def fonte_acessos() -> Fonte:
+    return Fonte(
+        curto="log do Visor",
+        nome=f"Entradas no Visor (aceitas e recusadas) e telas abertas, por dia, nos últimos {DIAS_DO_REGISTRO} dias; só a contagem, sem identificar ninguém",
+        identificador=f"{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas visor_acesso (evento e detalhe)",
+        atraso="segundos",
+    )
+
+
+def fonte_mudancas_nas_aplicacoes() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome=f"Pedidos de mudança que entraram na produção de cada aplicação, nos últimos {DIAS_DO_REGISTRO} dias",
+        identificador="GitHub, " + " e ".join(REPOSITORIOS.values()) + ": pedidos fechados na main",
+        atraso="minutos",
+    )
+
+
 def fonte_versoes() -> Fonte:
     return Fonte(
         curto="GitHub",
@@ -768,6 +795,10 @@ class FonteDeDados(Protocol):
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]: ...
 
     def versoes(self) -> Leitura[Versoes]: ...
+
+    def acessos(self) -> Leitura[list[AcessoNoDia]]: ...
+
+    def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]: ...
 
     def resumo_do_periodo(self, origem: Origem, dia: date | None = None) -> Leitura[ResumoDoPeriodo]: ...
 

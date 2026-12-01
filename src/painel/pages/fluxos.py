@@ -281,7 +281,7 @@ def _triagem(d: LeiturasDosFluxos, tema: str | None, escolha: Filtro) -> html.Se
 
 def graficos_sem_clique(figura: go.Figure) -> dcc.Graph:
     """Um gráfico que não filtra: o que ele mostra não é dia, hora nem categoria da tela."""
-    return dcc.Graph(figure=figura, config={"displayModeBar": False}, className="grafico")
+    return graficos.caixa(figure=figura, config={"displayModeBar": False}, className="grafico")
 
 
 # ── Onde as conversas param ───────────────────────────────────────────────

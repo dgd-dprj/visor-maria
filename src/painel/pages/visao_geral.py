@@ -28,8 +28,8 @@ from dash import Input, Output, callback, dcc, html
 from painel import aplicacoes, periodo
 from painel.aplicacoes import ESTADOS, ICONES, NOMES, ORDEM, TIPOS, Cartao, Leituras, codigo, ler
 from painel.componentes import filtro_de_dia, graficos
-from painel.componentes.blocos import Pendencia, Valor, aria, icone, indicador, lista_de_fontes, nota_de_fonte, reservado, texto_de_falha
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.blocos import Valor, aria, icone, indicador, lista_de_fontes, texto_de_falha
+from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import numero
 from painel.dados.fontes import DIAS_DAS_APLICACOES, DIAS_DO_REGISTRO
 from painel.dados.modelo import (
@@ -41,6 +41,7 @@ from painel.dados.modelo import (
 dash.register_page(__name__, path="/visao-geral", name="Visão geral", order=0, title="Visão geral · Visor")
 
 ID_DO_PERIODO = "geral-periodo"
+registrar_calendario(ID_DO_PERIODO)
 TELA = "geral"
 FILTRADO = "Os números da Maria passam a ser só daquele dia."
 DE_AGORA = "As outras aplicações seguem com os últimos 7 dias, e a API, o banco e o Verde, com agora."
@@ -136,10 +137,16 @@ def _resumo(dados: Leituras, lista: Sequence[Cartao]) -> html.Div:
     def nomes(*estados: str) -> str:
         return ", ".join(NOMES[c.chave] for c in lista if c.estado in estados) or "nenhuma"
 
-    custo = reservado(
-        "Gasto da conta",
-        [Pendencia("Ler o custo da conta", "O gasto de todas as aplicações juntas vem do Cost Explorer, que espera a leitura ser aprovada.", "Ícaro decide")],
-        "Cost Explorer, ainda sem leitura",
+    # O cartão dourado do canvas. Sem o Cost Explorer (decisão de 30/11), o gasto da conta
+    # inteira não é lido: o cartão diz isso e leva ao custo que o Visor mede, o da IA.
+    custo = html.Section(
+        [
+            html.P("Gasto da conta", className="indicador-rotulo"),
+            html.P("sem leitura", className="indicador-valor tom-neutro geral-gasto-valor"),
+            html.P(["A fatura da AWS não é lida. ", dcc.Link("O custo da IA está em Custos", href="/custos")], className="indicador-legenda"),
+            html.P("fatura da AWS, ainda sem leitura", className="fonte-curta"),
+        ],
+        className="indicador reservado geral-gasto",
     )
     return html.Div(
         [
@@ -197,17 +204,11 @@ def _cartao(dados: Leituras, c: Cartao) -> html.Article:
                 ],
                 className="geral-numeros" + (" geral-numeros-maria" if c.chave == "maria" else ""),
             ),
+            # Como no canvas (01/12): os números, uma frase e o botão; as checagens de cada recurso
+            # ficam na tela da aplicação. Fica só o gráfico de dias da Maria: é o que filtra a tela por dia.
             c.extra,
-            html.Ul(
-                [
-                    html.Li([html.Span(className=f"geral-check geral-check-{s}"), html.Strong(codigo(nome)), " ", *codigo(detalhe)])
-                    for s, nome, detalhe in c.checagens
-                ],
-                className="geral-checagens",
-            ),
             html.P(codigo(c.frase), className="geral-frase"),
             _ir(c.chave, [f"Abrir {NOMES[c.chave]}", icone("encaminhar")], "geral-abrir"),
-            nota_de_fonte(c.leituras, dados.agora),
         ],
         className=f"geral-cartao geral-borda-{c.estado}",
         **aria(label=NOMES[c.chave]),
@@ -228,18 +229,22 @@ def corpo(dados: Leituras, tema: str | None = None) -> list[Any]:
                 html.Header(
                     [
                         html.H2("Aplicações"),
-                        html.P(f"cada cartão abre a tela da aplicação · as outras, nos últimos {DIAS_DAS_APLICACOES} dias", className="quadro-lateral"),
+                        html.P("cada cartão abre a tela da aplicação", className="geral-secao-dica"),
+                        html.Span(f"as outras: últimos {DIAS_DAS_APLICACOES} dias", className="geral-secao-etiqueta"),
                     ],
-                    className="quadro-topo",
+                    className="geral-secao-topo",
                 ),
                 html.Div([_cartao(dados, c) for c in lista], className="geral-cartoes"),
             ],
-            className="todas-outras",
+            className="geral-secao",
         ),
         html.Section(
             [
                 html.Header(
-                    [html.H2("Na conta, sem uso"), html.P("não são de nenhuma das cinco aplicações · candidatos a revisão", className="quadro-lateral")],
+                    [
+                        html.H2(f"Na conta, sem uso nos últimos {DIAS_DAS_APLICACOES} dias"),
+                        html.P("não pertencem a nenhuma das 5 aplicações · candidatos a revisão", className="quadro-lateral"),
+                    ],
                     className="quadro-topo",
                 ),
                 html.Div([html.Span([html.Code(nome), html.Span(detalhe)], className="geral-parado") for nome, detalhe in PARADOS], className="geral-parados"),

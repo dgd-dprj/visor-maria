@@ -30,6 +30,9 @@ data "aws_iam_policy_document" "painel" {
       "arn:aws:logs:*:${local.conta}:log-group:/ecs/maria-langgraph-pp*:*",
       "arn:aws:logs:*:${local.conta}:log-group:/ecs/visor-maria/renovador",
       "arn:aws:logs:*:${local.conta}:log-group:/ecs/visor-maria/renovador:*",
+      # O próprio log do painel: os acessos contados (tela Acessos e mudanças, 30/11).
+      "${aws_cloudwatch_log_group.painel.arn}",
+      "${aws_cloudwatch_log_group.painel.arn}:*",
     ]
   }
 

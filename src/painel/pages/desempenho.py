@@ -20,6 +20,7 @@ fictícias, entre colchetes: nada vem de uma conversa real (regra 4).
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from functools import partial
 from typing import Any, NamedTuple
@@ -32,7 +33,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
 from painel.componentes.conversas import Dia
 from painel.componentes.conversas import dia_de as _dia_de
 from painel.componentes.conversas import dias_do_verde_recusando as _dias_do_verde_recusando
@@ -66,6 +67,7 @@ dash.register_page(__name__, path="/desempenho", name="Desempenho do atendimento
 
 TELA = "desempenho"
 ID_DO_PERIODO = "desemp-periodo"
+registrar_calendario(ID_DO_PERIODO)
 CLIQUE = "desemp-clique"
 filtro_de_dia.registrar(TELA, "Os indicadores, os motivos e o funil passam a ser só daquele dia.", "As regras do atendimento seguem com hoje e os 30 dias.")
 
@@ -826,6 +828,17 @@ def _detalhe(motivo: str, n: int, total: int, serie: dict[date, int], dias: list
     return html.Div(partes, className="desemp-detalhe", **aria(live="polite"))
 
 
+def _minibarras(por_dia: dict[date, int], dias: Sequence[date], tom: str) -> html.Span:
+    """O motivo dia a dia, em barrinhas ao lado do número, como no canvas (01/12). Só desenho:
+    o número de cada dia aparece no detalhe do motivo, ao clicar."""
+    maior = max((por_dia.get(d, 0) for d in dias), default=0) or 1
+    return html.Span(
+        [html.Span(className=f"fundo-{tom}", style={"height": f"{max(6, round(100 * por_dia.get(d, 0) / maior)) if por_dia.get(d) else 0}%"}) for d in dias],
+        className="desemp-minibarras",
+        **aria(hidden="true"),
+    )
+
+
 def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
     total_por_motivo, serie = _contagens(dados, escolha, valor)
     dias = _dias_do_recorte(dados, escolha)
@@ -887,6 +900,7 @@ def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Sec
                 ),
                 html.Span(numero(total_por_motivo[m]), className="desemp-motivo-n"),
                 html.Span(_parte(total_por_motivo[m], total), className="desemp-motivo-pc"),
+                _minibarras(serie[m], dias, GRUPOS[grupo_do(m)][1]),
             ],
             "desemp-motivo",
             m == motivo,

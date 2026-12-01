@@ -125,6 +125,8 @@ CONSULTAS: dict[str, Consulta] = {
     "uso_da_ia": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
     "saude_do_modelo": Consulta("os 14 dias até hoje, de 0h do primeiro até agora", CINCO_MINUTOS),
     "mudancas_na_ia": Consulta("os 30 commits mais novos em src/maria/ia, na develop", CINCO_MINUTOS),
+    "acessos": Consulta("os 30 dias até agora, por dia", CINCO_MINUTOS),
+    "mudancas_nas_aplicacoes": Consulta("os pedidos que entraram na main nos últimos 30 dias", CINCO_MINUTOS),
     "versoes": Consulta("os ramos agora, as publicações dos últimos 30 dias e os pedidos abertos", CINCO_MINUTOS),
     # Fluxos: os detalhes em 7 dias, ou no dia ou hora escolhidos.
     "conversas_por_fluxo": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),

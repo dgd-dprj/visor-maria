@@ -26,26 +26,37 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import (
-    Pendencia,
     Valor,
     aria,
     celula_de_leitura,
     icone,
     indicador,
     lista_de_fontes,
+    nota_de_fonte,
     ponto,
-    quadro,
-    reservado,
     texto_de_falha,
 )
 from painel.componentes.cabecalho import cabecalho
 from painel.componentes.filtro_de_dia import Filtro
-from painel.componentes.formato import contagem, data_curta, numero
+from painel.componentes.formato import contagem, data_curta, dinheiro, numero
 from painel.dados import obter_fonte
-from painel.dados.modelo import FUSO, Alarme, Ambiente, ContagemPorDia, Credencial, DiaDoVerde, Estado, EstadoDoAlarme, Leitura, ResumoDoDia
+from painel.dados.modelo import (
+    FUSO,
+    Alarme,
+    Ambiente,
+    ContagemPorDia,
+    Credencial,
+    DiaDoVerde,
+    Estado,
+    EstadoDoAlarme,
+    GastoDeIA,
+    Leitura,
+    ResumoDoDia,
+)
 from painel.dados.telas import dias_passados, ler_ja, preparar
+from painel.precos import total
 
-dash.register_page(__name__, path="/todas", name="Todas as aplicações", order=-1, title="Todas as aplicações · Visor")
+dash.register_page(__name__, path="/", name="Todas as aplicações", order=-1, title="Todas as aplicações · Visor")
 
 TELA = "todas"
 FILTRADO = "No cartão da Maria, as conversas e o Verde passam a ser daquele dia."
@@ -108,9 +119,10 @@ class Leituras(NamedTuple):
     resumo: Leitura[ResumoDoDia]
     por_dia: Leitura[list[ContagemPorDia]]
     verde: list[Leitura[list[DiaDoVerde]]]
+    gasto: Leitura[GastoDeIA]
 
     def todas(self) -> list[Leitura[Any]]:
-        return [self.alarmes, *self.credenciais.values(), self.resumo, self.por_dia, *self.verde]
+        return [self.alarmes, *self.credenciais.values(), self.resumo, self.por_dia, *self.verde, self.gasto]
 
 
 def _meses(dia: date) -> list[date]:
@@ -128,6 +140,7 @@ def ler(escolha: Filtro) -> Leituras:
     resumo = ler_ja(lambda: fonte.resumo_do_dia(Ambiente.PRODUCAO, None if dia == agora.date() else dia))
     por_dia = ler_ja(lambda: fonte.atendimentos_por_dia(Ambiente.PRODUCAO))
     verde = [ler_ja(partial(fonte.verde_do_mes, Ambiente.PRODUCAO, m)) for m in _meses(agora.date())]
+    gasto = ler_ja(partial(fonte.gasto_do_mes, agora.date().replace(day=1)))
     return Leituras(
         agora=agora,
         dia=dia,
@@ -137,6 +150,7 @@ def ler(escolha: Filtro) -> Leituras:
         resumo=resumo.result(),
         por_dia=por_dia.result(),
         verde=[f.result() for f in verde],
+        gasto=gasto.result(),
     )
 
 
@@ -181,23 +195,16 @@ def _resumo(dados: Leituras) -> html.Div:
         primeira = min(c.valida_ate for c in lista)
         return Valor(numero(len(lista)), "atencao", legenda=f"credencial do Verde, a primeira em {data_curta(primeira)}")
 
-    custo = reservado(
-        "Custo do mês na AWS",
-        [
-            Pendencia(
-                "Ler o custo da conta",
-                "O custo vem do Cost Explorer, que lê a conta inteira, com os outros projetos. Com a leitura aprovada, o total e a previsão aparecem aqui.",
-                "Ícaro decide (README, Permissões, item 3)",
-            )
-        ],
-        "Cost Explorer, ainda sem leitura",
-    )
+    def custo() -> Valor:
+        # A IA é o que o Visor mede; o resto da conta espera a leitura da fatura (decisão de 30/11).
+        return Valor(dinheiro(total(dados.gasto.valor)) if dados.gasto.valor else "US$ 0,00", legenda="a conta inteira espera a leitura da fatura")
+
     return html.Div(
         [
             _conectadas(),
             indicador("Avisos ativos", "sino", [dados.alarmes], avisos, "Nenhum alarme lido.", dados.agora),
             indicador("Vencem em 30 dias", "chave", list(dados.credenciais.values()), vencem, "Nenhuma conferência da credencial.", dados.agora),
-            custo,
+            indicador("Custo da IA no mês", "carteira", [dados.gasto], custo, "Nenhum gasto de IA neste mês.", dados.agora),
         ],
         className="grade-indicadores todas-resumo",
     )
@@ -211,26 +218,41 @@ def _recusas_por_dia(dados: Leituras) -> dict[date, int]:
     return {d.dia: d.recusadas for leitura in dados.verde if leitura.estado is Estado.OK for d in leitura.valor or [] if d.recusadas}
 
 
+# As cores do cartão da Maria no canvas: o fundo verde escuro, a curva dourada e o vermelho
+# dos dias em que o Verde recusou a credencial.
+DOURADO_CLARO = "#ccc692"
+TEXTO_NO_VERDE = "#b5c4ba"
+
+
 def _figura(dados: Leituras, dias: list[ContagemPorDia], tema: str | None) -> go.Figure:
-    c = graficos.cores(tema)
     recusas = _recusas_por_dia(dados)
     meio_dia = [datetime.combine(d.dia, time(12), tzinfo=FUSO) for d in dias]
-    cores = [c["ruim"] if recusas.get(d.dia) else c["bom"] for d in dias]
     notas = [f" · o Verde recusou {numero(recusas[d.dia])}" if recusas.get(d.dia) else "" for d in dias]
     figura = go.Figure()
-    figura.add_bar(
+    for d in dias:
+        if recusas.get(d.dia):
+            inicio = datetime.combine(d.dia, time(), tzinfo=FUSO)
+            figura.add_vrect(x0=inicio, x1=inicio + timedelta(days=1), fillcolor="rgba(240,110,95,0.55)", layer="below", line_width=0)
+    figura.add_scatter(
         x=meio_dia,
         y=[d.comecaram for d in dias],
-        marker_color=cores,
+        mode="lines+markers",
+        line={"color": DOURADO_CLARO, "width": 2, "shape": "spline", "smoothing": 0.6},
+        marker={"size": 5, "color": DOURADO_CLARO},
+        fill="tozeroy",
+        fillcolor="rgba(204,198,146,0.18)",
         customdata=notas,
         hovertemplate="%{x|%d/%m}: %{y} conversas%{customdata}<extra></extra>",
     )
     figura.update_layout(
-        **graficos.layout_base(tema),
-        barcornerradius=2,
-        height=120,
-        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m"},
-        yaxis={"visible": False, "fixedrange": True},
+        **{
+            **graficos.layout_base(tema),
+            "font": {"family": "Archivo, system-ui, sans-serif", "color": TEXTO_NO_VERDE, "size": 11},
+            "margin": {"l": 0, "r": 0, "t": 6, "b": 0},
+        },
+        height=96,
+        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m", "color": TEXTO_NO_VERDE},
+        yaxis={"visible": False, "fixedrange": True, "rangemode": "tozero"},
     )
     return figura
 
@@ -282,7 +304,9 @@ def _situacao_da_maria(dados: Leituras) -> Any:
 
 
 def _cartao_da_maria(dados: Leituras, escolhida: str | None) -> html.Section:
-    corpo = html.Div(
+    """O cartão em destaque do canvas: a única aplicação conectada, em verde escuro."""
+    leituras: list[Leitura[Any]] = [dados.resumo, dados.credenciais[Ambiente.PRODUCAO], dados.por_dia, *dados.verde, dados.alarmes]
+    return html.Section(
         [
             html.Div(
                 [
@@ -301,7 +325,7 @@ def _cartao_da_maria(dados: Leituras, escolhida: str | None) -> html.Section:
                 className="todas-maria-topo",
             ),
             _numeros_da_maria(dados),
-            dcc.Link([html.Span("Abrir a Maria"), icone("encaminhar")], href="/", className="botao-primario todas-abrir"),
+            dcc.Link([html.Span("Abrir a Maria"), icone("encaminhar")], href="/gestao/maria", className="todas-abrir"),
             html.Div(
                 [
                     html.Div(conteudo_do_grafico(dados, None), id="todas-grafico"),
@@ -309,14 +333,14 @@ def _cartao_da_maria(dados: Leituras, escolhida: str | None) -> html.Section:
                         f"conversas por dia, produção, últimos {DIAS_DO_GRAFICO} dias · em vermelho, os dias em que o Verde recusou consultas · clique num dia para filtrar",
                         className="todas-grafico-legenda",
                     ),
+                    nota_de_fonte(leituras, dados.agora),
                 ],
                 className="todas-grafico",
             ),
         ],
-        className="todas-maria" + (" escolhida" if escolhida == "Maria" else ""),
+        className="todas-heroi" + (" escolhida" if escolhida == "Maria" else ""),
+        **aria(label="Aplicação conectada: Maria"),
     )
-    leituras: list[Leitura[Any]] = [dados.resumo, dados.credenciais[Ambiente.PRODUCAO], dados.por_dia, *dados.verde, dados.alarmes]
-    return quadro("Aplicação conectada", corpo, leituras, dados.agora, lateral="a única ligada ao Visor por enquanto", classe="todas-conectada")
 
 
 # ── As outras aplicações e a cobertura (cadastro do Visor) ───────────────────

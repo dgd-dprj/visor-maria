@@ -193,7 +193,7 @@ def _indicadores(dados: Leituras) -> html.Section:
         do_dia = dados.dias.get(dados.dia)
         if do_dia is not None and do_dia.estado is Estado.OK and do_dia.valor is not None:
             cartoes.insert(0, cartao(f"IA EM {dados.dia:%d/%m}", dinheiro(total(do_dia.valor)), "o dia escolhido no ritmo do mês", [do_dia]))
-    return html.Section(cartoes, className="app-numeros", **aria(label="Indicadores de custo"))
+    return html.Section(cartoes, className="app-numeros custos-numeros", **aria(label="Indicadores de custo"))
 
 
 # ── Os quadros ───────────────────────────────────────────────────────────────
@@ -293,34 +293,46 @@ def _por_modelo(dados: Leituras) -> html.Section:
         )
         return quadro("Inteligência artificial por uso", corpo, [mes], dados.agora, classe="porapp-quadro")
     g = mes.valor
-    linhas = []
-    for m in sorted(
-        g.modelos,
-        key=lambda t: (
-            -((t.entrada * PRECOS[(t.regiao, t.modelo)].entrada + t.saida * PRECOS[(t.regiao, t.modelo)].saida) if (t.regiao, t.modelo) in PRECOS else 0)
-        ),
-    ):
+    # A tabela do canvas (01/12): uso, região, tokens lidos e escritos, o custo de cada parte e
+    # o total com a barra (verde o lido, dourado o escrito).
+    usos = []
+    for m in g.modelos:
         preco = PRECOS.get((m.regiao, m.modelo))
-        if preco is None:
+        if preco is None or not (m.entrada or m.saida):
             continue
-        custo = (m.entrada * preco.entrada + m.saida * preco.saida) / 1_000_000
-        if custo < 0.005 and not (m.entrada or m.saida):
-            continue
-        linhas.append(
-            html.Div(
-                [
-                    html.Div(
+        usos.append((preco, m, m.entrada * preco.entrada / 1_000_000, m.saida * preco.saida / 1_000_000))
+    usos.sort(key=lambda u: -(u[2] + u[3]))
+    maior = max((lido + escrito for _, _, lido, escrito in usos), default=0.0) or 1.0
+    cabeca = html.Tr([html.Th(t, scope="col") for t in ("Uso", "Região", "Tokens lidos", "Tokens escritos", "Custo lido", "Custo escrito", "Total")])
+    linhas = [
+        html.Tr(
+            [
+                html.Th(preco.papel, scope="row"),
+                html.Td(REGIAO_EM_PALAVRAS.get(m.regiao, m.regiao), className="custos-regiao"),
+                html.Td(numero(m.entrada), className="numero"),
+                html.Td("—" if preco.busca else numero(m.saida), className="numero"),
+                html.Td(dinheiro(lido), className="numero"),
+                html.Td("—" if preco.busca else dinheiro(escrito), className="numero"),
+                html.Td(
+                    html.Span(
                         [
-                            html.Strong(f"{preco.papel} ({REGIAO_EM_PALAVRAS.get(m.regiao, m.regiao)})"),
-                            html.Span(f"{numero(m.entrada)} tokens lidos" + ("" if preco.busca else f" e {numero(m.saida)} escritos"), className="tom-suave"),
+                            html.Span(
+                                [
+                                    html.Span(className="fundo-bom", style={"width": f"{100 * lido / maior:.1f}%"}),
+                                    html.Span(className="fundo-dourado", style={"width": f"{100 * escrito / maior:.1f}%"}),
+                                ],
+                                className="custos-total-barra",
+                                **aria(hidden="true"),
+                            ),
+                            html.Strong(dinheiro(lido + escrito)),
                         ],
-                        className="custos-uso-nome",
-                    ),
-                    html.Span(dinheiro(custo), className="custos-uso-valor"),
-                ],
-                className="custos-uso",
-            )
+                        className="custos-total",
+                    )
+                ),
+            ]
         )
+        for preco, m, lido, escrito in usos
+    ]
     p = parcelas(g)
     soma = total(g)
     partes = html.Div(
@@ -342,7 +354,8 @@ def _por_modelo(dados: Leituras) -> html.Section:
         ],
         className="porapp-legenda",
     )
-    corpo = [partes, html.Div(linhas, className="custos-usos")]
+    tabela = html.Div(html.Table([html.Thead(cabeca), html.Tbody(linhas)], className="tabela custos-tabela"), className="tabela-rolavel")
+    corpo = [partes, tabela]
     if not g.modelos:
         corpo.append(html.P("Este mês foi lido antes do detalhe por modelo: o gasto aparece todo pelo preço da Virgínia.", className="porapp-nota"))
     faltam = sem_preco(g)
@@ -391,13 +404,19 @@ def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[An
     topo = [_abas(escolha), _indicadores(dados)]
     if escolha.app != "todas":
         return [*topo, *_da_aplicacao(dados, escolha.app), _ritmo(dados, tema)]
+    # A ordem do canvas, com o que o Visor lê primeiro (01/12): o ritmo e os 12 meses, a IA por
+    # uso em tabela, e no fim o que espera a fatura (para onde vai o dinheiro e os bancos).
     return [
         *topo,
-        html.Div(
-            [reservado("Para onde vai o dinheiro", [FATURA], "fatura da AWS, ainda sem leitura"), _por_modelo(dados)], className="porapp-par result-par-igual"
-        ),
         html.Div([_ritmo(dados, tema), _doze_meses(dados, escolha)], className="porapp-par result-par-igual"),
-        reservado("Bancos de dados", [FATURA], "fatura da AWS, ainda sem leitura"),
+        _por_modelo(dados),
+        html.Div(
+            [
+                reservado("Para onde vai o dinheiro", [FATURA], "fatura da AWS, ainda sem leitura"),
+                reservado("Bancos de dados", [FATURA], "fatura da AWS, ainda sem leitura"),
+            ],
+            className="porapp-par result-par-igual",
+        ),
     ]
 
 

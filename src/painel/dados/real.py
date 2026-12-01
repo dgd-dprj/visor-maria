@@ -54,6 +54,7 @@ from painel.dados.modelo import (
     FUSO,
     PREFIXO_DOS_ALARMES,
     QA,
+    AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -87,6 +88,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    MudancaNaAplicacao,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
@@ -1820,6 +1822,43 @@ class FonteReal:
             ]
 
         return self._ler(fontes.fonte_saude_do_modelo(), gerar)
+
+    def acessos(self) -> Leitura[list[AcessoNoDia]]:
+        """Os acessos contados no log do próprio Visor (login.registrar_acesso): só evento e
+        detalhe, nunca quem foi."""
+
+        def gerar(agora: datetime) -> list[AcessoNoDia] | None:
+            inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
+            linhas = self._consultar_em(
+                fontes.REGIAO_DO_PAINEL,
+                [fontes.GRUPO_DO_PAINEL],
+                inicio,
+                agora,
+                'filter @message like /visor_acesso evento=/ | parse @message "visor_acesso evento=* detalhe=*" as evento, detalhe'
+                " | stats count(*) as n by datefloor(@timestamp - 3h, 1d) as dia, evento, detalhe",
+                LIMITE_POR_HORA,
+            )
+            acessos = [
+                AcessoNoDia(date.fromisoformat(linha["dia"][:10]), linha.get("evento", "").strip(), linha.get("detalhe", "").strip(), _inteiro(linha, "n"))
+                for linha in linhas
+                if linha.get("dia") and linha.get("evento")
+            ]
+            return sorted(acessos, key=lambda a: (a.dia, a.evento, a.detalhe)) or None
+
+        return self._ler(fontes.fonte_acessos(), gerar)
+
+    def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]:
+        def gerar(agora: datetime) -> list[MudancaNaAplicacao] | None:
+            mudancas = []
+            for aplicacao, repositorio in fontes.REPOSITORIOS.items():
+                github = self._github if repositorio == REPOSITORIO else GitHub(repositorio)
+                fechados = github.json("pulls", {"state": "closed", "base": "main", "sort": "updated", "direction": "desc", "per_page": 50})
+                for p in fechados:
+                    if p.get("merged_at") and _hora_do_github(p["merged_at"]) >= agora - timedelta(days=fontes.DIAS_DO_REGISTRO):
+                        mudancas.append(MudancaNaAplicacao(aplicacao, p["number"], p["title"][:160], _hora_do_github(p["merged_at"]), p["user"]["login"]))
+            return sorted(mudancas, key=lambda m: m.quando, reverse=True) or None
+
+        return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
 
     def versoes(self) -> Leitura[Versoes]:
         """Os 3 ramos da Maria (GitLab Flow: develop, staging e main), o que espera para subir,

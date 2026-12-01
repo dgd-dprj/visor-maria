@@ -24,7 +24,7 @@ from typing import Any
 
 import dash
 import plotly.graph_objects as go
-from dash import Input, Output, callback, dcc, html
+from dash import Input, Output, callback, html
 from dash.exceptions import PreventUpdate
 
 from painel import gasto, lateral
@@ -41,7 +41,7 @@ from painel.componentes.blocos import (
     selo,
     texto_de_falha,
 )
-from painel.componentes.cabecalho import cabecalho, filtro_de_ambiente, filtro_de_periodo
+from painel.componentes.cabecalho import cabecalho, filtro_de_ambiente, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import MESES, data_curta, dia_da_semana_e_data, dinheiro, numero
 from painel.dados.fontes import DIAS_DO_REGISTRO, REGISTRO_DO
 from painel.dados.modelo import (
@@ -73,6 +73,7 @@ from painel.precos import NOME_DA_PARCELA, NOME_DOS_SERVIDORES, PRECOS, SAO_PAUL
 dash.register_page(__name__, path="/aplicacao", name="Custos da Aplicação", order=5, title="Custos da Aplicação · Visor Maria")
 
 ID_DO_PERIODO = "aplicacao-periodo"
+registrar_calendario(ID_DO_PERIODO)
 ID_DO_AMBIENTE = "aplicacao-ambiente"
 ID_DOS_DIAS = "aplicacao-grafico-dias"
 ID_DOS_MESES = "aplicacao-grafico-meses"
@@ -296,7 +297,7 @@ def _grafico(id_: str, leitura: Leitura[list[GastoDeIA]], desenhar: Any, vazio: 
         return [texto_de_falha(leitura)]
     if not leitura.valor or not any(total(g) for g in leitura.valor):
         return [html.P(vazio, className="texto-vazio")]
-    return [dcc.Graph(id=id_, figure=desenhar(leitura.valor), config={"displayModeBar": False}, className="grafico grafico-clicavel"), _legenda()]
+    return [graficos.caixa(id=id_, figure=desenhar(leitura.valor), config={"displayModeBar": False}, className="grafico grafico-clicavel"), _legenda()]
 
 
 def _quadro_dos_dias(dados: LeiturasDaAplicacao, tema: str | None) -> html.Section:
@@ -562,7 +563,9 @@ def _de_quem(dados: LeiturasDaAplicacao, tema: str | None) -> html.Section:
             )
         ]
     corpo = [
-        dcc.Graph(id=ID_DE_QUEM, figure=_figura_de_quem(divididos, set(periodo), tema), config={"displayModeBar": False}, className="grafico grafico-clicavel"),
+        graficos.caixa(
+            id=ID_DE_QUEM, figure=_figura_de_quem(divididos, set(periodo), tema), config={"displayModeBar": False}, className="grafico grafico-clicavel"
+        ),
         html.Div(
             [
                 html.Span([html.Span(className="legenda-cor tom-bom"), "conversas da Maria"]),
@@ -929,7 +932,7 @@ def _humano(dados: LeiturasDaAplicacao, tema: str | None) -> list[Any]:
     dia_a_dia = quadro(
         titulo,
         [
-            dcc.Graph(id=ID_DO_HUMANO, figure=_figura_do_humano(dados, tema), config={"displayModeBar": False}, className="grafico grafico-clicavel"),
+            graficos.caixa(id=ID_DO_HUMANO, figure=_figura_do_humano(dados, tema), config={"displayModeBar": False}, className="grafico grafico-clicavel"),
             legenda,
         ],
         leituras,
@@ -937,7 +940,7 @@ def _humano(dados: LeiturasDaAplicacao, tema: str | None) -> list[Any]:
         lateral=f"{ambiente}; 30 dias, o período em destaque; clique num dia",
     )
     if por_motivo:
-        motivos: Any = dcc.Graph(figure=_figura_dos_motivos(por_motivo, tema), config={"displayModeBar": False}, className="grafico")
+        motivos: Any = graficos.caixa(figure=_figura_dos_motivos(por_motivo, tema), config={"displayModeBar": False}, className="grafico")
         tipos: Any = _tipos_de_problema(por_motivo)
     else:
         motivos = tipos = html.P("Nenhum atendimento foi para pessoa no período.", className="texto-vazio")
@@ -1130,7 +1133,7 @@ def layout(**_: str) -> html.Div:
             cabecalho(
                 "Custos da Aplicação",
                 "De onde vem o gasto, em que dia e em que mês?",
-                filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora),
+                filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora, com_data=True),
             ),
             html.Div(_antes(dados, None), id="aplicacao-antes", className="tela-corpo"),
             _quadro_dos_assuntos(dados),

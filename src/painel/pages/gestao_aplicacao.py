@@ -18,7 +18,7 @@ from dash import Input, Output, State, callback, dcc, html
 from painel import aplicacoes, periodo
 from painel.aplicacoes import ESTADOS, ICONES, NOMES, O_QUE_FAZ, ORDEM, SIGLAS, Cartao, Leituras, codigo, ler
 from painel.componentes.blocos import Pendencia, aria, icone, lista_de_fontes, nota_de_fonte, quadro, reservado
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo
+from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import MESES, dinheiro
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import Alarme, Estado, EstadoDoAlarme, GastoDeIA, Leitura, TipoDeAlarme
@@ -28,6 +28,7 @@ from painel.precos import total_da_maria
 dash.register_page(__name__, path_template="/gestao/<app>", name="Aplicação", title="Aplicação · Visor")
 
 ID_DO_PERIODO = "app-periodo"
+registrar_calendario(ID_DO_PERIODO)
 SITUACAO = {"ok": ("bom", "certo"), "atencao": ("atencao", "alerta"), "erro": ("ruim", "fechar"), "sem": ("suave", "busca")}
 NOME_DO_ALARME = {
     TipoDeAlarme.SEM_HOST_SAUDAVEL: "a Maria saiu do ar",

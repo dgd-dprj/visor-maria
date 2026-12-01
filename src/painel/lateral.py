@@ -87,8 +87,8 @@ def _mini(
     if clicavel is not None:
         return filtro_de_dia.grafico(*clicavel, figura, "grafico grafico-compacto", por=por, series=series)
     if id_ is not None:
-        return dcc.Graph(id=id_, figure=figura, config={"displayModeBar": False}, className="grafico grafico-compacto grafico-clicavel")
-    return dcc.Graph(figure=figura, config={"displayModeBar": False}, className="grafico grafico-compacto")
+        return graficos.caixa(id=id_, figure=figura, config={"displayModeBar": False}, className="grafico grafico-compacto grafico-clicavel")
+    return graficos.caixa(figure=figura, config={"displayModeBar": False}, className="grafico grafico-compacto")
 
 
 def bloco(

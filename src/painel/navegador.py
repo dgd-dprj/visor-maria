@@ -77,33 +77,64 @@ function () {
 """
 ).replace("LISTA_DE_TEMAS", _LISTA_DE_TEMAS)
 
-# "26/10, 11:58", no fuso de Brasília.
-MOSTRAR_RELOGIO = """
-function () {
-  var partes = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-  }).formatToParts(new Date());
-  var p = {};
-  partes.forEach(function (x) { p[x.type] = x.value; });
-  return p.day + "/" + p.month + ", " + p.hour + ":" + p.minute;
-}
-"""
-
 # Roda antes da primeira pintura: aplica o tema guardado (o mesmo localStorage
 # que o dcc.Store "tema" grava, para a tela não piscar no tema errado; o padrão
 # é o claro, com a paleta do layout novo de 27/11) e liga o Esc para fechar o menu móvel.
 NO_CABECALHO_DA_PAGINA = (
     """
 (function () {
-  var tema = null;
-  try { tema = JSON.parse(window.localStorage.getItem("tema")); } catch (e) {}
-  if (LISTA_DE_TEMAS.indexOf(tema) === -1) { tema = "claro"; }
-  document.documentElement.dataset.tema = tema;
+  // Um tema só, o claro do canvas (30/11): o escolhido antes, guardado no navegador, sai.
+  try { window.localStorage.removeItem("tema"); } catch (e) {}
+  document.documentElement.dataset.tema = "claro";
+  // O calendário do período (01/12) é um <details>: fecha no X, ao clicar fora dele e com o Esc.
+  function fecharCalendarios(menos) {
+    document.querySelectorAll("details.periodo-calendario[open]").forEach(function (d) { if (d !== menos) d.removeAttribute("open"); });
+  }
+  document.addEventListener("click", function (evento) {
+    var alvo = evento.target instanceof Element ? evento.target : null;
+    if (alvo && alvo.closest(".periodo-mes-fechar")) { fecharCalendarios(null); return; }
+    fecharCalendarios(alvo ? alvo.closest("details.periodo-calendario") : null);
+  });
   document.addEventListener("keydown", function (evento) {
     if (evento.key !== "Escape") return;
+    fecharCalendarios(null);
     var fundo = document.getElementById("menu-fundo");
     if (fundo && fundo.classList.contains("aberto")) fundo.click();
   });
 })();
 """
 ).replace("LISTA_DE_TEMAS", _LISTA_DE_TEMAS)
+
+# O gráfico acompanha a caixa, não só a janela (30/11). Quando só a caixa muda (a grade passa
+# de uma para duas colunas, o menu aparece), o gráfico guardava a largura antiga e vazava para o
+# cartão do lado. Cada gráfico na tela é observado e redesenhado na largura da caixa; a mudança
+# de tamanho da janela fica de reserva.
+GRAFICO_ACOMPANHA_A_CAIXA = """
+(function () {
+  function redesenhar(grafico) {
+    if (window.Plotly && grafico._fullLayout && grafico.getBoundingClientRect().width > 0) {
+      window.Plotly.Plots.resize(grafico);
+    }
+  }
+  var vistos = new WeakSet();
+  var observador = "ResizeObserver" in window ? new ResizeObserver(function (entradas) {
+    entradas.forEach(function (entrada) { redesenhar(entrada.target); });
+  }) : null;
+  function procurar() {
+    if (!observador) return;
+    document.querySelectorAll(".js-plotly-plot").forEach(function (grafico) {
+      if (vistos.has(grafico)) return;
+      vistos.add(grafico);
+      observador.observe(grafico);
+    });
+  }
+  new MutationObserver(procurar).observe(document.documentElement, { childList: true, subtree: true });
+  var espera = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(espera);
+    espera = setTimeout(function () {
+      document.querySelectorAll(".js-plotly-plot").forEach(redesenhar);
+    }, 150);
+  });
+})();
+"""
