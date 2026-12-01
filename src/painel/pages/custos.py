@@ -488,7 +488,11 @@ def _numeros(dados: Leituras, m: DoMes, escolha: Escolha) -> html.Section:
             )
         )
     else:
-        motivo = "Não deu para ler o orçamento agora." if dados.orcamento.estado is Estado.INDISPONIVEL else "A conta não tem orçamento mensal."
+        # Sem a permissão (budgets:ViewBudget), o motivo da leitura diz isso; sem orçamento na conta, também.
+        if dados.orcamento.estado is Estado.INDISPONIVEL:
+            motivo = dados.orcamento.motivo or "Não deu para ler o orçamento agora."
+        else:
+            motivo = "A conta não tem orçamento mensal."
         filhos.append(_cartao_do_anel(_anel(0, VERDE, "[n]", "SEM LEITURA", "Orçamento sem leitura", tracejado=True), "ORÇAMENTO USADO", _d(m.total), motivo))
 
     previsao = previsao_do_mes(dados, m)
