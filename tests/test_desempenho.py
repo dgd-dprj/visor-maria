@@ -52,7 +52,13 @@ def test_os_cliques_escolhem_e_tiram() -> None:
     e, tira_o_dia = proxima(Escolha(), _clique("trecho", "2026-11-16:2026-11-22"))
     assert e.dias_do_trecho is not None and tira_o_dia
     assert proxima(Escolha(PESSOA_PRESA, "fora", "x", "a:b"), _clique("tirar", "tudo")) == (Escolha(), True)
-    assert proxima(Escolha(PESSOA_PRESA), _clique("fluxo", "todos"))[0].fluxo is None
+    # Como no canvas: a tela abre em Pessoa presa e o botão de cada fluxo troca de fluxo.
+    assert Escolha().fluxo == PESSOA_PRESA
+    assert proxima(Escolha(), _clique("fluxo", "cabb2495-4e12-4f4a-9956-3d20649059bc"))[0].fluxo == "cabb2495-4e12-4f4a-9956-3d20649059bc"
+    # A faixa do mês de "Por que não concluíram": tira o trecho e o dia; "filtro" volta ao período.
+    e, tira_o_dia = proxima(Escolha(trecho="a:b"), _clique("faixa", "mes"))
+    assert (e.faixa, e.trecho, tira_o_dia) == ("mes", None, True)
+    assert proxima(e, _clique("faixa", "filtro"))[0].faixa is None
 
 
 ESCOLHAS = [
