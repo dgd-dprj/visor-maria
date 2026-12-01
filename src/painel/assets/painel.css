@@ -1894,3 +1894,29 @@ code, .mono { font-family: var(--fonte-mono); }
 .porapp-escala-fora { background: #ffffff; border: 1px dashed #b9bfb8; box-sizing: border-box; }
 /* Um bloco vazio da tela (a faixa do filtro de dia sem dia escolhido) não ocupa espaço (01/12). */
 .tela > div:empty, .tela-corpo > div:empty { display: none; }
+/* Resultados igual ao canvas (FluxosGestao, 01/12). */
+.result-par-semanas > :first-child { flex: 15 1 450px; }
+.result-par-semanas > :last-child { flex: 10 1 300px; }
+.result-par-igual > :first-child, .result-par-igual > :last-child { flex: 1 1 380px; }
+.result-marca { color: #7a6a35; }
+.result-fluxo-n { font-size: 36px; }
+.result-inc { position: relative; min-width: 340px; height: 200px; }
+.result-inc-linha { position: absolute; inset: 0; width: 100%; height: 200px; display: block; }
+.result-inc-ponto { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 3px solid #ffffff; box-shadow: 0 1px 4px rgb(17 78 47 / 35%); cursor: pointer; }
+.result-inc-ponto.escolhido { box-shadow: 0 0 0 3px #9b8748; }
+.result-inc-ponto:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.result-inc-valor { position: absolute; transform: translateX(-50%); font-family: var(--fonte-mono); font-size: 15px; font-weight: 700; pointer-events: none; }
+.result-inc-nome { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 11px; color: #55605a; white-space: nowrap; pointer-events: none; }
+.result-alavanca-solta { justify-content: center; }
+.result-alavanca-nome { font-family: var(--fonte-titulo); font-size: 22px; font-weight: 700; line-height: 1.3; color: #114e2f; }
+.result-alavanca-n { font-family: var(--fonte-mono); font-size: 14px; color: #7a6a35; }
+.result-alavanca-solta .porapp-blocos .porapp-bloco { height: 12px; }
+/* Aplicação ainda não conectada (canvas, 01/12): cartões tracejados com a linha fina embaixo e o gráfico vazio com a grade. */
+.result-cartao-vazio { border: 1px dashed #c9cec5 !important; box-shadow: none !important; }
+.result-cartao-vazio .result-trilho-vazio { display: block; flex: none; height: 8px; min-height: 0; margin-top: auto; border: 1px dashed #c9cec5; border-radius: 4px; background: none; }
+.grafico-a-ler { position: relative; height: 200px; padding-left: 32px; }
+.grafico-a-ler-grade { position: absolute; top: 0; right: 0; bottom: 0; left: 32px; width: calc(100% - 32px); height: 100%; display: block; }
+.grafico-a-ler-n { position: absolute; left: 0; transform: translateY(-50%); font-family: var(--fonte-mono); font-size: 10px; color: #a3aba5; }
+.grafico-a-ler-aviso { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 18px; border: 1px dashed #c98a12; border-radius: 14px; background: #fdf4e3; color: #8a5a00; text-align: center; max-width: calc(100% - 48px); box-sizing: border-box; }
+.grafico-a-ler-aviso strong { font-size: 13px; }
+.grafico-a-ler-aviso span { font-family: var(--fonte-mono); font-size: 11px; }

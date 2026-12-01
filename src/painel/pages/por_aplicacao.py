@@ -29,7 +29,7 @@ from dash.exceptions import PreventUpdate
 
 from painel import periodo
 from painel.componentes import filtro_de_dia
-from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
+from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, nota_de_fonte, quadro, quadro_do_canvas, texto_de_falha
 from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import DIAS_DA_SEMANA, MESES, data_curta, numero
 from painel.dados import obter_fonte
@@ -697,24 +697,6 @@ RESULTADOS = (("Atendimento humano", "#9b8748"), ("Pararam no meio", "#a3aba5"),
 LARGURA, ALTURA, TOPO, BASE, VAO = 900, 340, 24, 316, 6
 
 
-def _quadro(titulo: str, sub: Any, direita: Any, corpo: Any, leituras: list[Leitura[Any]], agora: datetime, classe: str = "") -> html.Section:
-    """Um quadro com o topo do canvas: o título e a explicação lado a lado, e algo à direita."""
-    return html.Section(
-        [
-            html.Header(
-                [
-                    html.Div([html.H2(titulo), html.Span(sub, className="porapp-sub") if sub else None], className="porapp-topo-titulo"),
-                    direita,
-                ],
-                className="quadro-topo porapp-topo",
-            ),
-            html.Div(corpo, className="quadro-corpo"),
-            html.Footer(nota_de_fonte(leituras, agora), className="quadro-pe"),
-        ],
-        className=f"quadro porapp-quadro {classe}".strip(),
-    )
-
-
 def _itens_do_fluxo(motivos: Counter[str], t: Totais) -> list[tuple[str, str, int, str, int]]:
     """(etapa, motivo, conversas, cor, resultado), na ordem do desenho: os motivos de cada etapa,
     do maior para o menor, depois as que pararam e as concluídas. Resultado: 0 atendimento
@@ -859,7 +841,7 @@ def _fluxo_do_atendimento(dados: Leituras, escolha: Escolha, valor: MariaPorHora
             html.P("Arraste de lado para ver o fluxo até o resultado.", className="so-em-tela-estreita porapp-nota"),
             html.P(nota, className="porapp-nota"),
         ]
-    return _quadro(
+    return quadro_do_canvas(
         "Fluxo do atendimento",
         "onde cada conversa terminou · clique no meio para filtrar",
         html.Span(f"{numero(total)} terminadas no recorte" if total else "0 conversas", className="porapp-total"),
@@ -1025,7 +1007,7 @@ def _mapa(dados: Leituras, tema: str | None) -> html.Section:
     legenda = html.Div([html.Span([html.Span(className=f"porapp-bolinha porapp-{e}"), t]) for e, t in estados], className="porapp-legenda")
     imagem = "data:image/svg+xml;base64," + base64.b64encode(svg_do_mapa(nos).encode()).decode()
     corpo = [html.Div(html.Img(src=imagem, alt=descricao, className="porapp-mapa"), className="porapp-rolavel"), legenda]
-    return _quadro(
+    return quadro_do_canvas(
         "Mapa da Maria",
         "como cada parte da Maria está agora",
         html.Span("agora", className="porapp-mono"),
@@ -1132,7 +1114,7 @@ def _calendario(dados: Leituras, escolha: Escolha, valor: MariaPorHora, base: di
             className="porapp-legenda",
         ),
     ]
-    return _quadro("Conversas por dia", None, html.Span(f"{numero(total)} no período", className="porapp-mono"), corpo, [dados.horas], dados.agora)
+    return quadro_do_canvas("Conversas por dia", None, html.Span(f"{numero(total)} no período", className="porapp-mono"), corpo, [dados.horas], dados.agora)
 
 
 # ── Hora a hora ──────────────────────────────────────────────────────────────
@@ -1186,7 +1168,7 @@ def _hora_a_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int]) -
         html.P(nota, className="porapp-nota"),
     ]
     sub = _quando(dados, escolha._replace(hora=None))
-    return _quadro("Hora a hora", sub, html.Div(legenda, className="porapp-legenda"), corpo, [dados.horas], dados.agora)
+    return quadro_do_canvas("Hora a hora", sub, html.Div(legenda, className="porapp-legenda"), corpo, [dados.horas], dados.agora)
 
 
 # ── Dia da semana e hora ─────────────────────────────────────────────────────
@@ -1262,7 +1244,7 @@ def _semana_e_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int])
         ]
     faixa = "" if not dias else f"{dias[0]:%d/%m}" if len(dias) == 1 else f"{dias[0]:%d/%m} a {dias[-1]:%d/%m}"
     direita = html.Span(f"{numero(total)} conversas · {faixa}" if dias else "", className="porapp-mono")
-    return _quadro(titulo, "conversas por dia da semana e hora · clique para filtrar", direita, corpo, [dados.horas], dados.agora)
+    return quadro_do_canvas(titulo, "conversas por dia da semana e hora · clique para filtrar", direita, corpo, [dados.horas], dados.agora)
 
 
 # ── Os maiores motivos ───────────────────────────────────────────────────────
@@ -1367,12 +1349,7 @@ def _outra(dados: Leituras, chave: str) -> list[Any]:
     tendencia = html.Section(
         [
             html.Header([html.H2("Tendência"), html.P(app.serie, className="quadro-lateral")], className="quadro-topo"),
-            html.Div(
-                [html.Strong("a ler quando conectar"), html.Span("mesma área do gráfico da Maria")],
-                className="porapp-tendencia-vazia",
-                role="img",
-                **aria(label="Gráfico ainda não lido: a ler quando conectar"),
-            ),
+            grafico_a_ler(),
         ],
         className="porapp-tendencia",
     )

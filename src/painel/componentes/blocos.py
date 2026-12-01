@@ -13,6 +13,7 @@ A lista completa, com o nome técnico de cada fonte, fica no pé da tela
 
 from __future__ import annotations
 
+import base64
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -118,6 +119,46 @@ def quadro(
             html.Footer(nota_de_fonte(leituras, agora), className="quadro-pe"),
         ],
         className=f"quadro {classe}".strip(),
+    )
+
+
+def quadro_do_canvas(titulo: str, sub: Any, direita: Any, corpo: Any, leituras: Sequence[Leitura[Any]], agora: datetime, classe: str = "") -> html.Section:
+    """Um quadro com o topo do layout novo (01/12): o título e a explicação lado a lado, e algo à
+    direita (o total, a legenda). A fonte fica no pé, escondida nas telas do desenho."""
+    return html.Section(
+        [
+            html.Header(
+                [html.Div([html.H2(titulo), html.Span(sub, className="porapp-sub") if sub else None], className="porapp-topo-titulo"), direita],
+                className="quadro-topo porapp-topo",
+            ),
+            html.Div(corpo, className="quadro-corpo"),
+            html.Footer(nota_de_fonte(leituras, agora), className="quadro-pe"),
+        ],
+        className=f"quadro porapp-quadro {classe}".strip(),
+    )
+
+
+# Só as linhas de grade: esticam com o quadro. Os textos ficam por cima, em HTML, com tamanho fixo.
+GRADE_A_LER = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 232" preserveAspectRatio="none">'
+    '<line x1="0" y1="210" x2="1000" y2="210" stroke="#c9cec5" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>'
+    '<line x1="0" y1="120" x2="1000" y2="120" stroke="#e6e9e2" vector-effect="non-scaling-stroke"/>'
+    '<line x1="0" y1="30" x2="1000" y2="30" stroke="#e6e9e2" vector-effect="non-scaling-stroke"/></svg>'
+)
+
+
+def grafico_a_ler() -> html.Div:
+    """O lugar de um gráfico de uma aplicação ainda não conectada, como no canvas: as linhas de
+    grade com "[n]" e o aviso "a ler quando conectar" no meio. Nenhum número inventado."""
+    return html.Div(
+        [
+            html.Img(src="data:image/svg+xml;base64," + base64.b64encode(GRADE_A_LER.encode()).decode(), alt="", className="grafico-a-ler-grade"),
+            *(html.Span("[n]", className="grafico-a-ler-n", style={"top": f"{y}%"}) for y in (13, 52, 90)),
+            html.Div([html.Strong("a ler quando conectar"), html.Span("mesma área do gráfico da Maria")], className="grafico-a-ler-aviso"),
+        ],
+        className="grafico-a-ler",
+        role="img",
+        **aria(label="Gráfico ainda não lido: a ler quando conectar"),
     )
 
 

@@ -252,7 +252,7 @@ def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE
     )
 
 
-def cabecalho(nome: str, pergunta: Any, acoes: list[Any] | None = None, filtro: Any = None) -> html.Header:
+def cabecalho(nome: Any, pergunta: Any, acoes: list[Any] | None = None, filtro: Any = None) -> html.Header:
     """Como no canvas (01/12): o nome à esquerda e o `filtro` (o período) no canto direito, com o
     rótulo "PERÍODO" em cima; a `pergunta` vem embaixo, na largura toda. Em tela estreita o
     filtro desce para baixo do nome. `pergunta` pode ser um componente com id, para um callback trocá-la."""

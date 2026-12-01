@@ -127,7 +127,7 @@ def test_a_outra_aplicacao_mostra_o_lugar_dos_numeros_sem_inventar(app: str) -> 
     dados = t["ler"]("30dias", None, None)
     textos = " ".join(_textos(t["corpo"](dados, t["Escolha"](app))))
     assert "Ainda não conectada ao Visor" in textos
-    assert textos.count("[n]") == 4
+    assert textos.count("[n]") == 4 + 3  # os 4 números e os 3 rótulos do eixo do gráfico vazio
     assert "a ler quando conectar" in textos
 
 
