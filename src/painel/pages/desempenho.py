@@ -19,8 +19,9 @@ fictícias, entre colchetes: nada vem de uma conversa real (regra 4).
 
 from __future__ import annotations
 
+import base64
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime, time, timedelta
 from functools import partial
 from typing import Any, NamedTuple
@@ -32,9 +33,9 @@ from dash.exceptions import PreventUpdate
 
 from painel import periodo
 from painel.componentes import filtro_de_dia, graficos
-from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro, texto_de_falha
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
-from painel.componentes.conversas import Dia
+from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro_do_canvas, texto_de_falha
+from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
+from painel.componentes.conversas import Dia, maior_sequencia
 from painel.componentes.conversas import dia_de as _dia_de
 from painel.componentes.conversas import dias_do_verde_recusando as _dias_do_verde_recusando
 from painel.componentes.conversas import motivos_por_dia as _motivos_por_dia
@@ -44,11 +45,12 @@ from painel.componentes.conversas import por_dia as _por_dia
 from painel.componentes.conversas import somar as _somar
 from painel.componentes.conversas import trinta as _trinta
 from painel.componentes.conversas import verde_por_dia as _verde_por_dia
-from painel.componentes.formato import numero
+from painel.componentes.formato import MESES, numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DO_REGISTRO
 from painel.dados.modelo import (
     FUSO,
+    NOME_DO_FLUXO,
     TIPOS_DE_PROBLEMA,
     Ambiente,
     Destino,
@@ -73,6 +75,8 @@ filtro_de_dia.registrar(TELA, "Os indicadores, os motivos e o funil passam a ser
 
 MARIA_TIPOS = ("IA generativa", "Conversa com fluxos", "Integrações externas")
 VERDE_NORMAL = 0.9
+# O nome curto do fluxo de plano de saúde, como no canvas.
+NOME_CURTO_DO_FLUXO = {"84433c84-4776-4b05-a5a0-af8012d8eced": "Plano de saúde"}
 
 # ── Os grupos e os motivos ───────────────────────────────────────────────────
 
@@ -98,8 +102,27 @@ def grupo_do(motivo: str) -> str:
     return PARARAM if motivo in PARADAS else str(tipo_do_motivo(motivo))
 
 
+# Os nomes do canvas (NegocioApp, 01/12) nesta tela.
+NOME_DO_DESENHO = {
+    "falha_infra_verde": "Verde fora do ar",
+    "rg_nao_encontrado": "RG não encontrado no Verde",
+    "sem_numero_processo": "Não tinha o número do processo",
+    "dados_pessoa_nao_atendidos": "Pessoa presa fora do perfil que a Maria atende",
+    "origem_processo_nao_suportada": "Origem do processo não atendida",
+    "rg_formato_invalido": "RG em formato inválido",
+}
+NOME_DO_GRUPO_NO_DESENHO: dict[str, str] = {TipoDeProblema.FORA: "Fora do que a Maria atende", TipoDeProblema.IDENTIFICACAO: "Não deu para identificar o caso"}
+
+
 def nome_do(motivo: str) -> str:
-    return PARADAS[motivo][0] if motivo in PARADAS else nome_do_desfecho(motivo)
+    return PARADAS[motivo][0] if motivo in PARADAS else NOME_DO_DESENHO.get(motivo) or nome_do_desfecho(motivo)
+
+
+def nome_do_grupo(grupo: str, motivos: Iterable[str]) -> str:
+    """O nome do grupo como no canvas. "Falha do Verde" só quando a falha é toda do Verde."""
+    if grupo == TipoDeProblema.FALHA:
+        return "Falha do Verde" if all(m == "falha_infra_verde" for m in motivos if grupo_do(m) == grupo) else GRUPOS[grupo][0]
+    return NOME_DO_GRUPO_NO_DESENHO.get(grupo, GRUPOS[grupo][0])
 
 
 # O caminho do fluxo de pessoa presa e o que cada motivo quer dizer nele.
@@ -290,18 +313,32 @@ EXPLICA = {
 # ── O que se escolheu ────────────────────────────────────────────────────────
 
 
+PESSOA_PRESA = "3df874f2-675a-4c43-9ec7-480f7c702f50"
+
+
 class Escolha(NamedTuple):
-    fluxo: str | None = None
+    # Como no canvas (NegocioApp, 01/12): a tela abre no fluxo Pessoa presa, e os botões trocam de fluxo.
+    fluxo: str | None = PESSOA_PRESA
     grupo: str | None = None
     motivo: str | None = None
     trecho: str | None = None  # "2026-11-16:2026-11-22", uma linha do histórico do funil
+    faixa: str | None = None  # "Por que não concluíram": "mes" ou uma semana "2026-11-01:2026-11-07"
 
     @staticmethod
     def de(guardado: Any) -> Escolha:
         if not isinstance(guardado, dict):
             return Escolha()
         valores = [guardado.get(c) for c in Escolha._fields]
-        return Escolha(*(v if isinstance(v, str) and v else None for v in valores))
+        limpo = [v if isinstance(v, str) and v else None for v in valores]
+        return Escolha(limpo[0] or PESSOA_PRESA, *limpo[1:])
+
+    @property
+    def dias_da_faixa(self) -> tuple[date, date] | None:
+        try:
+            inicio, fim = (date.fromisoformat(p) for p in (self.faixa or "").split(":"))
+        except ValueError:
+            return None
+        return inicio, fim
 
     def guardar(self) -> dict[str, Any]:
         return self._asdict()
@@ -325,19 +362,22 @@ def proxima(atual: Escolha, gatilho: Any) -> tuple[Escolha, bool]:
         return atual, False
     o, v = gatilho.get("o"), str(gatilho.get("v", ""))
     if o == "fluxo":
-        return atual._replace(fluxo=None if v == "todos" else _trocar(atual.fluxo, v)), False
+        return atual._replace(fluxo=v or PESSOA_PRESA), False
     if o == "grupo":
         return atual._replace(grupo=None if v == "todos" else _trocar(atual.grupo, v), motivo=None), False
     if o == "motivo":
         return atual._replace(motivo=v), False
+    if o == "faixa":
+        # A faixa do mês vale para "Por que não concluíram"; o dia e o trecho escolhidos saem.
+        return atual._replace(faixa=None if v == "filtro" else v, trecho=None, motivo=None), True
     if o == "trecho":
         return atual._replace(trecho=_trocar(atual.trecho, v)), True
     if o == "tirar":
         if v == "tudo":
-            return Escolha(), True
+            return Escolha(atual.fluxo), True
         if v == "dia":
             return atual, True
-        return {"fluxo": atual._replace(fluxo=None), "trecho": atual._replace(trecho=None)}.get(v, atual), False
+        return {"trecho": atual._replace(trecho=None), "grupo": atual._replace(grupo=None, motivo=None)}.get(v, atual), False
     return atual, False
 
 
@@ -383,6 +423,44 @@ def _dias_do_recorte(dados: Leituras, escolha: Escolha) -> list[date]:
     return list(dados.periodo.dias)
 
 
+def _mes_da_faixa(dados: Leituras) -> date:
+    """O mês da linha "dentro de": o mês do filtro, ou o mês de hoje (como no canvas)."""
+    return dados.periodo.primeiro_dia if dados.periodo.escolha is periodo.Escolha.MES else dados.agora.date()
+
+
+def _semanas_do_mes(dados: Leituras) -> list[list[date]]:
+    """As semanas do mês (1 a 7, 8 a 14, ...), só com os dias que os logs guardam."""
+    mes = _mes_da_faixa(dados)
+    guardados = set(_trinta(dados.agora))
+    semanas = []
+    for inicio in (1, 8, 15, 22, 29):
+        dias = [mes.replace(day=d) for d in range(inicio, inicio + 7) if _dia_existe(mes, d)]
+        dias = [d for d in dias if d in guardados]
+        if dias:
+            semanas.append(dias)
+    return semanas
+
+
+def _dia_existe(mes: date, dia: int) -> bool:
+    try:
+        mes.replace(day=dia)
+    except ValueError:
+        return False
+    return True
+
+
+def _dias_do_por_que(dados: Leituras, escolha: Escolha) -> list[date]:
+    """Os dias de "Por que não concluíram": o dia ou o trecho escolhidos; senão a faixa do mês
+    (o mês todo ou uma semana); senão o período do filtro."""
+    if dados.dia or escolha.dias_do_trecho or not escolha.faixa:
+        return _dias_do_recorte(dados, escolha)
+    semanas = _semanas_do_mes(dados)
+    if escolha.faixa == "mes":
+        return [d for s in semanas for d in s]
+    faixa = escolha.dias_da_faixa
+    return [d for s in semanas for d in s if faixa and faixa[0] <= d <= faixa[1]]
+
+
 def _rotulo(dias: list[date]) -> str:
     if not dias:
         return "nenhum dia"
@@ -401,14 +479,41 @@ def _botao(o: str, v: Any, filhos: Any, classe: str, escolhido: bool, dica: str 
     )
 
 
-def _mini(valores: list[float], tom: str) -> html.Div:
-    """A tendência dos 30 dias em barrinhas, sem eixo: só a forma."""
-    maior = max(valores, default=0) or 1
-    return html.Div(
-        [html.Span(className=f"desemp-mini-barra fundo-{tom}", style={"height": f"{max(4.0, 100 * v / maior):.0f}%"}) for v in valores],
-        className="desemp-mini",
-        **aria(hidden="true"),
+COR_DO_TOM = {"bom": "#114e2f", "dourado": "#9b8748", "suave": "#55605a", "atencao": "#c98a12", "ruim": "#b3261e"}
+
+
+def _mini(valores: list[float], tom: str) -> html.Img:
+    """A tendência dos 30 dias numa linha com a área clara embaixo, como no canvas: só a forma."""
+    cor = COR_DO_TOM.get(tom, "#55605a")
+    largura, altura, folga = 220, 40, 4
+    maior, menor = max(valores, default=0), min(valores, default=0)
+    if len(valores) < 2 or maior == menor:
+        linha, area = "M0,26L220,26", ""
+    else:
+        k = (altura - 2 * folga) / (maior - menor)
+        pontos = [f"{i * largura / (len(valores) - 1):.1f},{altura - folga - (v - menor) * k:.1f}" for i, v in enumerate(valores)]
+        linha = "M" + "L".join(pontos)
+        area = f"{linha}L{largura},{altura}L0,{altura}Z"
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {largura} {altura}" preserveAspectRatio="none">'
+        + (f'<path d="{area}" fill="{cor}" fill-opacity="0.12"/>' if area else "")
+        + f'<path d="{linha}" fill="none" stroke="{cor}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'
     )
+    return html.Img(src="data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode(), alt="", className="desemp-mini")
+
+
+def _quanto(dados: Leituras, escolha: Escolha, dias: list[date]) -> str:
+    """O recorte em palavras curtas, como no canvas: "30 dias", "7 dias", "hoje", "novembro"."""
+    if dados.dia or escolha.dias_do_trecho:
+        return _rotulo(dias)
+    p = dados.periodo
+    if p.escolha is periodo.Escolha.MES:
+        return MESES[p.primeiro_dia.month - 1]
+    if p.escolha is periodo.Escolha.HOJE:
+        return "hoje"
+    if p.escolha in (periodo.Escolha.SETE_DIAS, periodo.Escolha.QUINZE_DIAS, periodo.Escolha.TRINTA_DIAS):
+        return periodo.ROTULOS[p.escolha]
+    return _rotulo(dias)
 
 
 # ── Os indicadores ───────────────────────────────────────────────────────────
@@ -424,6 +529,8 @@ def _cartao(
     agora: datetime,
     parte: float | None = None,
     barra: str = "",
+    barra_parte: float | None = None,
+    fonte: str = "logs dos fluxos",
 ) -> html.Article:
     centro: list[Any] = []
     if parte is not None:
@@ -440,6 +547,12 @@ def _cartao(
             [
                 html.Span(valor, className=f"desemp-valor tom-{tom}"),
                 html.Span(unidade, className="desemp-unidade"),
+                html.Span(
+                    html.Span(style={"width": f"{100 * max(0.0, min(barra_parte, 1.0)):.0f}%", "background": COR_DO_TOM.get(tom, "#114e2f")}),
+                    className="desemp-barra",
+                )
+                if barra_parte is not None
+                else None,
                 html.Span(barra, className="desemp-barra-texto") if barra else None,
             ],
             className="desemp-numeros",
@@ -452,7 +565,14 @@ def _cartao(
             ),
             html.Div(centro, className="desemp-cartao-meio"),
             _mini(tendencia, tom),
-            html.Div([nota_de_fonte(leituras, agora), html.Span([icone("pessoa"), "DGD"], className="desemp-resp")], className="desemp-cartao-pe"),
+            html.Div(
+                [
+                    html.Span([icone("camadas"), fonte], className="desemp-fonte"),
+                    nota_de_fonte(leituras, agora),
+                    html.Span([icone("pessoa"), "DGD"], className="desemp-resp"),
+                ],
+                className="desemp-cartao-pe",
+            ),
         ],
         className="desemp-cartao",
         **aria(label=f"{titulo}: {valor}, {unidade}"),
@@ -460,46 +580,36 @@ def _cartao(
 
 
 def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
+    """Os seis indicadores do canvas: as conversas, o Verde e o maior motivo no último dia do
+    recorte; concluídas, atendimento humano e paradas no recorte inteiro."""
     por_dia = _por_dia(valor, escolha.fluxo)
     motivos = _motivos_por_dia(valor, escolha.fluxo)
     verde = _verde_por_dia(valor)
     trinta = _trinta(dados.agora)
     dias = _dias_do_recorte(dados, escolha)
-    rotulo = _rotulo(dias)
+    quanto = _quanto(dados, escolha, dias)
     t = _somar(por_dia, dias)
     leitura = [dados.horas]
+    dia = dias[-1] if dias else dados.agora.date()
+    no_dia = "hoje" if dia == dados.agora.date() else f"em {dia:%d/%m}"
     cartoes: list[Any] = []
 
     recorde_dia = max(trinta, key=lambda d: por_dia.get(d, Dia()).comecaram)
     recorde = por_dia.get(recorde_dia, Dia()).comecaram
-    if len(dias) == 1:
-        barra = f"{_pc(t.comecaram, recorde)}% do recorde: {numero(recorde)} em {recorde_dia:%d/%m}" if recorde else ""
-        cartoes.append(
-            _cartao(
-                f"CONVERSAS EM {dias[0]:%d/%m}",
-                numero(t.comecaram),
-                "conversas que começaram no dia",
-                "bom",
-                [float(por_dia.get(d, Dia()).comecaram) for d in trinta],
-                leitura,
-                dados.agora,
-                barra=barra,
-            )
+    n_dia = por_dia.get(dia, Dia()).comecaram
+    cartoes.append(
+        _cartao(
+            f"CONVERSAS EM {dia:%d/%m}",
+            numero(n_dia),
+            "conversas que começaram no dia",
+            "bom",
+            [float(por_dia.get(d, Dia()).comecaram) for d in trinta],
+            leitura,
+            dados.agora,
+            barra=f"{_pc(n_dia, recorde)}% do recorde: {numero(recorde)} em {recorde_dia:%d/%m}" if recorde else "",
+            barra_parte=n_dia / recorde if recorde else 0.0,
         )
-    else:
-        media = t.comecaram / max(len(dias), 1)
-        cartoes.append(
-            _cartao(
-                "CONVERSAS",
-                numero(t.comecaram),
-                f"em {rotulo} · média de {media:.1f} por dia".replace(".", ","),
-                "bom",
-                [float(por_dia.get(d, Dia()).comecaram) for d in trinta],
-                leitura,
-                dados.agora,
-                barra=f"recorde: {numero(recorde)} em {recorde_dia:%d/%m}" if recorde else "",
-            )
-        )
+    )
 
     def parte_do_dia(campo: str) -> list[float]:
         return [_pc(getattr(por_dia.get(d, Dia()), campo), por_dia.get(d, Dia()).comecaram) for d in trinta]
@@ -514,7 +624,7 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
             _cartao(
                 titulo,
                 numero(n),
-                f"de {numero(t.comecaram)} conversas · {rotulo}",
+                f"de {numero(t.comecaram)} conversas · {quanto}",
                 tom,
                 parte_do_dia(campo),
                 leitura,
@@ -523,53 +633,59 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
             )
         )
 
-    v = Counter[str]()
-    for d in dias:
-        v.update(verde.get(d, Counter()))
+    v = verde.get(dia, Counter())
     total_verde = sum(v.values())
     aceitas = v["aceitas"] / total_verde if total_verde else 0.0
     cartoes.append(
         _cartao(
             "VERDE ACEITOU A CONSULTA",
             numero(v["aceitas"]) if total_verde else "nenhuma",
-            f"de {numero(total_verde)} consultas · {numero(v['recusadas'])} com a credencial recusada" if total_verde else f"consulta em {rotulo}",
+            f"de {numero(total_verde)} consultas {no_dia} · {numero(total_verde - v['aceitas'])} com erro" if total_verde else f"consulta {no_dia}",
             "bom" if aceitas >= VERDE_NORMAL or not total_verde else "atencao",
             [_pc(verde.get(d, Counter())["aceitas"], sum(verde.get(d, Counter()).values())) for d in trinta],
             leitura,
             dados.agora,
             parte=aceitas if total_verde else None,
+            fonte="integração Verde",
         )
     )
 
-    m = Counter[str]()
-    for d in dias:
-        m.update(motivos.get(d, Counter()))
+    m = motivos.get(dia, Counter())
     if m:
         maior, n = m.most_common(1)[0]
         total = sum(m.values())
+        nome = nome_do(maior)
         cartoes.append(
             _cartao(
-                "MAIOR MOTIVO DO ATENDIMENTO HUMANO",
+                "MAIOR MOTIVO DO ATEND. HUMANO",
                 numero(n),
-                nome_do(maior),
+                nome[:1].lower() + nome[1:],
                 "dourado",
                 [float(motivos.get(d, Counter())[maior]) for d in trinta],
                 leitura,
                 dados.agora,
-                barra=f"{_pc(n, total)}% dos {numero(total)} encaminhamentos de {rotulo}",
+                barra=f"{_pc(n, total)}% dos {numero(total)} encaminhamentos de {dia:%d/%m}",
+                barra_parte=n / total,
             )
         )
     else:
-        cartoes.append(
-            _cartao("MAIOR MOTIVO DO ATENDIMENTO HUMANO", "nenhum", f"encaminhamento em {rotulo}", "suave", [0.0] * len(trinta), leitura, dados.agora)
-        )
-    return quadro(
-        "Indicadores do atendimento",
-        html.Div(cartoes, className="desemp-cartoes"),
-        leitura,
-        dados.agora,
-        lateral="os números que mostram se a Maria está atendendo bem · 6 indicadores, nenhum com meta ainda",
-        classe="desemp-quadro",
+        cartoes.append(_cartao("MAIOR MOTIVO DO ATEND. HUMANO", "nenhum", f"encaminhamento {no_dia}", "suave", [0.0] * len(trinta), leitura, dados.agora))
+    return html.Section(
+        [
+            html.Div(
+                [
+                    html.Div(
+                        [html.H2("Indicadores do atendimento"), html.Span("os números que mostram se a Maria está atendendo bem", className="porapp-sub")],
+                        className="porapp-topo-titulo",
+                    ),
+                    html.Span(f"{len(cartoes)} indicadores declarados · 0 com meta", className="desemp-resumo"),
+                ],
+                className="desemp-indicadores-topo",
+            ),
+            html.Div(cartoes, className="desemp-cartoes"),
+        ],
+        className="desemp-indicadores",
+        **aria(label="Indicadores do atendimento"),
     )
 
 
@@ -601,6 +717,22 @@ def _figura_dos_30_dias(dados: Leituras, por_dia: dict[date, Dia], recusando: se
     for d in sorted(recusando):
         inicio = datetime.combine(d, time(), tzinfo=FUSO)
         figura.add_vrect(x0=inicio, x1=inicio + timedelta(days=1), fillcolor=c["ruim"], opacity=0.08, layer="below", line_width=0)
+    # O rótulo do canvas no meio da maior sequência de dias do 401.
+    seguidos = maior_sequencia(recusando)
+    if seguidos:
+        meio = (
+            datetime.combine(seguidos[0], time(), tzinfo=FUSO)
+            + (datetime.combine(seguidos[-1], time(), tzinfo=FUSO) + timedelta(days=1) - datetime.combine(seguidos[0], time(), tzinfo=FUSO)) / 2
+        )
+        figura.add_annotation(
+            x=meio,
+            y=1,
+            yref="paper",
+            yanchor="bottom",
+            text="<b>401 do Verde</b>",
+            showarrow=False,
+            font={"family": "JetBrains Mono", "size": 11, "color": c["ruim"]},
+        )
     maior_pc = max((_pc(d.concluidas, d.comecaram) for d in dias if d.comecaram), default=0)
     figura.update_layout(
         **graficos.layout_base(tema),
@@ -624,49 +756,56 @@ def _figura_dos_30_dias(dados: Leituras, por_dia: dict[date, Dia], recusando: se
 
 
 def _trinta_dias(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None, tema: str | None) -> html.Section:
+    """Os 30 dias de um fluxo, como no canvas: um botão por fluxo (também os sem conversa), as
+    barras de como terminaram e a parte concluída na linha. O clique num dia filtra a tela."""
     fluxos: Counter[str] = Counter()
-    trinta = set(_trinta(dados.agora))
+    trinta = _trinta(dados.agora)
     for h in valor.fluxos if valor else ():
-        if _dia_de(h.hora) in trinta:
+        if _dia_de(h.hora) in set(trinta):
             fluxos[h.fluxo] += h.comecaram
+    todos = [*NOME_DO_FLUXO, *(f for f in sorted(fluxos, key=lambda f: -fluxos[f]) if f not in NOME_DO_FLUXO)]
     botoes = [
-        _botao("fluxo", "todos", ["Todos os fluxos ", html.Span(numero(sum(fluxos.values())), className="porapp-n")], "porapp-chip", escolha.fluxo is None)
-    ]
-    botoes += [
-        _botao("fluxo", f, [nome_do_fluxo(f), " ", html.Span(numero(n), className="porapp-n")], "porapp-chip", escolha.fluxo == f)
-        for f, n in sorted(fluxos.items(), key=lambda par: -par[1])
+        _botao(
+            "fluxo",
+            f,
+            [NOME_CURTO_DO_FLUXO.get(f, nome_do_fluxo(f)), html.Span(numero(fluxos[f]), className="desemp-fluxo-n")],
+            "desemp-fluxo",
+            escolha.fluxo == f,
+            f"{nome_do_fluxo(f)}: {numero(fluxos[f])} conversas em 30 dias",
+        )
+        for f in todos
     ]
     por_dia = _por_dia(valor, escolha.fluxo) if valor else {}
     legenda = html.Div(
         [
-            html.Span([html.Span(className="porapp-escala desemp-cor-bom"), "concluídas na Maria"]),
-            html.Span([html.Span(className="porapp-escala desemp-cor-dourado"), "atendimento humano"]),
-            html.Span([html.Span(className="porapp-escala desemp-cor-outro"), "pararam"]),
+            html.Span([html.Span(className="porapp-escala", style={"background": "#114e2f"}), "concluídas na Maria"]),
+            html.Span([html.Span(className="porapp-escala", style={"background": "#9b8748"}), "atendimento humano"]),
+            html.Span([html.Span(className="porapp-escala", style={"background": "#c9cec5"}), "pararam"]),
             html.Span([html.Span(className="porapp-legenda-barra desemp-linha"), "% concluídas (eixo da direita)"]),
-            html.Span([html.Span(className="porapp-escala porapp-escala-verde"), "dias com o Verde recusando a credencial"]),
         ],
         className="porapp-legenda",
     )
-    corpo = [
-        html.Div(botoes, className="porapp-linha", role="group", **aria(label="Escolher fluxo")),
-        filtro_de_dia.grafico(TELA, "dias", _figura_dos_30_dias(dados, por_dia, _dias_do_verde_recusando(valor) if valor else set(), tema)),
-        legenda,
-        html.P(
-            "Clique num dia para ver só ele nos indicadores, nos motivos e no funil; clique de novo para tirar. Cada conversa conta no dia "
-            "em que começou; as de hoje que ainda não terminaram aparecem como paradas.",
-            className="porapp-nota",
-        ),
-    ]
+    total = sum(d.comecaram for d in por_dia.values())
+    nome = NOME_CURTO_DO_FLUXO.get(escolha.fluxo or PESSOA_PRESA, nome_do_fluxo(escolha.fluxo or PESSOA_PRESA)).lower()
+    corpo: list[Any] = [html.Div(botoes, className="desemp-fluxos", role="group", **aria(label="Escolher fluxo"))]
     if valor is None:
-        corpo.insert(
-            1,
+        corpo.append(
             texto_de_falha(dados.horas)
             if dados.horas.estado is Estado.INDISPONIVEL
-            else html.P("Nenhuma conversa nos logs dos últimos 30 dias.", className="texto-vazio"),
+            else html.P("Nenhuma conversa nos logs dos últimos 30 dias.", className="texto-vazio")
         )
-    titulo = f"30 dias de {nome_do_fluxo(escolha.fluxo).lower()}" if escolha.fluxo else "30 dias de conversas"
-    total = sum(d.comecaram for d in por_dia.values())
-    return quadro(titulo, corpo, [dados.horas], dados.agora, lateral=html.Span(f"{numero(total)} conversas", className="porapp-total"), classe="desemp-quadro")
+    corpo.append(filtro_de_dia.grafico(TELA, "dias", _figura_dos_30_dias(dados, por_dia, _dias_do_verde_recusando(valor) if valor else set(), tema)))
+    if valor is not None and not total:
+        corpo.append(html.Div(f"Nenhuma conversa de {nome} nos 30 dias.", className="porapp-vazio"))
+    corpo.append(
+        html.P(
+            'Clique num dia para ver só ele nos indicadores, em "Por que não concluíram" e no funil; clique de novo para tirar. '
+            "Cada conversa conta no dia em que começou; as de hoje que ainda não terminaram aparecem como paradas.",
+            className="porapp-nota",
+        )
+    )
+    sub = f"{numero(total)} {'conversa' if total == 1 else 'conversas'} · {trinta[0]:%d/%m} a {trinta[-1]:%d/%m}"
+    return quadro_do_canvas(f"30 dias de {nome}", sub, legenda, corpo, [dados.horas], dados.agora, "desemp-quadro")
 
 
 # ── Por que não concluíram ───────────────────────────────────────────────────
@@ -675,7 +814,7 @@ def _trinta_dias(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None, 
 def _contagens(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> tuple[Counter[str], dict[str, dict[date, int]]]:
     """Os motivos (no dia em que terminaram) e as paradas (no dia em que começaram), no recorte
     e por dia, para o detalhe."""
-    dias = _dias_do_recorte(dados, escolha)
+    dias = _dias_do_por_que(dados, escolha)
     motivos = _motivos_por_dia(valor, escolha.fluxo)
     por_dia = _por_dia(valor, escolha.fluxo)
     serie: dict[str, dict[date, int]] = defaultdict(dict)
@@ -706,9 +845,10 @@ def _caminho(ex: Explica, tom: str) -> html.Ol:
             html.Li(
                 [
                     html.Span(
+                        icone({"feito": "certo", "fim": "encaminhar", "parou": "alerta"}[estado]) if estado in ("feito", "fim", "parou") else None,
                         className=f"desemp-passo-marca desemp-passo-{estado} fundo-{tom}"
                         if estado in ("fim", "parou")
-                        else f"desemp-passo-marca desemp-passo-{estado}"
+                        else f"desemp-passo-marca desemp-passo-{estado}",
                     ),
                     html.Span(nome),
                     html.Span(nota, className=f"desemp-passo-nota tom-{tom}") if nota else None,
@@ -748,7 +888,8 @@ def _previa(ex: Explica, tom: str) -> html.Div:
 
 def _detalhe(motivo: str, n: int, total: int, serie: dict[date, int], dias: list[date]) -> html.Div:
     grupo = grupo_do(motivo)
-    nome_do_grupo, tom, quem = GRUPOS[grupo]
+    _, tom, quem = GRUPOS[grupo]
+    nome_do_grupo_aqui = nome_do_grupo(grupo, [motivo])
     ex = EXPLICA.get(motivo)
     quer = ex.quer if ex else TIPOS_DE_PROBLEMA.get(TipoDeProblema(grupo), ("", "", "As conversas que pararam antes do fim."))[2] if grupo != PARARAM else ""
     valores = [serie.get(d, 0) for d in dias]
@@ -758,7 +899,7 @@ def _detalhe(motivo: str, n: int, total: int, serie: dict[date, int], dias: list
     somas = [sum(serie.get(d, 0) for d in s) for s in semanas]
     semana_maior = max(range(len(somas)), key=lambda i: somas[i]) if somas else -1
     esquerda: list[Any] = [
-        html.Span(nome_do_grupo, className=f"desemp-grupo-selo fundo-claro-{tom} tom-{tom}"),
+        html.Span(nome_do_grupo_aqui, className=f"desemp-grupo-selo fundo-claro-{tom} tom-{tom}"),
         html.H3(nome_do(motivo), className="desemp-detalhe-nome"),
         html.P(quer, className=f"desemp-quer borda-{tom}") if quer else None,
         html.Div(
@@ -839,13 +980,56 @@ def _minibarras(por_dia: dict[date, int], dias: Sequence[date], tom: str) -> htm
     )
 
 
+def _linha_do_mes(dados: Leituras, escolha: Escolha) -> html.Div:
+    """A linha do canvas acima dos motivos: o período do filtro, o mês todo ou uma semana do mês."""
+    mes = _mes_da_faixa(dados)
+    nome_do_filtro = {
+        periodo.Escolha.HOJE: "Hoje",
+        periodo.Escolha.SETE_DIAS: "7 dias",
+        periodo.Escolha.QUINZE_DIAS: "15 dias",
+        periodo.Escolha.TRINTA_DIAS: "30 dias",
+        periodo.Escolha.MES: "mês do filtro",
+    }.get(dados.periodo.escolha, "data escolhida")
+    livre = not dados.dia and not escolha.dias_do_trecho
+    opcoes = [("filtro", f"Como no filtro: {nome_do_filtro}", livre and not escolha.faixa)]
+    if dados.periodo.escolha is not periodo.Escolha.MES:
+        opcoes.append(("mes", "Mês todo", livre and escolha.faixa == "mes"))
+    for s in _semanas_do_mes(dados):
+        chave = f"{s[0].isoformat()}:{s[-1].isoformat()}"
+        opcoes.append((chave, _rotulo(s), livre and escolha.faixa == chave))
+    return html.Div(
+        [
+            html.Span([icone("calendario"), f"DENTRO DE {MESES[mes.month - 1].upper()}"], className="desemp-mes-rotulo"),
+            *(_botao("faixa", chave, nome, "desemp-mes-chip", escolhido) for chave, nome, escolhido in opcoes),
+        ],
+        className="desemp-mes",
+        role="group",
+        **aria(label="Escolher o período dentro do mês"),
+    )
+
+
+def _rotulo_do_por_que(dados: Leituras, escolha: Escolha, dias: list[date]) -> str:
+    if dados.dia:
+        return f"Dia {dados.dia:%d/%m} · escolhido no gráfico"
+    if escolha.dias_do_trecho:
+        return f"{_rotulo(dias)} · escolhido no funil"
+    if escolha.faixa:
+        return f"{MESES[_mes_da_faixa(dados).month - 1]} · {_rotulo(dias)}"
+    return _rotulo(dias) + (" · o que os logs guardam" if dados.periodo.escolha is periodo.Escolha.TRINTA_DIAS else "")
+
+
 def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
     total_por_motivo, serie = _contagens(dados, escolha, valor)
-    dias = _dias_do_recorte(dados, escolha)
+    dias = _dias_do_por_que(dados, escolha)
     total = sum(total_por_motivo.values())
+    sub = f"{numero(total)} conversas não concluídas na Maria · contadas no dia em que terminaram"
+    direita = html.Span(_rotulo_do_por_que(dados, escolha, dias), className="porapp-total desemp-rotulo-cinza")
     if not total:
-        corpo: Any = html.P(f"Todas as conversas de {_rotulo(dias)} foram concluídas na Maria, ou nenhuma começou.", className="texto-vazio")
-        return quadro("Por que não concluíram", corpo, [dados.horas], dados.agora, lateral=_rotulo(dias), classe="desemp-quadro")
+        corpo: Any = [
+            _linha_do_mes(dados, escolha),
+            html.Div(f"Todas as conversas de {_rotulo(dias)} foram concluídas na Maria, ou nenhuma começou.", className="porapp-vazio"),
+        ]
+        return quadro_do_canvas("Por que não concluíram", sub, direita, corpo, [dados.horas], dados.agora, "desemp-quadro")
     por_grupo: Counter[str] = Counter()
     for m, n in total_por_motivo.items():
         por_grupo[grupo_do(m)] += n
@@ -859,7 +1043,7 @@ def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Sec
                 f"{_pc(por_grupo[g], total)}%",
                 f"desemp-grupo-bloco fundo-{GRUPOS[g][1]}",
                 escolhido == g,
-                f"{GRUPOS[g][0]}: {numero(por_grupo[g])}",
+                f"{nome_do_grupo(g, total_por_motivo)}: {numero(por_grupo[g])}",
                 style={"flexGrow": por_grupo[g]},
             )
             for g in grupos
@@ -873,7 +1057,12 @@ def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Sec
         _botao(
             "grupo",
             g,
-            [html.Span(className=f"desemp-ponto fundo-{GRUPOS[g][1]}"), GRUPOS[g][0], " ", html.Span(numero(por_grupo[g]), className="porapp-n")],
+            [
+                html.Span(className=f"desemp-ponto fundo-{GRUPOS[g][1]}"),
+                nome_do_grupo(g, total_por_motivo),
+                " ",
+                html.Span(numero(por_grupo[g]), className="porapp-n"),
+            ],
             "porapp-chip",
             escolhido == g,
         )
@@ -909,65 +1098,71 @@ def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Sec
         for m in visiveis
     ]
     corpo = [
+        _linha_do_mes(dados, escolha),
         barra,
         html.Div(chips, className="porapp-linha"),
         html.Div(linhas, className="desemp-motivos", role="group", **aria(label="Motivos")),
         _detalhe(motivo, total_por_motivo[motivo], total, serie[motivo], dias),
     ]
-    return quadro(
-        "Por que não concluíram",
-        corpo,
-        [dados.horas],
-        dados.agora,
-        lateral=f"{numero(total)} conversas não concluídas na Maria em {_rotulo(dias)} · os motivos contam no dia em que terminaram; as paradas, no dia em que começaram",
-        classe="desemp-quadro",
-    )
+    return quadro_do_canvas("Por que não concluíram", sub, direita, corpo, [dados.horas], dados.agora, "desemp-quadro")
 
 
 # ── O funil ──────────────────────────────────────────────────────────────────
 
 
 def _funil(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
+    """O funil do canvas: as quatro etapas, o que se perde entre uma e outra, como terminaram e o
+    histórico por semana (ou por dia, em período curto), do mais velho para o mais novo."""
     por_dia = _por_dia(valor, escolha.fluxo)
     dias = _dias_do_recorte(dados, escolha)
     t = _somar(por_dia, dias)
+    direita = html.Span(_rotulo_do_por_que(dados, escolha._replace(faixa=None), dias), className="porapp-total desemp-rotulo-cinza")
     if not t.comecaram:
-        return quadro(
-            "Funil",
-            html.P(f"Nenhuma conversa começou em {_rotulo(dias)}.", className="texto-vazio"),
-            [dados.horas],
-            dados.agora,
-            lateral=_rotulo(dias),
-            classe="desemp-quadro",
-        )
+        corpo_vazio = html.Div(f"Nenhuma conversa começou em {_rotulo(dias)}.", className="porapp-vazio")
+        return quadro_do_canvas("Funil", "da conversa que começa até a concluída na Maria", direita, corpo_vazio, [dados.horas], dados.agora, "desemp-quadro")
+    responderam = t.comecaram - t.sem_resposta
     etapas = (
-        ("Começaram", t.comecaram, "", ""),
-        ("Responderam à primeira pergunta", t.comecaram - t.sem_resposta, f"{numero(t.sem_resposta)} não responderam nada", "suave"),
-        ("Chegaram ao fim", t.terminaram, f"{numero(t.pararam - t.sem_resposta)} pararam no meio", "suave"),
-        ("Concluídas na Maria", t.concluidas, f"{numero(t.humano)} foram ao atendimento humano", "dourado"),
+        ("Começaram a conversa", t.comecaram, f"{_pc(responderam, t.comecaram)}% responderam", f"{numero(t.sem_resposta)} não responderam a 1ª pergunta"),
+        (
+            "Responderam à 1ª pergunta",
+            responderam,
+            f"{_pc(t.terminaram, responderam)}% chegaram ao fim",
+            f"{numero(responderam - t.terminaram)} pararam no meio",
+        ),
+        (
+            "Chegaram ao fim da conversa",
+            t.terminaram,
+            f"{_pc(t.concluidas, t.terminaram)}% concluídas na Maria",
+            f"{numero(t.humano)} foram para o atendimento humano",
+        ),
+        ("Concluídas na Maria", t.concluidas, "", ""),
     )
     linhas: list[Any] = []
-    for i, (nome, n, perda, _tom) in enumerate(etapas):
-        if perda:
-            linhas.append(html.P([icone("seta-baixo"), html.Strong(perda)], className="desemp-perda"))
+    for i, (nome, n, passo, perda) in enumerate(etapas):
+        ultima = i == len(etapas) - 1
         linhas.append(
             html.Div(
                 [
                     html.Div(
                         [
-                            html.Span(str(i + 1), className="desemp-etapa-num"),
+                            html.Span(str(i + 1), className="desemp-etapa-num" + (" desemp-etapa-num-fim" if ultima else "")),
                             html.Span(nome, className="desemp-etapa-nome"),
                             html.Span(numero(n), className="desemp-etapa-n"),
-                            html.Span(f"{_pc(n, t.comecaram)}%", className="desemp-etapa-pc"),
+                            html.Span(f"{_pc(n, t.comecaram)}%", className="desemp-etapa-pc" + (" tom-dourado" if ultima else "")),
                         ],
                         className="desemp-etapa-topo",
                     ),
-                    html.Div(html.Span(style={"width": f"{100 * n / t.comecaram:.1f}%"}), className="desemp-etapa-trilho"),
+                    html.Div(
+                        html.Span(style={"width": f"{100 * n / t.comecaram:.1f}%"}),
+                        className="desemp-etapa-trilho" + (" desemp-etapa-trilho-fim" if ultima else ""),
+                    ),
                 ],
                 className="desemp-etapa",
             )
         )
-    fins = (("Concluídas na Maria", t.concluidas, "bom"), ("Atendimento humano", t.humano, "dourado"), ("Pararam", t.pararam, "outro"))
+        if passo:
+            linhas.append(html.P([icone("seta-baixo"), html.Strong(passo), html.Span(perda)], className="desemp-perda"))
+    fins = (("Concluídas na Maria", t.concluidas, "#114e2f"), ("Atendimento humano", t.humano, "#9b8748"), ("Pararam no meio", t.pararam, "#c9cec5"))
     como = html.Div(
         [
             html.Span(f"COMO TERMINARAM AS {numero(t.comecaram)} CONVERSAS", className="porapp-rotulo"),
@@ -975,11 +1170,11 @@ def _funil(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Secti
                 [
                     html.Span(
                         f"{_pc(n, t.comecaram)}%" if _pc(n, t.comecaram) >= 8 else "",
-                        className=f"desemp-fim fundo-{tom}",
-                        style={"flexGrow": n},
+                        className="desemp-fim",
+                        style={"flexGrow": n, "background": cor, "color": "#1d2a24" if cor == "#c9cec5" else "#ffffff"},
                         title=f"{nome}: {numero(n)}",
                     )
-                    for nome, n, tom in fins
+                    for nome, n, cor in fins
                     if n
                 ],
                 className="desemp-fins",
@@ -988,22 +1183,25 @@ def _funil(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Secti
             ),
             html.Div(
                 [
-                    html.Span([html.Span(className=f"porapp-escala fundo-{tom}"), nome, " ", html.Strong(numero(n)), f" {_pc(n, t.comecaram)}%"])
-                    for nome, n, tom in fins
+                    html.Span([html.Span(className="porapp-escala", style={"background": cor}), nome, " ", html.Strong(numero(n)), f" {_pc(n, t.comecaram)}%"])
+                    for nome, n, cor in fins
                 ],
                 className="porapp-legenda",
             ),
         ],
         className="desemp-como",
     )
-    # O histórico em semanas do período, da mais nova para a mais velha.
+    # O histórico em semanas (ou dias, em período curto), do mais velho para o mais novo.
     periodo_dias = list(dados.periodo.dias)
-    blocos = [periodo_dias[max(0, i - 7) : i] for i in range(len(periodo_dias), 0, -7)] if len(periodo_dias) > 7 else [[d] for d in reversed(periodo_dias)]
+    passo_h = 1 if len(periodo_dias) <= 15 else 7
+    blocos = [periodo_dias[i : i + passo_h] for i in range(0, len(periodo_dias), passo_h)]
+    media = _pc(t.concluidas, t.comecaram)
     historico = []
     for bloco in blocos:
         s = _somar(por_dia, bloco)
         chave = f"{bloco[0].isoformat()}:{bloco[-1].isoformat()}"
         larguras = [_pc(x, s.comecaram) for x in (s.concluidas, s.humano, s.pararam)]
+        pc = _pc(s.concluidas, s.comecaram)
         historico.append(
             _botao(
                 "trecho",
@@ -1012,36 +1210,49 @@ def _funil(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Secti
                     html.Span(_rotulo(bloco), className="desemp-hist-rotulo"),
                     html.Span(numero(s.comecaram), className="desemp-hist-n"),
                     html.Span(
-                        [html.Span(className=f"fundo-{tom}", style={"width": f"{w}%"}) for w, tom in zip(larguras, ("bom", "dourado", "outro"), strict=True)],
+                        [html.Span(style={"width": f"{w}%", "background": cor}) for w, cor in zip(larguras, ("#114e2f", "#9b8748", "#c9cec5"), strict=True)],
                         className="desemp-hist-barra",
                     ),
-                    html.Span(f"{_pc(s.concluidas, s.comecaram)}%", className="desemp-hist-pc"),
+                    html.Span(f"{pc}%", className="desemp-hist-pc" + (" tom-ruim" if s.comecaram and pc < media - 4 else "")),
                 ],
                 "desemp-hist-linha",
                 escolha.trecho == chave,
-                f"{_rotulo(bloco)}: {numero(s.comecaram)} conversas, {_pc(s.concluidas, s.comecaram)}% concluídas · clique para ver só este trecho",
+                f"{_rotulo(bloco)}: {numero(s.concluidas)} concluídas, {numero(s.humano)} atendimento humano, {numero(s.pararam)} pararam",
             )
         )
+    legenda = html.Div(
+        [
+            html.Span([html.Span(className="porapp-escala", style={"background": cor}), nome])
+            for cor, nome in (("#114e2f", "concluídas"), ("#9b8748", "atendimento humano"), ("#c9cec5", "pararam"))
+        ],
+        className="porapp-legenda desemp-hist-legenda",
+    )
     lado = html.Div(
         [
-            html.Span("HISTÓRICO POR SEMANA" if len(periodo_dias) > 7 else "HISTÓRICO POR DIA", className="porapp-rotulo"),
+            html.Div(
+                [html.Span("HISTÓRICO POR SEMANA" if passo_h == 7 else "HISTÓRICO POR DIA", className="porapp-rotulo"), legenda], className="desemp-hist-topo"
+            ),
             html.Div(
                 [html.Span("PERÍODO"), html.Span("COMEÇ."), html.Span("COMO TERMINARAM"), html.Span("CONCL.")],
                 className="desemp-hist-cabeca",
                 **aria(hidden="true"),
             ),
             *historico,
-            html.P("Clique numa linha para ver só aquele trecho. Concluídas é a parte das que começaram e terminaram na Maria.", className="porapp-nota"),
+            html.P(
+                "Clique numa linha para ver só aquele trecho. Cada conversa conta no dia em que começou. Concluídas = % das que começaram e terminaram na Maria.",
+                className="porapp-nota",
+            ),
         ],
         className="desemp-historico",
     )
-    return quadro(
+    return quadro_do_canvas(
         "Funil",
+        "da conversa que começa até a concluída na Maria",
+        direita,
         html.Div([html.Div([*linhas, como], className="desemp-funil-etapas"), lado], className="desemp-funil"),
         [dados.horas],
         dados.agora,
-        lateral=f"da conversa que começa até a concluída na Maria · {_rotulo(dias)}",
-        classe="desemp-quadro",
+        "desemp-quadro",
     )
 
 
@@ -1106,7 +1317,7 @@ def regras(dados: Leituras) -> list[Regra]:
         lista.append(
             Regra(
                 "Consulta ao Verde aceita",
-                f"{_pc(verde['aceitas'], consultas)}% hoje · {numero(verde['recusadas'])} com a credencial recusada",
+                f"{_pc(verde['aceitas'], consultas)}% hoje · {numero(consultas - verde['aceitas'])} com erro",
                 "cumpre" if aceitas >= VERDE_NORMAL else "atencao" if aceitas >= 0.5 else "nao",
             )
         )
@@ -1146,33 +1357,33 @@ def _regras(dados: Leituras) -> html.Section:
         )
         for r in lista
     ]
-    return quadro(
+    return quadro_do_canvas(
         "Regras do atendimento",
-        [
-            html.Div(
-                [html.P("o que precisa ser verdade todo dia; vermelho é regra não cumprida", className="porapp-nota"), placar], className="desemp-regras-topo"
-            ),
-            html.Div(linhas, className="desemp-regras"),
-        ],
+        "o que precisa ser verdade todo dia; vermelho é regra não cumprida",
+        placar,
+        html.Div(linhas, className="desemp-regras"),
         dados.todas(),
         dados.agora,
-        lateral="hoje e os 30 dias, todos os fluxos",
-        classe="desemp-quadro",
+        "desemp-quadro",
     )
 
 
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
-def _situacao(dados: Leituras) -> html.Div:
+def _selo(dados: Leituras) -> html.Span:
+    """O selo do canvas ao lado do nome: se os números são reais e até quando os logs vão (sem a hora)."""
     ok = dados.horas.estado is Estado.OK
-    texto = f"dados reais · logs até {dados.agora:%d/%m, %H:%M}" if ok else "sem a leitura das conversas agora"
+    texto = f"dados reais · logs até {dados.agora:%d/%m}" if ok else "sem a leitura das conversas agora"
+    return html.Span([html.Span(className="porapp-selo-ponto"), texto], className="porapp-selo" + (" porapp-selo-ok" if ok else ""))
+
+
+def _situacao() -> html.Div:
     return html.Div(
         [
-            html.Span([html.Span(className="porapp-selo-ponto"), texto], className="porapp-selo" + (" porapp-selo-ok" if ok else "")),
             html.Span("TIPOS", className="porapp-rotulo"),
             *(html.Span(t, className="porapp-tipo") for t in MARIA_TIPOS),
-            html.Span("Só a Maria tem estes indicadores lidos. As outras aplicações aparecem juntas na Visão geral.", className="desemp-so-maria"),
+            html.Span("Só a Maria tem estes indicadores lidos. As outras aplicações aparecem juntas na Visão geral da Gestão.", className="desemp-so-maria"),
         ],
         className="desemp-situacao",
     )
@@ -1180,8 +1391,6 @@ def _situacao(dados: Leituras) -> html.Div:
 
 def _filtros(dados: Leituras, escolha: Escolha) -> html.Div | None:
     tirar: list[tuple[str, str]] = []
-    if escolha.fluxo:
-        tirar.append(("fluxo", f"Fluxo: {nome_do_fluxo(escolha.fluxo)}"))
     if dados.dia:
         tirar.append(("dia", f"Dia {dados.dia:%d/%m}"))
     trecho = escolha.dias_do_trecho
@@ -1213,7 +1422,7 @@ def _filtros(dados: Leituras, escolha: Escolha) -> html.Div | None:
 
 def corpo(dados: Leituras, escolha: Escolha, tema: str | None = None) -> list[Any]:
     valor = dados.horas.valor if dados.horas.estado is Estado.OK else None
-    topo: list[Any] = [_situacao(dados)]
+    topo: list[Any] = [_situacao()]
     if valor is None:
         return [*topo, _trinta_dias(dados, escolha, None, tema), _regras(dados)]
     aviso: list[Any] = []
@@ -1235,14 +1444,33 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
     dados = ler(None, None, None, escolhido)
+    filtro = filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS)
     return html.Div(
         [
-            html.P("MARIA · GESTÃO · DESEMPENHO DO ATENDIMENTO", className="tela-sobretitulo"),
-            cabecalho(
-                "Desempenho do atendimento",
+            # Como no canvas (NegocioApp, 01/12): o ícone, o sobretítulo, o nome e o selo dos dados.
+            html.Header(
+                [
+                    html.Div(
+                        [
+                            html.Span(icone("conversa"), className="app-titulo-icone porapp-titulo-icone"),
+                            html.Div(
+                                [
+                                    html.P("MARIA · GESTÃO · CAMADA 3 DO PADRÃO", className="app-sobretitulo"),
+                                    html.H1("Desempenho do atendimento", className="tela-nome"),
+                                ]
+                            ),
+                            html.Span(_selo(dados), id="desemp-selo"),
+                        ],
+                        className="app-titulo",
+                    ),
+                    html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro"),
+                ],
+                className="tela-cabecalho app-cabecalho",
+            ),
+            html.P(
                 "Se a Maria está resolvendo as conversas: quantas terminam nela, quantas vão para o atendimento humano e por quê, e se as "
                 "regras do atendimento estão sendo cumpridas.",
-                filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS),
+                className="tela-pergunta",
             ),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),
@@ -1250,7 +1478,7 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
             html.Div(corpo(dados, Escolha()), id="desemp-corpo", className="tela-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="desemp-fontes"),
         ],
-        className="tela tela-larga",
+        className="tela tela-larga tela-porapp",
     )
 
 
@@ -1260,6 +1488,7 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
     Output(f"{ID_DO_PERIODO}-caixa-do-mes", "hidden"),
     Output("desemp-corpo", "children"),
     Output("desemp-fontes", "children"),
+    Output("desemp-selo", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DO_PERIODO, "value"),
     Input(f"{ID_DO_PERIODO}-data", "value"),
@@ -1276,6 +1505,7 @@ def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | N
         escolha != "mes",
         corpo(dados, Escolha.de(da_tela), tema),
         lista_de_fontes(dados.todas(), dados.agora),
+        _selo(dados),
     )
 
 

@@ -1920,3 +1920,42 @@ code, .mono { font-family: var(--fonte-mono); }
 .grafico-a-ler-aviso { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 18px; border: 1px dashed #c98a12; border-radius: 14px; background: #fdf4e3; color: #8a5a00; text-align: center; max-width: calc(100% - 48px); box-sizing: border-box; }
 .grafico-a-ler-aviso strong { font-size: 13px; }
 .grafico-a-ler-aviso span { font-family: var(--fonte-mono); font-size: 11px; }
+/* Desempenho do atendimento igual ao canvas (NegocioApp, 01/12). */
+.desemp-indicadores { display: flex; flex-direction: column; gap: 10px; }
+.desemp-indicadores-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; }
+.desemp-indicadores-topo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 16px; font-weight: 600; color: #114e2f; }
+.desemp-resumo { font-family: var(--fonte-mono); font-size: 12px; color: #8a5a00; border: 1px solid #e6e9e2; background: #ffffff; border-radius: 8px; padding: 4px 8px; }
+.desemp-indicadores .desemp-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.desemp-mini { display: block; width: 100%; height: 40px; }
+.desemp-barra { display: block; height: 8px; border-radius: 4px; background: #eef0ea; overflow: hidden; }
+.desemp-barra > span { display: block; height: 100%; border-radius: 4px; }
+.desemp-cartao-pe { font-size: 11px; color: #55605a; border-top-color: #f1f3ee; }
+.desemp-fonte { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.desemp-fonte .icone, .desemp-resp .icone { width: 12px; height: 12px; color: #9b8748; }
+.tela-porapp .desemp-cartao-pe .fonte-curta { display: none; }
+.desemp-fluxos { display: flex; flex-wrap: wrap; gap: 6px; }
+.desemp-fluxo { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid #e6e9e2; border-radius: 12px; background: #ffffff; color: #1d2a24; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.desemp-fluxo-n { font-family: var(--fonte-mono); font-size: 11px; font-weight: 700; color: #55605a; background: #f1f3ee; border-radius: 999px; padding: 1px 8px; }
+.desemp-fluxo.escolhido { background: #114e2f; border-color: #114e2f; color: #ffffff; }
+.desemp-fluxo.escolhido .desemp-fluxo-n { background: #ccc692; color: #114e2f; }
+.desemp-rotulo-cinza { color: #55605a; border-color: #e6e9e2; }
+.desemp-mes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid #ccc692; border-radius: 14px; background: #f5f4e9; }
+.desemp-mes-rotulo { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; color: #7a6a35; }
+.desemp-mes-rotulo .icone { width: 14px; height: 14px; }
+.desemp-mes-chip { min-height: 32px; padding: 0 12px; border: 1px solid #ccc692; border-radius: 999px; background: #ffffff; color: #1d2a24; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.desemp-mes-chip.escolhido { background: #114e2f; border-color: #114e2f; color: #ffffff; font-weight: 700; }
+.desemp-passo-marca { display: flex; align-items: center; justify-content: center; }
+.desemp-passo-marca .icone { width: 12px; height: 12px; }
+.desemp-passo-feito { border-color: #114e2f; background: #e7eee9; color: #114e2f; }
+.desemp-passo-fim, .desemp-passo-parou { color: #ffffff; }
+.desemp-passo-linha-feito::before { background: #114e2f; }
+.desemp-perda { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 0 38px; padding: 4px 0 8px; font-size: 11px; color: #55605a; }
+.desemp-perda strong { color: #1d2a24; }
+.desemp-perda .icone { width: 12px; height: 12px; color: #9b8748; }
+.desemp-etapa-num-fim { background: #9b8748 !important; }
+.desemp-etapa-trilho-fim > span { background: #9b8748 !important; }
+.desemp-hist-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.desemp-hist-legenda { font-size: 10px; gap: 4px 10px; }
+/* Em tela larga, o selo fica ao lado do nome, como no canvas; abaixo disso ele desce. */
+.tela-porapp .app-titulo .tela-nome { font-size: 26px; } .tela-porapp .app-titulo .porapp-selo { flex: none; white-space: nowrap; }
+@media (min-width: 1100px) { .tela-porapp .app-titulo .tela-nome { white-space: nowrap; } }
