@@ -89,8 +89,9 @@ data "aws_iam_policy_document" "painel" {
   dynamic "statement" {
     for_each = var.ler_custo ? [1] : []
     content {
-      sid       = "CustoDaConta"
-      actions   = ["ce:GetCostAndUsage"]
+      sid = "CustoDaConta"
+      # O gasto, a previsão do mês e o orçamento da conta ("Alerta 600 dollars"), para a tela Custos.
+      actions   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "budgets:ViewBudget"]
       resources = ["*"]
     }
   }

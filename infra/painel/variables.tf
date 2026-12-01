@@ -7,7 +7,7 @@ variable "regiao" {
 
 
 variable "ler_custo" {
-  description = "Libera ce:GetCostAndUsage (Cost Explorer) ao papel da tarefa, para a tela Custos da Aplicação mostrar a fatura. Decisão do Ícaro (README, item 3): lê o custo da conta toda, com os outros projetos. Desligado por padrão."
+  description = "Libera ce:GetCostAndUsage e ce:GetCostForecast (Cost Explorer) e budgets:ViewBudget ao papel da instância, para a tela Custos mostrar o gasto, a previsão do mês e o orçamento. Decisão do Ícaro (README, item 3): lê o custo da conta toda, com os outros projetos. Desligado por padrão."
   type        = bool
   default     = false
 }
