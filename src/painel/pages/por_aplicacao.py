@@ -437,20 +437,9 @@ def _pc(parte: int, total: int) -> int:
     return round(100 * parte / total) if total else 0
 
 
-def _periodo_curto(p: periodo.Periodo) -> str:
-    """O período como no canvas, sem a hora (01/12): "02/11 a 01/12", "7 dias · 25/11 a 01/12",
-    "01/12", "novembro de 2026 · 01/11 a 30/11"."""
-    faixa = f"{p.ultimo_dia:%d/%m}" if p.primeiro_dia == p.ultimo_dia else f"{p.primeiro_dia:%d/%m} a {p.ultimo_dia:%d/%m}"
-    if p.escolha is periodo.Escolha.MES:
-        return f"{MESES[p.primeiro_dia.month - 1]} de {p.primeiro_dia.year} · {faixa}"
-    if p.escolha in (periodo.Escolha.SETE_DIAS, periodo.Escolha.QUINZE_DIAS):
-        return f"{periodo.ROTULOS[p.escolha]} · {faixa}"
-    return faixa
-
-
 def _quando(dados: Leituras, escolha: Escolha) -> str:
     """O recorte em palavras: "20/11 a 26/11, só terças, às 14h"."""
-    texto = f"{dados.dia:%d/%m}" if dados.dia else _periodo_curto(dados.periodo).split(" · ")[0]
+    texto = f"{dados.dia:%d/%m}" if dados.dia else periodo.curto(dados.periodo).split(" · ")[0]
     if escolha.sem is not None:
         texto += f", só {SEMANA_NO_PLURAL[escolha.sem]}"
     if escolha.hora is not None:
@@ -575,8 +564,8 @@ def _filtros(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None) -> h
             html.Div([html.Span("FLUXO", className="porapp-rotulo"), *botoes], className="porapp-linha"),
             html.Div(
                 [
-                    html.Span("MOSTRANDO", className="porapp-rotulo"),
-                    html.Strong(_periodo_curto(dados.periodo)),
+                    html.Span("FILTROS ATIVOS", className="porapp-rotulo"),
+                    html.Strong(periodo.curto(dados.periodo)),
                     *chips,
                     html.Span(dica, className="porapp-dica"),
                 ],
@@ -815,13 +804,24 @@ def _desenho_do_fluxo(motivos: Counter[str], t: Totais, escolha: Escolha) -> htm
             y_da_fita += h + VAO
             y_motivo += h + VAO
         y_etapa += altura + VAO
-    for r, (nome, cor) in enumerate(RESULTADOS):
+    # Os rótulos do resultado têm duas linhas: um embaixo do outro, nunca encostados, mesmo
+    # quando os blocos são finos (pararam e concluídas costumam ser pequenos).
+    centros: list[tuple[int, float]] = []
+    for r, (_, cor) in enumerate(RESULTADOS):
         v = por_resultado[r]
         if not v:
             continue
         h = v * k_r
         bloco(640, y_do_resultado[r], h, cor)
-        rotulos.append(_rotulo(658, y_do_resultado[r] + max(h, 30) / 2, nome, f"{numero(v)} · {_pc(v, total)}%", "#114e2f", grande=True))
+        centro = y_do_resultado[r] + h / 2
+        if centros:
+            centro = max(centro, centros[-1][1] + 52)
+        centros.append((r, centro))
+    excesso = centros[-1][1] + 22 - ALTURA if centros else 0
+    for r, centro in centros:
+        v = por_resultado[r]
+        y = max(centro - max(excesso, 0), TOPO + 18)
+        rotulos.append(_rotulo(658, y, RESULTADOS[r][0], f"{numero(v)} · {_pc(v, total)}%", "#114e2f", grande=True))
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {LARGURA} {ALTURA}" preserveAspectRatio="none">' + "".join(fitas) + "".join(blocos) + "</svg>"
     resumo = ", ".join(f"{nome.lower()} {numero(por_resultado[r])}" for r, (nome, _) in enumerate(RESULTADOS))
     return html.Div(
@@ -856,6 +856,7 @@ def _fluxo_do_atendimento(dados: Leituras, escolha: Escolha, valor: MariaPorHora
             nota = "Os motivos só existem para Pessoa presa; aqui aparecem só concluídas e paradas. " + nota
         corpo = [
             html.Div(_desenho_do_fluxo(motivos, t, escolha), className="porapp-rolavel"),
+            html.P("Arraste de lado para ver o fluxo até o resultado.", className="so-em-tela-estreita porapp-nota"),
             html.P(nota, className="porapp-nota"),
         ]
     return _quadro(
@@ -1248,6 +1249,7 @@ def _semana_e_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int])
     else:
         corpo = [
             html.Div(html.Div([*cabeca, *linhas], className="porapp-grade"), className="porapp-rolavel"),
+            html.P("Arraste de lado para ver todas as horas.", className="so-em-tela-estreita porapp-nota"),
             html.Div(
                 [
                     html.Span("menos"),

@@ -105,6 +105,18 @@ def descrever(periodo: Periodo) -> str:
     return f"{texto}, hoje até {agora:%H:%M}" if periodo.termina_hoje else texto
 
 
+def curto(periodo: Periodo) -> str:
+    """O período como no canvas, sem a hora (01/12): "02/11 a 01/12", "7 dias · 25/11 a 01/12",
+    "01/12", "novembro de 2026 · 01/11 a 30/11"."""
+    p = periodo
+    faixa = f"{p.ultimo_dia:%d/%m}" if p.primeiro_dia == p.ultimo_dia else f"{p.primeiro_dia:%d/%m} a {p.ultimo_dia:%d/%m}"
+    if p.escolha is Escolha.MES:
+        return f"{MESES[p.primeiro_dia.month - 1]} de {p.primeiro_dia.year} · {faixa}"
+    if p.escolha in (Escolha.SETE_DIAS, Escolha.QUINZE_DIAS):
+        return f"{ROTULOS[p.escolha]} · {faixa}"
+    return faixa
+
+
 def opcoes_de_data(agora: datetime) -> list[dict[str, str]]:
     """Os dias que a data específica aceita, do mais novo ao mais antigo: "26/10/2026, segunda"."""
     hoje = agora.astimezone(FUSO).date()

@@ -300,8 +300,8 @@ def _filtros(dados: Leituras, escolha: Escolha) -> html.Section:
     return html.Section(
         html.Div(
             [
-                html.Span("FILTRO DOS GRÁFICOS", className="porapp-rotulo"),
-                html.Strong(periodo.descrever(dados.periodo)),
+                html.Span("FILTROS ATIVOS", className="porapp-rotulo"),
+                html.Strong(periodo.curto(dados.periodo)),
                 *chips,
                 html.Span(dica, className="porapp-dica"),
             ],
@@ -602,7 +602,7 @@ def _outra(dados: Leituras, chave: str) -> list[Any]:
         [
             html.Span(className="porapp-selo-ponto"),
             f"{app.nome} ainda não está conectada ao Visor. A tela mostra onde cada número vai ficar; período escolhido: ",
-            html.Strong(periodo.descrever(dados.periodo)),
+            html.Strong(periodo.curto(dados.periodo)),
             ".",
         ],
         className="porapp-selo porapp-selo-falta result-aviso",
