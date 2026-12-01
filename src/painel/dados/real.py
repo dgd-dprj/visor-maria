@@ -80,6 +80,7 @@ from painel.dados.modelo import (
     EstadoDoAlarme,
     FimDaConversa,
     Fonte,
+    GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -1859,6 +1860,29 @@ class FonteReal:
             return sorted(mudancas, key=lambda m: m.quando, reverse=True) or None
 
         return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    def gasto_da_conta(self) -> Leitura[GastoDaConta]:
+        """O mês corrente, pelo Cost Explorer; no começo do mês, quando ele ainda não mostra
+        gasto (chega com cerca de 1 dia de atraso), o mês anterior inteiro."""
+
+        def gerar(agora: datetime) -> GastoDaConta | None:
+            hoje = agora.astimezone(FUSO).date()
+            este = hoje.replace(day=1)
+            anterior = (este - timedelta(days=1)).replace(day=1)
+            ce = boto3.Session(region_name=fontes.REGIAO_GLOBAL).client("ce")
+            resposta = ce.get_cost_and_usage(
+                TimePeriod={"Start": anterior.isoformat(), "End": (hoje + timedelta(days=1)).isoformat()},
+                Granularity="MONTHLY",
+                Metrics=["UnblendedCost"],
+            )
+            meses = {date.fromisoformat(m["TimePeriod"]["Start"]): float(m["Total"]["UnblendedCost"]["Amount"]) for m in resposta.get("ResultsByTime", [])}
+            if meses.get(este, 0.0) >= 0.01:
+                return GastoDaConta(este, meses[este], hoje - timedelta(days=1), False)
+            if meses.get(anterior, 0.0) >= 0.01:
+                return GastoDaConta(anterior, meses[anterior], este - timedelta(days=1), True)
+            return None
+
+        return self._ler(fontes.fonte_gasto_da_conta(), gerar)
 
     def versoes(self) -> Leitura[Versoes]:
         """Os 3 ramos da Maria (GitLab Flow: develop, staging e main), o que espera para subir,

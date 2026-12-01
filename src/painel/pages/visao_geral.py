@@ -4,7 +4,7 @@ O que está funcionando, o que pede atenção e quanto a conta gasta, uma aplica
 cartão. A Maria tem os números de negócio (conversas, quanto ela conclui sozinha, quanto
 vai para o atendimento humano), no período escolhido. As outras aparecem pelo que as
 métricas da conta mostram nos últimos 7 dias (dados.aplicacoes_da_dgd): chamadas e erros
-das funções e se o banco está no ar. O gasto da conta espera a leitura de custo.
+das funções e se o banco está no ar. O gasto da conta vem do Cost Explorer.
 
 O estado de cada cartão sai de regra sobre o dado, e não de texto fixo:
 - Maria: atenção se a credencial do Verde vence em até 14 dias, se menos de 90% das
@@ -18,24 +18,21 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import date, datetime, time
+from datetime import datetime
 from typing import Any
 
 import dash
-import plotly.graph_objects as go
 from dash import Input, Output, callback, dcc, html
 
 from painel import aplicacoes, periodo
 from painel.aplicacoes import ESTADOS, ICONES, NOMES, ORDEM, TIPOS, Cartao, Leituras, codigo, ler
-from painel.componentes import filtro_de_dia, graficos
-from painel.componentes.blocos import Valor, aria, icone, indicador, lista_de_fontes, texto_de_falha
+from painel.componentes import filtro_de_dia
+from painel.componentes.blocos import Valor, aria, icone, indicador, lista_de_fontes
 from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
-from painel.componentes.formato import numero
+from painel.componentes.formato import MESES, numero
 from painel.dados.fontes import DIAS_DAS_APLICACOES, DIAS_DO_REGISTRO
 from painel.dados.modelo import (
     FUSO,
-    ContagemPorDia,
-    Estado,
 )
 
 dash.register_page(__name__, path="/visao-geral", name="Visão geral", order=0, title="Visão geral · Visor")
@@ -61,40 +58,9 @@ PARADOS = (
 # ── As regras de cada aplicação ──────────────────────────────────────────────
 
 
-def _figura(dias: list[ContagemPorDia], tema: str | None, escolhido: date | None) -> go.Figure:
-    c = graficos.cores(tema)
-    meio_dia = [datetime.combine(d.dia, time(12), tzinfo=FUSO) for d in dias]
-    figura = go.Figure()
-    figura.add_bar(x=meio_dia, y=[d.comecaram for d in dias], marker_color=c["bom"], hovertemplate="%{x|%d/%m}: %{y} conversas<extra></extra>")
-    figura.update_layout(
-        **graficos.layout_base(tema),
-        barcornerradius=2,
-        height=110,
-        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m"},
-        yaxis={"visible": False, "fixedrange": True},
-    )
-    return filtro_de_dia.destacar(figura, escolhido, tema)
-
-
-def _grafico_da_maria(dados: Leituras, tema: str | None) -> Any:
-    """As conversas por dia do período; o clique num dia faz os números da Maria serem dele."""
-    if dados.por_dia.estado is Estado.INDISPONIVEL:
-        return texto_de_falha(dados.por_dia)
-    periodo_dias = set(dados.periodo.dias)
-    dias = [d for d in dados.por_dia.valor or [] if d.dia in periodo_dias]
-    if not any(d.comecaram for d in dias):
-        return html.P("Nenhuma conversa no período.", className="texto-vazio")
-    return html.Div(
-        [
-            filtro_de_dia.grafico(TELA, "dias", _figura(dias, tema, dados.dia)),
-            html.P("conversas por dia, produção · clique num dia para ver os números dele", className="todas-grafico-legenda"),
-        ]
-    )
-
-
-def cartoes(dados: Leituras, tema: str | None = None) -> list[Cartao]:
-    """As regras de cada aplicação ficam em painel/aplicacoes.py; aqui, só o gráfico da Maria."""
-    return aplicacoes.cartoes(dados, _grafico_da_maria(dados, tema))
+def cartoes(dados: Leituras, _tema: str | None = None) -> list[Cartao]:
+    """As regras de cada aplicação ficam em painel/aplicacoes.py. Sem gráfico, como no canvas (01/12)."""
+    return aplicacoes.cartoes(dados, None)
 
 
 # ── A tela ───────────────────────────────────────────────────────────────────
@@ -137,17 +103,16 @@ def _resumo(dados: Leituras, lista: Sequence[Cartao]) -> html.Div:
     def nomes(*estados: str) -> str:
         return ", ".join(NOMES[c.chave] for c in lista if c.estado in estados) or "nenhuma"
 
-    # O cartão dourado do canvas. Sem o Cost Explorer (decisão de 30/11), o gasto da conta
-    # inteira não é lido: o cartão diz isso e leva ao custo que o Visor mede, o da IA.
-    custo = html.Section(
-        [
-            html.P("Gasto da conta", className="indicador-rotulo"),
-            html.P("sem leitura", className="indicador-valor tom-neutro geral-gasto-valor"),
-            html.P(["A fatura da AWS não é lida. ", dcc.Link("O custo da IA está em Custos", href="/custos")], className="indicador-legenda"),
-            html.P("fatura da AWS, ainda sem leitura", className="fonte-curta"),
-        ],
-        className="indicador reservado geral-gasto",
-    )
+    # O cartão dourado do canvas: o gasto da conta inteira, pelo Cost Explorer (01/12).
+    gasto = dados.gasto
+
+    def valor_do_gasto() -> Valor:
+        g = gasto.valor if gasto is not None else None
+        assert g is not None
+        quando = f"{MESES[g.mes.month - 1]} inteiro" if g.inteiro else f"{MESES[g.mes.month - 1]} até {g.ate:%d/%m}"
+        return Valor("$" + f"{g.valor:,.2f}".replace(",", " ").replace(".", ",").replace(" ", "."), legenda=f"{quando} · todas juntas")
+
+    custo = indicador("Gasto da conta", "carteira", [gasto], valor_do_gasto, "Nenhum gasto lido no mês.", dados.agora) if gasto is not None else None
     return html.Div(
         [
             indicador(
@@ -158,7 +123,14 @@ def _resumo(dados: Leituras, lista: Sequence[Cartao]) -> html.Div:
                 "Nenhuma leitura.",
                 dados.agora,
             ),
-            indicador("Funcionando", "certo", leituras, lambda: Valor(numero(conta("ok")), "bom", legenda=nomes("ok")), "Nenhuma leitura.", dados.agora),
+            indicador(
+                "Funcionando",
+                "certo",
+                leituras,
+                lambda: Valor(numero(conta("ok")), "bom", legenda=f"sem erro nos últimos {DIAS_DAS_APLICACOES} dias"),
+                "Nenhuma leitura.",
+                dados.agora,
+            ),
             indicador(
                 "Pedem atenção",
                 "alerta",
@@ -196,7 +168,10 @@ def _cartao(dados: Leituras, c: Cartao) -> html.Article:
                 [
                     html.Div(
                         [
-                            html.Span(valor, className=f"geral-numero tom-{tom}" + (" geral-numero-sem" if valor == "sem leitura" else "")),
+                            # Sem leitura, "[n]" em cinza no lugar do número, como no canvas (01/12).
+                            html.Span("[n]", className="geral-numero geral-numero-sem", title="sem leitura", **aria(label="sem leitura"))
+                            if valor == "sem leitura"
+                            else html.Span(valor, className=f"geral-numero tom-{tom}"),
                             html.Span(rotulo, className="geral-numero-rotulo"),
                         ]
                     )
@@ -205,8 +180,7 @@ def _cartao(dados: Leituras, c: Cartao) -> html.Article:
                 className="geral-numeros" + (" geral-numeros-maria" if c.chave == "maria" else ""),
             ),
             # Como no canvas (01/12): os números, uma frase e o botão; as checagens de cada recurso
-            # ficam na tela da aplicação. Fica só o gráfico de dias da Maria: é o que filtra a tela por dia.
-            c.extra,
+            # e o gráfico ficam na tela da aplicação, que o botão abre.
             html.P(codigo(c.frase), className="geral-frase"),
             _ir(c.chave, [f"Abrir {NOMES[c.chave]}", icone("encaminhar")], "geral-abrir"),
         ],
@@ -229,8 +203,8 @@ def corpo(dados: Leituras, tema: str | None = None) -> list[Any]:
                 html.Header(
                     [
                         html.H2("Aplicações"),
-                        html.P("cada cartão abre a tela da aplicação", className="geral-secao-dica"),
-                        html.Span(f"as outras: últimos {DIAS_DAS_APLICACOES} dias", className="geral-secao-etiqueta"),
+                        html.Span("cada cartão abre a tela da aplicação", className="geral-secao-dica"),
+                        html.Span(f"últimos {DIAS_DAS_APLICACOES} dias", className="geral-secao-etiqueta"),
                     ],
                     className="geral-secao-topo",
                 ),
@@ -240,20 +214,26 @@ def corpo(dados: Leituras, tema: str | None = None) -> list[Any]:
         ),
         html.Section(
             [
-                html.Header(
+                html.Div(
                     [
                         html.H2(f"Na conta, sem uso nos últimos {DIAS_DAS_APLICACOES} dias"),
-                        html.P("não pertencem a nenhuma das 5 aplicações · candidatos a revisão", className="quadro-lateral"),
+                        html.Span("não pertencem a nenhuma das 5 aplicações · candidatos a revisão", className="geral-parados-dica"),
                     ],
-                    className="quadro-topo",
+                    className="geral-parados-topo",
                 ),
                 html.Div([html.Span([html.Code(nome), html.Span(detalhe)], className="geral-parado") for nome, detalhe in PARADOS], className="geral-parados"),
-                html.P(
-                    "Varredura só de leitura em 27/11. Função parada não manda métrica, por isso esta lista não se atualiza sozinha.",
-                    className="nota-do-cadastro",
-                ),
             ],
-            className="todas-outras",
+            className="geral-parados-quadro",
+            **aria(label="Recursos parados"),
+        ),
+        html.Footer(
+            [
+                html.Span(
+                    "Varredura só de leitura em 27/11: serviços (ECS), funções (Lambda), bancos (RDS) e métricas do CloudWatch, em Virgínia e São Paulo."
+                ),
+                html.Span("Servidores (EC2) e balanceador ficaram de fora: o acesso atual não permite ler."),
+            ],
+            className="geral-rodape",
         ),
         lista_de_fontes(dados.todas(), dados.agora),
     ]

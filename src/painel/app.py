@@ -27,7 +27,9 @@ ENDERECO_DA_INFRA, ENDERECO_DO_SISTEMA = "/infra", "/sistema"
 
 # Archivo é a fonte do painel (painel-maria-LEIA.md, confirmada em 26/10); a mono,
 # JetBrains Mono, é provisória. Sem internet, o CSS cai nas fontes do sistema.
-FONTES = "https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+FONTES = (
+    "https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
+)
 
 # lang="pt-BR", e o script que aplica o tema e liga o Esc antes da primeira pintura.
 PAGINA = (

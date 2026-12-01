@@ -37,6 +37,7 @@ from painel.dados.modelo import (
     EnvioDoWhatsapp,
     ErroDaIA,
     Fonte,
+    GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -508,6 +509,15 @@ def fonte_mudancas_nas_aplicacoes() -> Fonte:
     )
 
 
+def fonte_gasto_da_conta() -> Fonte:
+    return Fonte(
+        curto="Cost Explorer da AWS",
+        nome="O gasto da conta inteira da AWS no mês, todas as aplicações juntas, como a fatura vai cobrar (estimado até o mês fechar)",
+        identificador="Cost Explorer (ce:GetCostAndUsage), UnblendedCost, por mês",
+        atraso="cerca de 1 dia",
+    )
+
+
 def fonte_versoes() -> Fonte:
     return Fonte(
         curto="GitHub",
@@ -795,6 +805,8 @@ class FonteDeDados(Protocol):
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]: ...
 
     def versoes(self) -> Leitura[Versoes]: ...
+
+    def gasto_da_conta(self) -> Leitura[GastoDaConta]: ...
 
     def acessos(self) -> Leitura[list[AcessoNoDia]]: ...
 

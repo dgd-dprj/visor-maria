@@ -30,6 +30,7 @@ from painel.dados.modelo import (
     Destino,
     EncaminhamentoNoDia,
     Estado,
+    GastoDaConta,
     Leitura,
     RecursoDaAplicacao,
     ResumoDoDia,
@@ -76,9 +77,10 @@ class Leituras(NamedTuple):
     credencial: Leitura[Credencial]
     hoje: Leitura[ResumoDoDia]
     dia: date | None = None  # o dia escolhido no gráfico da Maria
+    gasto: Leitura[GastoDaConta] | None = None  # o gasto da conta inteira (Cost Explorer)
 
     def todas(self) -> list[Leitura[Any]]:
-        return [self.por_dia, self.destinos, self.aplicacoes, *self.saude.values(), self.credencial, self.hoje]
+        return [self.por_dia, self.destinos, self.aplicacoes, *self.saude.values(), self.credencial, self.hoje, *([self.gasto] if self.gasto else [])]
 
 
 def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None = None) -> Leituras:
@@ -90,6 +92,7 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
     saude = {a: ler_ja(partial(fonte.saude_servico, a)) for a in Ambiente}
     credencial = ler_ja(lambda: fonte.credencial(Ambiente.PRODUCAO))
     hoje = ler_ja(lambda: fonte.resumo_do_dia(Ambiente.PRODUCAO))
+    gasto = ler_ja(fonte.gasto_da_conta)
     return Leituras(
         agora,
         periodo.montar(escolha or periodo.Escolha.TRINTA_DIAS, data, agora, mes),
@@ -100,6 +103,7 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
         credencial.result(),
         hoje.result(),
         dia,
+        gasto.result(),
     )
 
 

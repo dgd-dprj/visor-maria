@@ -59,6 +59,7 @@ from painel.dados.modelo import (
     EstadoDoAlarme,
     FimDaConversa,
     Fonte,
+    GastoDaConta,
     GastoDeIA,
     GastoDoAssunto,
     HoraDaInfra,
@@ -895,6 +896,13 @@ class FonteSimulada:
             ]
 
         return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    def gasto_da_conta(self) -> Leitura[GastoDaConta]:
+        def gerar(momento: datetime) -> GastoDaConta | None:
+            hoje = momento.date()
+            return GastoDaConta(hoje.replace(day=1), 410.70, hoje, False)
+
+        return self._ler(fontes.fonte_gasto_da_conta(), gerar)
 
     def versoes(self) -> Leitura[Versoes]:
         def gerar(momento: datetime) -> Versoes:

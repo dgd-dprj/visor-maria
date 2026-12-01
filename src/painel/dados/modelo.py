@@ -349,6 +349,17 @@ class PedidoAberto:
 
 
 @dataclass(frozen=True)
+class GastoDaConta:
+    """O gasto da conta inteira da AWS num mês, pelo Cost Explorer (Visão geral, 01/12):
+    todas as aplicações juntas. `inteiro` diz se o mês já fechou; senão, vai até `ate`."""
+
+    mes: date
+    valor: float
+    ate: date
+    inteiro: bool
+
+
+@dataclass(frozen=True)
 class Versoes:
     """Onde está cada versão da Maria, o que espera para subir, o que foi publicado e o que está aberto (tela Versões e publicações, 30/11)."""
 
