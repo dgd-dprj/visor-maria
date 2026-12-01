@@ -1025,6 +1025,12 @@ code, .mono { font-family: var(--fonte-mono); }
   font-size: 0.9rem;
   font-weight: 600;
 }
+/* A marca volta à tela de entrada (01/12): parece a mesma, só ganha o foco e o cursor de link. */
+.menu-topo-link { display: block; color: inherit; text-decoration: none; border-radius: 10px; }
+.menu-topo-link:hover .menu-marca { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.menu-topo-link:focus-visible { outline: 2px solid #ccc692; outline-offset: 4px; }
+a.topo-marca { color: inherit; text-decoration: none; }
+.menu-app:hover, .menu-app.atual { border-color: #ccc692; }
 .menu-app-rosto { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 2px solid #9b8748; object-fit: cover; background: #f5f4e9; }
 .menu-app-nome { flex: 1; display: flex; flex-direction: column; }
 .menu-app-nome small { font-size: 0.72rem; font-weight: 500; color: var(--suave); }

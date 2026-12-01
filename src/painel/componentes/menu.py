@@ -45,8 +45,10 @@ TECNICA = (
     ("Versões e publicações", "Versões e publicações", "ramo"),
     ("Acessos e mudanças", "Acessos e mudanças", "escudo"),
 )
-# A tela de entrada, que o seletor de aplicação no topo do menu abre.
+# A tela de entrada, que o seletor de aplicação no topo do menu abre. Desde 01/12, a marca
+# VISOR (e "Visor Maria", no topo do celular) também volta para ela, de qualquer tela.
 ENTRADA = (("Todas as aplicações", "Todas as aplicações", "grade"),)
+VOLTAR_A_ENTRADA = "Voltar à tela de entrada: todas as aplicações"
 # As telas do canvas que ainda não foram feitas no Visor: no menu, sem link.
 EM_BREVE = frozenset(
     {
@@ -127,7 +129,7 @@ def topo_movel() -> html.Div:
                 n_clicks=0,
                 **aria(controls="menu", expanded="false", label="Abrir o menu"),
             ),
-            html.Span("Visor Maria", className="topo-marca"),
+            dcc.Link("Visor Maria", href="/", className="topo-marca", title=VOLTAR_A_ENTRADA),
         ],
         className="topo-movel",
     )
@@ -139,9 +141,11 @@ def menu() -> list[html.Div | html.Nav]:
         html.Div(id="menu-fundo", className="menu-fundo", n_clicks=0),
         html.Nav(
             [
-                html.Div(
+                dcc.Link(
                     [html.P("VISOR", className="menu-marca"), html.P("Aplicações da DGD · Defensoria RJ", className="menu-instituicao")],
-                    className="menu-topo",
+                    href="/",
+                    className="menu-topo menu-topo-link",
+                    title=VOLTAR_A_ENTRADA,
                 ),
                 # Notificações: a tela de alertas do canvas ainda não foi feita.
                 html.Div(_em_breve("Notificações", "sino"), className="menu-notificacoes"),
