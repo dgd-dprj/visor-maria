@@ -1440,8 +1440,12 @@ code, .mono { font-family: var(--fonte-mono); }
 .porapp-medidor-detalhe { font-size: 0.78rem; line-height: 1.35; }
 .porapp-medidor .fonte-curta { font-size: 0.66rem; }
 
-.porapp-par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
-.porapp-par-largo { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+/* Os pares do canvas (MariaGeral, 01/12): lado a lado enquanto cabem, cada um com a sua proporção. */
+.porapp-par { display: flex; flex-wrap: wrap; gap: 14px; align-items: stretch; }
+.porapp-par > :first-child { flex: 100 1 340px; }
+.porapp-par > :last-child { flex: 125 1 425px; }
+.porapp-par-largo > :first-child { flex: 17 1 510px; }
+.porapp-par-largo > :last-child { flex: 10 1 300px; }
 .porapp-quadro { min-width: 0; }
 .porapp-total { font-family: var(--fonte-mono); font-size: 0.75rem; color: var(--texto); border: 1px solid #ccc692; border-radius: 8px; padding: 3px 8px; }
 .porapp-nota { margin: 0; font-size: 0.72rem; color: var(--suave); }
@@ -1496,25 +1500,8 @@ code, .mono { font-family: var(--fonte-mono); }
 .custos-total-barra > span { display: block; height: 100%; }
 
 /* O fluxo do atendimento como no canvas (01/12): etapa | faixa | motivo | faixa | barra | resultado. */
-.fluxo-desenho { min-width: 560px; padding: 4px 0 6px; }
-.fluxo-colunas { display: grid; grid-template-columns: 30% 4% 32% 4% 6px 1fr; column-gap: 0; margin-bottom: 6px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.12em; color: var(--suave); }
-.fluxo-colunas span:nth-child(2) { grid-column: 3; }
-.fluxo-colunas span:nth-child(3) { grid-column: 5 / span 2; }
-.fluxo-grade { display: grid; grid-template-columns: 30% 4% 32% 4% 6px 1fr; row-gap: 3px; }
-.fluxo-etapa { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 6px; padding: 6px 8px; border-left: 4px solid #9b8748; background: rgb(155 135 72 / 22%); font-size: 0.78rem; font-weight: 600; color: #1a2b22; overflow: hidden; }
-.fluxo-etapa strong { font-family: var(--fonte-mono); font-weight: 600; }
-.fluxo-faixa { min-height: 0; }
-.fluxo-motivo { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 0; padding: 2px 8px; border: 0; border-left: 4px solid; border-radius: 0; font: inherit; font-size: 0.76rem; font-weight: 600; text-align: left; color: #5c4f22; cursor: pointer; overflow: hidden; }
-.fluxo-motivo strong { font-family: var(--fonte-mono); font-weight: 600; }
-.fluxo-motivo:hover { filter: brightness(0.95); }
-.fluxo-motivo.escolhido { outline: 2px solid #114e2f; outline-offset: -2px; }
-.fluxo-motivo:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
-.fluxo-barra { border-radius: 2px; }
-.fluxo-resultado { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding-left: 10px; }
-.fluxo-resultado-nome { font-size: 0.8rem; font-weight: 700; color: #1a2b22; }
-.fluxo-resultado-numero { font-family: var(--fonte-mono); font-size: 1rem; font-weight: 600; color: #1a2b22; }
 
-.porapp-mapa { display: block; width: 100%; max-width: 520px; height: auto; margin: 8px auto 0; }
+.porapp-mapa { display: block; width: 100%; min-width: 360px; height: 380px; margin: 0; }
 .so-em-tela-estreita { display: none; }
 @media (max-width: 620px) { .so-em-tela-estreita { display: block; } }
 .porapp-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.68rem; color: var(--suave); }
@@ -1568,10 +1555,6 @@ code, .mono { font-family: var(--fonte-mono); }
 .porapp-motivo-n.tom-dourado { color: #9b8748; }
 .porapp-blocos { display: flex; gap: 3px; }
 .porapp-bloco { flex: 1; height: 14px; border-radius: 2px; background: var(--superficie-alta); }
-.porapp-bloco.cheio { background: #9b8748; }
-.porapp-bloco.cheio.fundo-ruim { background: var(--ruim); }
-.porapp-bloco.cheio.fundo-atencao { background: var(--atencao); }
-.porapp-bloco.cheio.fundo-suave { background: var(--suave); }
 .porapp-motivo-pc { font-family: var(--fonte-mono); font-size: 0.62rem; color: var(--suave); }
 
 .porapp-situacao { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 16px 18px; border: 1px dashed var(--borda); border-radius: 20px; background: var(--superficie); }
@@ -1584,7 +1567,6 @@ code, .mono { font-family: var(--fonte-mono); }
 .porapp-tendencia-vazia { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 200px; border: 1px dashed var(--borda-atencao); border-radius: 14px; background: color-mix(in srgb, var(--fundo-atencao) 60%, transparent); font-size: 0.8rem; color: var(--texto); }
 .porapp-tendencia-vazia span { font-family: var(--fonte-mono); font-size: 0.7rem; color: var(--suave); }
 
-@media (max-width: 1100px) { .porapp-par, .porapp-par-largo { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .porapp-tipos { margin-left: 0; } .porapp-medidor { padding: 14px; } }
 
 /* ── Desempenho do atendimento (layout novo, etapa 2, 30/11) ─────────────── */
@@ -1864,3 +1846,31 @@ code, .mono { font-family: var(--fonte-mono); }
 .desemp-regra-detalhe { font-family: var(--fonte-mono); font-size: 0.68rem; color: var(--suave); }
 .desemp-regra-selo { padding: 3px 10px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
 @media (max-width: 560px) { .desemp-so-maria { margin-left: 0; } .desemp-regra-item { grid-template-columns: 28px minmax(0, 1fr); } .desemp-regra-selo { grid-column: 2; justify-self: start; } }
+/* Por aplicação igual ao canvas (MariaGeral, 01/12). */
+.tela-porapp .quadro-pe, .tela-porapp .porapp-medidor .fonte-curta, .porapp-motivos > .fonte-curta { display: none; }
+.porapp-rosto { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #9b8748; object-fit: cover; background: #f5f4e9; box-sizing: border-box; }
+.porapp-titulo-icone { width: 44px; height: 44px; }
+.porapp-titulo-icone .icone { width: 22px; height: 22px; }
+.app-titulo .porapp-selo { margin-left: 8px; }
+.porapp-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.porapp-topo-titulo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.porapp-topo-titulo h2 { font-family: var(--fonte-titulo); font-size: 16px; font-weight: 600; color: #114e2f; }
+.porapp-sub { font-size: 12px; color: #55605a; }
+.porapp-mono { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; }
+.porapp-total { font-size: 12px; color: #7a6a35; padding: 4px 8px; }
+.porapp-vazio { border: 1px dashed #c9cec5; border-radius: 14px; padding: 28px 18px; font-size: 13px; color: #55605a; text-align: center; }
+.porapp-legenda-fim { margin-left: auto; }
+.fluxo-desenho { position: relative; min-width: 640px; height: 340px; }
+.fluxo-coluna { position: absolute; top: 0; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; color: #55605a; }
+.fluxo-fitas { position: absolute; inset: 0; display: block; width: 100%; height: 340px; }
+.fluxo-alvo { position: absolute; left: 32.89%; width: 36.67%; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.fluxo-alvo:hover { background: rgb(17 78 47 / 6%); }
+.fluxo-alvo:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
+.fluxo-rotulo { position: absolute; transform: translateY(-50%); display: flex; align-items: baseline; gap: 2px 6px; font-size: 12px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.fluxo-rotulo-n { font-family: var(--fonte-mono); font-size: 12px; }
+.fluxo-rotulo-grande { flex-direction: column; font-size: 13px; }
+.fluxo-rotulo-grande .fluxo-rotulo-n { font-size: 18px; }
+.porapp-motivos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.porapp-motivo { box-shadow: 0 1px 2px rgb(17 78 47 / 4%), 0 12px 28px -22px rgb(17 78 47 / 35%); }
+.porapp-motivo-vazio { cursor: default; }
+.porapp-bloco { background: #eef0ea; }
