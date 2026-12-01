@@ -506,6 +506,9 @@ NOME_DO_DESFECHO = {
     # Vistos nos logs de produção em novembro (tela Por aplicação, 30/11).
     "rg_formato_invalido": "RG em formato inválido",
     "processo_nao_vinculado_ao_rg": "Processo não ligado ao RG",
+    # Pessoa presa: dois motivos que apareceram nos logs de produção em novembro (lidos em 01/12).
+    "origem_outro_sistema": "Origem em outro sistema",
+    "processo_nao_localizado": "Processo não localizado",
     # Violência doméstica e problemas com plano de saúde (release, levantamento de 28/10).
     "nao_e_vitima": "Não é a vítima",
     "municipio_nao_identificado": "Município não identificado",
@@ -935,6 +938,7 @@ TIPO_DO_MOTIVO: dict[str, TipoDeProblema] = {
     "nome_nao_confirmado": TipoDeProblema.IDENTIFICACAO,
     "rg_formato_invalido": TipoDeProblema.IDENTIFICACAO,
     "processo_nao_vinculado_ao_rg": TipoDeProblema.IDENTIFICACAO,
+    "processo_nao_localizado": TipoDeProblema.IDENTIFICACAO,
     "assistido_nao_confirmado": TipoDeProblema.IDENTIFICACAO,
     "dados_nao_confirmados": TipoDeProblema.IDENTIFICACAO,
     "sem_numero_processo": TipoDeProblema.IDENTIFICACAO,
@@ -945,6 +949,7 @@ TIPO_DO_MOTIVO: dict[str, TipoDeProblema] = {
     "imagens_pendentes": TipoDeProblema.ENTENDIMENTO,
     "triagem_sem_fluxo": TipoDeProblema.ENTENDIMENTO,
     "origem_processo_nao_suportada": TipoDeProblema.FORA,
+    "origem_outro_sistema": TipoDeProblema.FORA,
     "dados_pessoa_nao_atendidos": TipoDeProblema.FORA,
     "nao_e_vitima": TipoDeProblema.FORA,
     "fora_do_rio": TipoDeProblema.FORA,

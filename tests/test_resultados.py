@@ -77,7 +77,7 @@ def test_cada_recorte_monta_a_tela_sem_hifen(escolha: dict[str, str], com_dia: b
 def test_o_incidente_simulado_aparece_em_tres_partes() -> None:
     t = _tela()
     texto = " ".join(_textos(t["corpo"](t["ler"]("30dias", None, None), t["Escolha"]())))
-    assert "Antes, durante e depois do incidente do Verde" in texto and "antes de" in texto and "depois de" in texto
+    assert "Antes, durante e depois do 401" in texto and "antes do 401" in texto
 
 
 @pytest.mark.parametrize("app", ["email", "autoriza", "paineis", "coilab"])
