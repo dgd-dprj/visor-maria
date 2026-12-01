@@ -1244,7 +1244,8 @@ code, .mono { font-family: var(--fonte-mono); }
 /* Os espaços do canvas: 18 px entre os blocos da tela e 2 px entre o sobretítulo e o nome. */
 .tela, .tela-corpo { gap: 18px; }
 .tela-sobretitulo { margin-bottom: -16px; font-size: 10px; letter-spacing: 1.6px; color: #55605a; }
-.tela-sobretitulo + .tela-cabecalho .tela-filtro { margin-top: -18px; }
+/* Só em tela larga: abaixo de 1100 px o período desce para baixo do nome e não pode subir sobre ele. */
+@media (min-width: 1100px) { .tela-sobretitulo + .tela-cabecalho .tela-filtro { margin-top: -18px; } }
 /* O canvas não escreve o período coberto ("02/11 a 01/12, hoje até…") ao lado do filtro. */
 .tela-filtro .periodo-texto { display: none; }
 .tela-pergunta { font-size: 14px; color: #55605a; max-width: 900px; }
@@ -1433,11 +1434,12 @@ code, .mono { font-family: var(--fonte-mono); }
 /* Como no canvas (01/12): anel menor e o texto ocupando o resto do cartão; a fonte de cada
    número fica na lista do pé da tela, e não dentro do cartão. */
 .porapp-medidor { gap: 12px; padding: 14px 16px; }
-/* O anel do canvas: 118 px, o número com 22 px e o texto de baixo em até 76 px, quebrando linha. */
-.porapp-medidor .porapp-anel { width: 118px; height: 118px; gap: 3px; }
+/* O anel maior que o do canvas (pedido de 01/12): 136 px, para o texto de baixo ("3.738 DE 7.236")
+   caber folgado dentro do círculo, sem encostar no traço. */
+.porapp-medidor .porapp-anel { width: 136px; height: 136px; gap: 4px; }
 .porapp-medidor .porapp-anel::before { inset: 10px; }
-.porapp-medidor .porapp-anel-valor { font-size: 22px; }
-.porapp-medidor .porapp-anel-unidade { max-width: 76px; font-size: 8px; letter-spacing: 0.8px; }
+.porapp-medidor .porapp-anel-valor { font-size: 24px; }
+.porapp-medidor .porapp-anel-unidade { max-width: 84px; font-size: 9px; letter-spacing: 0.4px; line-height: 1.25; }
 .porapp-medidor-texto { flex: 1; gap: 4px; }
 .porapp-medidor-detalhe { font-size: 0.78rem; line-height: 1.35; }
 .porapp-medidor .fonte-curta { font-size: 0.66rem; }
@@ -1503,7 +1505,10 @@ code, .mono { font-family: var(--fonte-mono); }
 
 /* O fluxo do atendimento como no canvas (01/12): etapa | faixa | motivo | faixa | barra | resultado. */
 
-.porapp-mapa { display: block; width: 100%; min-width: 360px; height: 380px; margin: 0; }
+/* O mapa encolhe inteiro com o quadro, na proporção do desenho (01/12): no celular não corta as pontas. */
+.porapp-mapa { display: block; width: 100%; height: auto; max-height: 380px; aspect-ratio: 498 / 380; margin: 0 auto; }
+/* No celular, as 24 barras do hora a hora cabem sem rolar. */
+@media (max-width: 620px) { .tela-porapp .porapp-horas, .tela-porapp .porapp-horas-rotulos { min-width: 0; } }
 .so-em-tela-estreita { display: none; }
 @media (max-width: 620px) { .so-em-tela-estreita { display: block; } }
 .porapp-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.68rem; color: var(--suave); }
@@ -1887,3 +1892,5 @@ code, .mono { font-family: var(--fonte-mono); }
 .porapp-cal.escolhido { box-shadow: 0 0 0 3px #9b8748; font-weight: 800; }
 .porapp-cal:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
 .porapp-escala-fora { background: #ffffff; border: 1px dashed #b9bfb8; box-sizing: border-box; }
+/* Um bloco vazio da tela (a faixa do filtro de dia sem dia escolhido) não ocupa espaço (01/12). */
+.tela > div:empty, .tela-corpo > div:empty { display: none; }

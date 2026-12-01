@@ -177,7 +177,15 @@ def _indicadores(dados: Leituras) -> html.Section:
             dias_passados = dados.agora.day
             dias_do_mes = gasto.ultimo_do_mes(dados.primeiro).day
             previsao = total(mes.valor) / dias_passados * dias_do_mes if dias_passados else 0.0
-            cartoes.append(cartao("PREVISÃO DO MÊS", dinheiro(previsao), f"no ritmo dos {dias_passados} dias até hoje", [mes], "dourado"))
+            cartoes.append(
+                cartao(
+                    "PREVISÃO DO MÊS",
+                    dinheiro(previsao),
+                    "no ritmo de hoje" if dias_passados == 1 else f"no ritmo dos {dias_passados} dias até hoje",
+                    [mes],
+                    "dourado",
+                )
+            )
         anterior = next((m for primeiro, m in dados.meses if primeiro == gasto.mes_anterior(dados.primeiro)), None)
         if anterior is not None and anterior.estado is Estado.OK and anterior.valor is not None:
             cartoes.append(
