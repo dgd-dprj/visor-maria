@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 from dash import html
 
 from painel import periodo
-from painel.componentes.formato import data_curta, numero
+from painel.componentes.formato import MESES, data_curta, numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DAS_APLICACOES
 from painel.dados.modelo import (
@@ -129,28 +129,55 @@ def dias(dados: Leituras) -> set[date]:
 
 
 def rotulo(dados: Leituras) -> str:
-    return f"em {data_curta(datetime.combine(dados.dia, time(12), tzinfo=FUSO))}" if dados.dia else periodo.descrever(dados.periodo)
+    """O período dos números da Maria, curto como no canvas: "de 02/11 a 01/12", "em 01/12",
+    "em novembro de 2026" (sem a hora, 01/12)."""
+    if dados.dia:
+        return f"em {data_curta(datetime.combine(dados.dia, time(12), tzinfo=FUSO))}"
+    p = dados.periodo
+    if p.escolha is periodo.Escolha.MES:
+        return f"em {MESES[p.primeiro_dia.month - 1]} de {p.primeiro_dia.year}"
+    if p.primeiro_dia == p.ultimo_dia:
+        return f"em {p.ultimo_dia:%d/%m}"
+    return f"de {p.primeiro_dia:%d/%m} a {p.ultimo_dia:%d/%m}"
+
+
+class NumerosDaMaria(NamedTuple):
+    conversas: int  # que começaram no período
+    concluidas: int  # terminaram na Maria
+    humano: int  # foram ao atendimento humano
+    pararam: int  # começaram e não terminaram
+
+
+def numeros_da_maria(dados: Leituras) -> NumerosDaMaria | None:
+    """Os números da Maria no período, como no canvas: as partes contam sobre as conversas que
+    começaram. None se faltar a leitura das conversas ou dos destinos."""
+    if dados.por_dia.estado is not Estado.OK or dados.por_dia.valor is None or dados.destinos.estado is not Estado.OK or dados.destinos.valor is None:
+        return None
+    os_dias = dias(dados)
+    do_periodo = [d for d in dados.por_dia.valor if d.dia in os_dias]
+    conversas = sum(d.comecaram for d in do_periodo)
+    pararam = max(conversas - sum(d.terminaram for d in do_periodo), 0)
+    por_destino = {d: sum(e.atendimentos for e in dados.destinos.valor if e.dia in os_dias and e.destino is d) for d in Destino}
+    return NumerosDaMaria(conversas, por_destino[Destino.IA], por_destino[Destino.HUMANO], pararam)
+
+
+def parte(n: int, total: int) -> str:
+    return f"{round(100 * n / total)}%" if total else "nenhuma"
 
 
 def cartao_da_maria(dados: Leituras, extra: Any = None) -> Cartao:
-    os_dias, o_rotulo = dias(dados), rotulo(dados)
+    o_rotulo = rotulo(dados)
     leituras: list[Leitura[Any]] = [dados.por_dia, dados.destinos, *dados.saude.values(), dados.credencial, dados.hoje, dados.aplicacoes]
-    numeros: list[tuple[str, str, str]] = []
-    if dados.por_dia.estado is Estado.OK and dados.por_dia.valor is not None:
-        conversas = sum(d.comecaram for d in dados.por_dia.valor if d.dia in os_dias)
-        numeros.append((numero(conversas), f"conversas, {o_rotulo}", "bom"))
-    else:
-        numeros.append(("sem leitura", "conversas", "neutro"))
-    if dados.destinos.estado is Estado.OK and dados.destinos.valor is not None:
-        por_destino = {d: sum(e.atendimentos for e in dados.destinos.valor if e.dia in os_dias and e.destino is d) for d in Destino}
-        total = sum(por_destino.values())
-
-        def parte(d: Destino) -> str:
-            return f"{round(100 * por_destino[d] / total)}%" if total else "nenhuma"
-
-        numeros += [(parte(Destino.IA), "concluídas na Maria", "bom"), (parte(Destino.HUMANO), "atendimento humano", "rosa")]
-    else:
-        numeros += [("sem leitura", "concluídas na Maria", "neutro"), ("sem leitura", "atendimento humano", "neutro")]
+    n = numeros_da_maria(dados)
+    numeros: list[tuple[str, str, str]] = (
+        [
+            (numero(n.conversas), f"conversas {o_rotulo}", "bom"),
+            (parte(n.concluidas, n.conversas), "concluídas na Maria", "bom"),
+            (parte(n.humano, n.conversas), "atendimento humano", "dourado"),
+        ]
+        if n is not None
+        else [("sem leitura", "conversas", "neutro"), ("sem leitura", "concluídas na Maria", "neutro"), ("sem leitura", "atendimento humano", "neutro")]
+    )
 
     checagens: list[tuple[str, str, str]] = []
     problemas: list[str] = []
