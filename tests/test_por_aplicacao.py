@@ -85,7 +85,8 @@ def test_o_calendario_escolhe_o_dia_e_o_mesmo_clique_tira() -> None:
     assert dia_escolhido(ontem, ontem.isoformat()) is None
     assert dia_escolhido(None, "2020-01-01") is None  # fora dos 30 dias dos logs
     layout = next(p for p in dash.page_registry.values() if p["name"] == "Por aplicação")["layout"]()
-    dias = [c for c in _componentes(layout) if isinstance(getattr(c, "id", None), dict) and c.id.get("o") == "dia"]
+    ids = [c.to_plotly_json()["props"].get("id") for c in _componentes(layout)]
+    dias = [i for i in ids if isinstance(i, dict) and i.get("o") == "dia"]
     assert dias, "o calendário não tem botões de dia"
 
 
