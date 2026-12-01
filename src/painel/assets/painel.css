@@ -1174,7 +1174,11 @@ code, .mono { font-family: var(--fonte-mono); }
   .conectar-niveis { grid-template-columns: minmax(0, 1fr); }
 }
 /* Todas as aplicações: a busca e o quadro do custo cabem em qualquer largura. */
-.tela-acoes label:has(.todas-busca) { flex: 1 1 220px; min-width: 0; }
+/* A busca e o botão "Conectar aplicação" lado a lado, em qualquer largura (01/12). */
+.tela-acoes:has(.todas-busca) { flex-wrap: nowrap; }
+.tela-acoes:has(.todas-busca) .botao-primario { flex: none; white-space: nowrap; }
+.tela-acoes label:has(.todas-busca) { flex: none; width: 240px; min-width: 0; }
+@media (max-width: 760px) { .tela-acoes label:has(.todas-busca) { flex: 1 1 auto; width: auto; } }
 .todas-busca { width: 100%; min-width: 0; box-sizing: border-box; }
 .todas-resumo .atencao-linha { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0; }
 .todas-resumo .reservado-dono { white-space: normal; }
