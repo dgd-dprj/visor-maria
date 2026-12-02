@@ -33,4 +33,9 @@ EXPOSE 8050
 # O painel não guarda estado no processo: mais de um worker é seguro.
 # Prazo de 120 s: a primeira abertura de uma tela, com o cache vazio, faz as consultas
 # reais de uma vez (alguns segundos cada, até 8 juntas).
-CMD ["gunicorn", "painel.app:server", "--bind", "0.0.0.0:8050", "--workers", "2", "--timeout", "120"]
+# 8 threads por worker (02/12): com o worker "sync", cada processo atendia um pedido por
+# vez, e uma tela esperando consulta segurava os outros callbacks, as outras telas e as
+# outras pessoas. As consultas são espera, não CPU (pico de 12% no t3.micro); as leituras
+# já rodam em conjuntos de threads com trava, como no servidor da máquina, que também
+# atende com threads.
+CMD ["gunicorn", "painel.app:server", "--bind", "0.0.0.0:8050", "--workers", "2", "--threads", "8", "--timeout", "120"]
