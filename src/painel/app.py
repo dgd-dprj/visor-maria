@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from pathlib import Path
 
 import dash
 from dash import ALL, Dash, Input, Output, State, callback, clientside_callback, dcc, html
-from flask import redirect, request
+from flask import g, redirect, request
 from werkzeug.wrappers import Response
 
 from painel import login, navegador
@@ -77,6 +78,31 @@ def infra_virou_sistema() -> Response:
 
 
 server.add_url_rule(ENDERECO_DA_INFRA, "infra_virou_sistema", infra_virou_sistema)
+
+
+# Pedido de 02/12 (produção lenta ao abrir e trocar de tela): toda requisição acima de
+# LENTA_S vira uma linha no log do Visor, com o endereço e o callback, nunca quem abriu.
+# Como aviso: só aviso chega ao grupo de logs (login.registrar_acesso).
+LENTA_S = 3.0
+MARCA_DA_LENTA = "visor_lento"
+
+
+def _marcar_o_comeco() -> None:
+    g.comeco = time.perf_counter()
+
+
+def _avisar_se_lenta(_erro: BaseException | None) -> None:
+    comeco = g.get("comeco")
+    if comeco is not None and (segundos := time.perf_counter() - comeco) >= LENTA_S:
+        corpo = request.get_json(silent=True) if request.is_json else None
+        saida = str(corpo.get("output", ""))[:120] if isinstance(corpo, dict) else ""
+        logging.getLogger(__name__).warning("%s segundos=%.1f caminho=%s saida=%s", MARCA_DA_LENTA, segundos, request.path, saida)
+
+
+# Antes do login (login.instalar, abaixo): a conta começa no primeiro passo do pedido.
+# No fim, pelo teardown, e não pelo after_request: o pedido que termina em erro também conta.
+server.before_request(_marcar_o_comeco)
+server.teardown_request(_avisar_se_lenta)
 
 
 # Login com a conta Google, só para os e-mails da lista (login.py). Ligado na imagem

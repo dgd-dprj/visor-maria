@@ -478,7 +478,10 @@ class FonteReal:
         self._agora = agora or (lambda: datetime.now(FUSO))
         self._cache = cache
         self._github = github or GitHub()
-        configuracao = Config(retries={"max_attempts": 3, "mode": "standard"}, max_pool_connections=20)
+        # "adaptive" e 5 tentativas (02/12): em produção, a leitura da infraestrutura hora a hora
+        # foi recusada por ThrottlingException com 3 tentativas; o modo adaptativo espera e
+        # reduz o ritmo quando a AWS pede, em vez de desistir.
+        configuracao = Config(retries={"max_attempts": 5, "mode": "adaptive"}, max_pool_connections=20)
         # Um cliente por região: cada ambiente lê os logs e as métricas onde roda (fontes.REGIAO).
         regioes = {*fontes.REGIAO.values(), fontes.REGIAO_GLOBAL, fontes.REGIAO_DOS_ALARMES}
         sessoes = {r: boto3.Session(region_name=r) for r in regioes}
