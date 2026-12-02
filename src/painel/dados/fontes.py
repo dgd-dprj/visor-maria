@@ -167,6 +167,14 @@ def _quando(padrao: str, dia: date | None) -> str:
     return f"em {dia:%d/%m/%Y}"
 
 
+def _quando_ou_entre(padrao: str, dia: date | None, entre: tuple[date, date] | None) -> str:
+    """Como `_quando`, e com um trecho de dias (o período da tela Fluxos, 02/12): "de 03/11 a 02/12"."""
+    if dia is None and entre is not None:
+        inicio, fim = entre
+        return f"em {fim:%d/%m/%Y}" if inicio == fim else f"de {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}"
+    return _quando(padrao, dia)
+
+
 def _logs(ambiente: Ambiente, nome: str, eventos: str) -> Fonte:
     return Fonte(curto=LOGS_DO[ambiente], nome=f"Logs da aplicação, {nome}", identificador=f"{GRUPO_DE_LOGS[ambiente]}, {eventos}", atraso="segundos")
 
@@ -612,10 +620,10 @@ def fonte_desfechos_por_fluxo(ambiente: Ambiente, dia: date | None = None) -> Fo
     )
 
 
-def fonte_triagem(ambiente: Ambiente, dia: date | None = None) -> Fonte:
+def fonte_triagem(ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Fonte:
     return _logs(
         ambiente,
-        f"como a triagem por escrita livre direcionou {_quando(f'nos últimos {DIAS_DOS_FLUXOS} dias', dia)}",
+        f"como a triagem por escrita livre direcionou {_quando_ou_entre(f'nos últimos {DIAS_DOS_FLUXOS} dias', dia, entre)}",
         "eventos orquestrador_fluxo_identificado (flowId), orquestrador_redirecionado e orquestrador_finalizado_sem_fluxo (tipoCaso, destino), "
         "orquestrador_pergunta_enviada e orquestrador_inconsistencia",
     )
@@ -654,10 +662,10 @@ def fonte_encaminhamentos(ambiente: Ambiente) -> Fonte:
     )
 
 
-def fonte_duracao_das_conversas(ambiente: Ambiente, dia: date | None = None) -> Fonte:
+def fonte_duracao_das_conversas(ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Fonte:
     return _logs(
         ambiente,
-        f"quanto as conversas que terminaram levaram, do começo ao fim, {_quando(f'nos últimos {DIAS_DOS_FLUXOS} dias', dia)}",
+        f"quanto as conversas que terminaram levaram, do começo ao fim, {_quando_ou_entre(f'nos últimos {DIAS_DOS_FLUXOS} dias', dia, entre)}",
         "eventos atendimento_criado e atendimento_finalizado, juntados por conversa (chatId) e só contados",
     )
 
@@ -870,14 +878,16 @@ class FonteDeDados(Protocol):
 
     def desfechos_por_fluxo(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[DesfechoDoFluxo]]: ...
 
-    def triagem(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[RodadaDaTriagem]]: ...
+    def triagem(self, ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Leitura[list[RodadaDaTriagem]]: ...
 
     # O histórico dos fluxos: os 30 dias de logs, por dia, fluxo e fim da conversa
     def historico_dos_fluxos(self, ambiente: Ambiente) -> Leitura[list[ConversasNoDia]]: ...
 
     def problemas_por_dia(self, ambiente: Ambiente) -> Leitura[list[ProblemaNoDia]]: ...
 
-    def duracao_das_conversas(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[DuracaoDasConversas]]: ...
+    def duracao_das_conversas(
+        self, ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None
+    ) -> Leitura[list[DuracaoDasConversas]]: ...
 
     def envios_do_whatsapp(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[EnvioDoWhatsapp]]: ...
 

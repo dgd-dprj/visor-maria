@@ -1016,6 +1016,8 @@ class DuracaoDasConversas:
     fluxo: str
     faixa: str
     conversas: int
+    # A soma dos minutos dessas conversas: dá o tempo médio de cada fluxo (tela Fluxos, 02/12).
+    minutos: float = 0.0
 
 
 @dataclass(frozen=True)

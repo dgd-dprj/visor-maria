@@ -1181,10 +1181,11 @@ def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | N
 
 # O clique numa barra muda o filtro, e o filtro refaz todos os números da tela:
 # um dia leva à data específica; um mês, ao mês inteiro.
+# O calendário (registrar_calendario) também escreve no período e no mês: daí o allow_duplicate.
 @callback(
-    Output(ID_DO_PERIODO, "value"),
+    Output(ID_DO_PERIODO, "value", allow_duplicate=True),
     Output(f"{ID_DO_PERIODO}-data", "value"),
-    Output(f"{ID_DO_PERIODO}-mes", "value"),
+    Output(f"{ID_DO_PERIODO}-mes", "value", allow_duplicate=True),
     Input(ID_DOS_DIAS, "clickData"),
     Input(ID_DOS_MESES, "clickData"),
     # O texto escrito por chamada, na coluna da direita, e quanto é da Maria: um dia, como no gráfico por dia.

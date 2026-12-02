@@ -1034,8 +1034,10 @@ class FonteSimulada:
             return {PESSOA_PRESA: 90.0}
         return {PESSOA_PRESA: 1.6, VIOLENCIA_DOMESTICA: 0.8, PLANO_DE_SAUDE: 1.4}
 
-    def _dias(self, dia: date | None) -> float:
-        """Quantos dias a janela tem: 7, um dia, ou a fatia da hora escolhida."""
+    def _dias(self, dia: date | None, entre: tuple[date, date] | None = None) -> float:
+        """Quantos dias a janela tem: 7, um dia, a fatia da hora escolhida, ou o trecho `entre`."""
+        if dia is None and entre is not None:
+            return float((entre[1] - entre[0]).days + 1)
         return float(fontes.DIAS_DOS_FLUXOS) if dia is None else _fatia_da_hora(dia) * 1.0
 
     def conversas_por_fluxo(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[ConversasDoFluxo]]:
@@ -1088,7 +1090,7 @@ class FonteSimulada:
 
         return self._ler(fontes.fonte_desfechos_por_fluxo(ambiente, dia), gerar)
 
-    def triagem(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[RodadaDaTriagem]]:
+    def triagem(self, ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Leitura[list[RodadaDaTriagem]]:
         # Produção não chama a triagem por escrita livre: vazio. No release, os 30 dias medidos em 28/10.
         medidos = [
             (SaidaDaTriagem.IDENTIFICOU, PESSOA_PRESA, 51),
@@ -1107,11 +1109,11 @@ class FonteSimulada:
         def gerar(_: datetime) -> list[RodadaDaTriagem] | None:
             if ambiente is Ambiente.PRODUCAO:
                 return None
-            escala = self._dias(dia) / 30 * (self._sorteio("triagem", dia).uniform(0.6, 1.4) if dia else 1.0)
+            escala = self._dias(dia, entre) / 30 * (self._sorteio("triagem", dia).uniform(0.6, 1.4) if dia else 1.0)
             rodadas = [RodadaDaTriagem(saida, alvo, round(n * escala)) for saida, alvo, n in medidos]
             return [r for r in rodadas if r.vezes] or None
 
-        return self._ler(fontes.fonte_triagem(ambiente, dia), gerar)
+        return self._ler(fontes.fonte_triagem(ambiente, dia, entre), gerar)
 
     def historico_dos_fluxos(self, ambiente: Ambiente) -> Leitura[list[ConversasNoDia]]:
         # Como cada fluxo termina, na ordem de FimDaConversa: concluiu, encaminhou, expirou, parou.
@@ -1211,18 +1213,23 @@ class FonteSimulada:
 
         return self._ler(fontes.fonte_encaminhamentos(ambiente), gerar)
 
-    def duracao_das_conversas(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[DuracaoDasConversas]]:
-        # As partes medidas em produção nos 7 dias até 28/10.
+    def duracao_das_conversas(self, ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Leitura[list[DuracaoDasConversas]]:
+        # As partes medidas em produção nos 7 dias até 28/10; os minutos, pelo meio de cada faixa.
         partes = {"ate2": 0.24, "ate5": 0.47, "ate15": 0.19, "ate60": 0.06, "mais": 0.04}
+        MEIO_DA_FAIXA = {"ate2": 1.0, "ate5": 3.5, "ate15": 10.0, "ate60": 37.5, "mais": 90.0}
 
         def gerar(_: datetime) -> list[DuracaoDasConversas] | None:
             resultado = []
             for fluxo, por_dia in self._fluxos(ambiente).items():
-                terminaram = por_dia * 0.83 * self._dias(dia)
-                resultado += [DuracaoDasConversas(fluxo, faixa, int(terminaram * parte)) for faixa, parte in partes.items() if int(terminaram * parte)]
+                terminaram = por_dia * 0.83 * self._dias(dia, entre)
+                resultado += [
+                    DuracaoDasConversas(fluxo, faixa, int(terminaram * parte), int(terminaram * parte) * MEIO_DA_FAIXA[faixa])
+                    for faixa, parte in partes.items()
+                    if int(terminaram * parte)
+                ]
             return resultado or None
 
-        return self._ler(fontes.fonte_duracao_das_conversas(ambiente, dia), gerar)
+        return self._ler(fontes.fonte_duracao_das_conversas(ambiente, dia, entre), gerar)
 
     def envios_do_whatsapp(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[EnvioDoWhatsapp]]:
         # Só o release manda pelo WhatsApp direto; os 30 dias medidos em 28/10.

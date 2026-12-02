@@ -318,18 +318,9 @@ def _filtros(dados: Leituras, escolha: Escolha) -> html.Section:
 PESSOA_PRESA = "3df874f2-675a-4c43-9ec7-480f7c702f50"
 # O nome curto de cada fluxo nos cartões, como no canvas.
 NOME_DO_CARTAO_DO_FLUXO = {"84433c84-4776-4b05-a5a0-af8012d8eced": "Plano de saúde"}
-# Os motivos com o nome e as cores do canvas (FluxosGestao, 01/12): (nome, cor da barra, cor do número).
-MOTIVOS_DO_DESENHO = {
-    "origem_processo_nao_suportada": ("Origem do processo não atendida", "#9b8748", "#7a6a35"),
-    "rg_nao_encontrado": ("RG não encontrado no Verde", "#c98a12", "#8a5a00"),
-    "falha_infra_verde": ("Falha ao consultar o Verde", "#b3261e", "#b3261e"),
-    "sem_numero_processo": ("Sem o número do processo", "#55605a", "#3d4741"),
-    "dados_pessoa_nao_atendidos": ("Pessoa presa fora do perfil", "#9b8748", "#7a6a35"),
-    "rg_formato_invalido": ("RG em formato inválido", "#c98a12", "#8a5a00"),
-    "nome_nao_confirmado": ("Nome não confirmado", "#c98a12", "#8a5a00"),
-}
-# Um motivo fora do desenho fica com o nome do modelo e cinza.
-OUTRO_MOTIVO = ("#55605a", "#3d4741")
+# Os motivos com o nome e as cores do canvas (FluxosGestao, 01/12), também usados na Fluxos da Técnica.
+MOTIVOS_DO_DESENHO = conversas.MOTIVOS_DO_DESENHO
+OUTRO_MOTIVO = conversas.OUTRO_MOTIVO
 
 
 def _motivo(m: str) -> tuple[str, str, str]:

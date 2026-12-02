@@ -2054,14 +2054,22 @@ class FonteReal:
     # As consultas por conversa juntam os eventos pelo chatId só para contar:
     # o identificador nunca sai da consulta.
 
-    def _janela_dos_fluxos(self, dia: date | None, agora: datetime) -> tuple[datetime, datetime]:
-        return no_dia(dia, agora) if dia else (agora - timedelta(days=fontes.DIAS_DOS_FLUXOS), agora)
+    def _janela_dos_fluxos(self, dia: date | None, agora: datetime, entre: tuple[date, date] | None = None) -> tuple[datetime, datetime]:
+        """O dia (ou a hora) escolhido; sem ele, o trecho de dias `entre` (o período da tela
+        Fluxos, de 0h do primeiro dia ao fim do último, ou até agora); sem os dois, os 7 dias."""
+        if dia:
+            return no_dia(dia, agora)
+        if entre is not None:
+            return inicio_do_dia(entre[0]), min(inicio_do_dia(entre[1] + timedelta(days=1)), agora)
+        return agora - timedelta(days=fontes.DIAS_DOS_FLUXOS), agora
 
-    def _por_conversa(self, ambiente: Ambiente, dia: date | None, agora: datetime, eventos: str, somas: str, depois: str) -> list[dict[str, str]]:
+    def _por_conversa(
+        self, ambiente: Ambiente, dia: date | None, agora: datetime, eventos: str, somas: str, depois: str, entre: tuple[date, date] | None = None
+    ) -> list[dict[str, str]]:
         """Junta os eventos de cada conversa que começou na janela e devolve o que
         `depois` conta. Lê até 3 horas além do fim da janela, para uma conversa que
         começou nela e terminou logo depois não parecer parada."""
-        inicio, fim = self._janela_dos_fluxos(dia, agora)
+        inicio, fim = self._janela_dos_fluxos(dia, agora, entre)
         return self._consultar(
             [ambiente],
             inicio,
@@ -2099,7 +2107,7 @@ class FonteReal:
 
         return self._ler(fontes.fonte_conversas_por_fluxo(ambiente, dia), gerar)
 
-    def duracao_das_conversas(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[DuracaoDasConversas]]:
+    def duracao_das_conversas(self, ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Leitura[list[DuracaoDasConversas]]:
         def gerar(agora: datetime) -> list[DuracaoDasConversas] | None:
             linhas = self._por_conversa(
                 ambiente,
@@ -2108,15 +2116,20 @@ class FonteReal:
                 '"atendimento_criado", "atendimento_finalizado"',
                 'sum(evento = "atendimento_finalizado") as fim, max(@timestamp) as ultimo',
                 "filter fim > 0 | fields (ultimo - ini) / 60000 as minutos"
-                " | stats count(*) as conversas by fluxo, minutos < 2 as ate2, minutos < 5 as ate5, minutos < 15 as ate15, minutos < 60 as ate60",
+                " | stats count(*) as conversas, sum(minutos) as soma by fluxo, minutos < 2 as ate2, minutos < 5 as ate5, minutos < 15 as ate15, minutos < 60 as ate60",
+                entre,
             )
             resultado = []
             for linha in linhas:
                 faixa = next((f for f in ("ate2", "ate5", "ate15", "ate60") if _inteiro(linha, f)), "mais")
-                resultado.append(DuracaoDasConversas(linha.get("fluxo", ""), faixa, _inteiro(linha, "conversas")))
+                try:
+                    soma = float(linha.get("soma") or 0)
+                except ValueError:
+                    soma = 0.0
+                resultado.append(DuracaoDasConversas(linha.get("fluxo", ""), faixa, _inteiro(linha, "conversas"), soma))
             return resultado or None
 
-        return self._ler(fontes.fonte_duracao_das_conversas(ambiente, dia), gerar)
+        return self._ler(fontes.fonte_duracao_das_conversas(ambiente, dia, entre), gerar)
 
     def desfechos_por_fluxo(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[DesfechoDoFluxo]]:
         def gerar(agora: datetime) -> list[DesfechoDoFluxo] | None:
@@ -2132,7 +2145,7 @@ class FonteReal:
 
         return self._ler(fontes.fonte_desfechos_por_fluxo(ambiente, dia), gerar)
 
-    def triagem(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[RodadaDaTriagem]]:
+    def triagem(self, ambiente: Ambiente, dia: date | None = None, entre: tuple[date, date] | None = None) -> Leitura[list[RodadaDaTriagem]]:
         def gerar(agora: datetime) -> list[RodadaDaTriagem] | None:
             saidas = {
                 "orquestrador_fluxo_identificado": SaidaDaTriagem.IDENTIFICOU,
@@ -2144,7 +2157,7 @@ class FonteReal:
             eventos = ", ".join(f'"{e}"' for e in saidas)
             linhas = self._consultar(
                 [ambiente],
-                *self._janela_dos_fluxos(dia, agora),
+                *self._janela_dos_fluxos(dia, agora, entre),
                 f"filter evento in [{eventos}] | stats count(*) as n by evento, flowId, tipoCaso, destino",
             )
             rodadas = []
@@ -2157,7 +2170,7 @@ class FonteReal:
                 rodadas.append(RodadaDaTriagem(saida, alvo, _inteiro(linha, "n")))
             return rodadas or None
 
-        return self._ler(fontes.fonte_triagem(ambiente, dia), gerar)
+        return self._ler(fontes.fonte_triagem(ambiente, dia, entre), gerar)
 
     def historico_dos_fluxos(self, ambiente: Ambiente) -> Leitura[list[ConversasNoDia]]:
         """Uma consulta só para o histórico inteiro: junta os eventos de cada conversa
