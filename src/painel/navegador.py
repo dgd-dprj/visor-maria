@@ -22,14 +22,13 @@ function (_botao, _fundo, _caminho, classeAtual) {
 }
 """
 
-# O dcc.Link não marca a tela aberta; a classe "atual" faz esse papel. O botão da aplicação
-# aberta ("trocar de aplicação", que leva à entrada "/") guarda a classe dele, "menu-app":
-# antes (até 01/12) virava "menu-item" na primeira troca de tela e perdia o desenho.
+# O dcc.Link não marca a tela aberta; a classe "atual" faz esse papel. Desde 02/12 a entrada
+# "/" é marcada no item fixo "Todas as aplicações"; o botão da aplicação aberta ("trocar de
+# aplicação") não entra aqui e guarda a classe dele, "menu-app", sempre.
 MARCAR_TELA_ATUAL = """
 function (caminho, ids) {
   return ids.map(function (id) {
-    var base = id.caminho === "/" ? "menu-app" : "menu-item";
-    return id.caminho === caminho ? base + " atual" : base;
+    return id.caminho === caminho ? "menu-item atual" : "menu-item";
   });
 }
 """
