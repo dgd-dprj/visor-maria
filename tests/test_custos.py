@@ -164,3 +164,18 @@ def test_nenhum_botao_repete_o_id(escolha: dict[str, Any]) -> None:
     e = t["Escolha"](**escolha)
     ids = list(_ids(t["corpo"](t["ler"](e), e)))
     assert ids and len(ids) == len(set(ids))
+
+
+def test_sem_permissao_de_ler_o_orcamento_a_tela_segue_e_diz_por_que() -> None:
+    """Como em produção até o terraform apply com ler_custo (01/12): o gasto lido, o orçamento não."""
+    t = _tela()
+    e = t["Escolha"]()
+    dados = t["ler"](e)
+    o = dados.orcamento
+    motivo = "Falta permissão de leitura nesta fonte (pedido ao Ícaro)."
+    dados = dados._replace(orcamento=Leitura(None, Estado.INDISPONIVEL, o.fonte, o.lido_em, motivo))
+    texto = " ".join(_textos(t["corpo"](dados, e)))
+    assert motivo in texto and "SEM LEITURA" in texto
+    assert "Ritmo do mês" in texto and "12 meses" in texto and "Bancos de dados" in texto
+    assert "ritmo do orçamento" not in texto  # sem orçamento lido, sem a linha dele
+    assert t["_pergunta"](dados).endswith("no orçamento da conta.")
