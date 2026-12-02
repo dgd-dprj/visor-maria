@@ -726,13 +726,20 @@ class FonteReal:
         valida_ate = renovada_em = None
         container = False
         nome = NOME_NA_CONFERENCIA[ambiente]
+        guardar = job.get("status") == "completed"
         try:
             texto = self._github.texto(f"actions/jobs/{job['id']}/logs")
         except urllib.error.HTTPError as erro:
             # O GitHub apaga o log com o tempo (410) ou não o tem (404): a execução
-            # conta, sem as linhas. Outro erro sobe e vira "não deu para ler".
-            if erro.code not in (404, 410):
+            # conta, sem as linhas. Outro erro do cliente sobe e vira "não deu para ler".
+            if erro.code not in (404, 410) and erro.code < 500:
                 raise
+            # Erro do GitHub (5xx, 02/12: um 503 num log antigo derrubou a credencial inteira,
+            # depois de 80 s): este job fica sem as linhas agora, sem guardar, e volta na próxima varredura.
+            guardar = guardar and erro.code < 500
+            texto = ""
+        except (urllib.error.URLError, TimeoutError):
+            guardar = False
             texto = ""
         # Só três linhas interessam; o resto do log nunca sai desta função.
         for linha in texto.splitlines():
@@ -748,7 +755,7 @@ class FonteReal:
                 container = True
         concluido = _hora_do_github(job["completed_at"]) if job.get("completed_at") else None
         resultado = _LinhasDaConferencia(concluido, job.get("conclusion") == "success", valida_ate, renovada_em, container)
-        if job.get("status") == "completed":
+        if guardar:
             self._cache.gravar(chave, resultado, None)
         return resultado
 

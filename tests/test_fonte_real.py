@@ -66,6 +66,32 @@ def test_job_terminado_e_baixado_uma_vez_so(fonte: FonteReal) -> None:
     assert github.logs_baixados == 1
 
 
+class GitHubFora:
+    """Responde 503 na primeira vez e o log na segunda."""
+
+    def __init__(self) -> None:
+        self.logs_baixados = 0
+
+    def texto(self, caminho: str) -> str:
+        import urllib.error
+
+        self.logs_baixados += 1
+        if self.logs_baixados == 1:
+            raise urllib.error.HTTPError(caminho, 503, "Service Unavailable", None, None)  # type: ignore[arg-type]
+        return LOG
+
+
+def test_erro_do_github_num_log_nao_derruba_e_tenta_de_novo(fonte: FonteReal) -> None:
+    """02/12: um 503 num log antigo derrubava a credencial inteira, depois de 80 s."""
+    github = GitHubFora()
+    fonte._github = github  # type: ignore[assignment]
+    sem_linhas = fonte._linhas_da_conferencia(_job(9), Ambiente.PRODUCAO)
+    assert sem_linhas.valida_ate is None and sem_linhas.passou
+    # Não ficou guardado: a próxima varredura baixa de novo e acha a validade.
+    assert fonte._linhas_da_conferencia(_job(9), Ambiente.PRODUCAO).valida_ate == datetime(2026, 11, 1, 9, 28, tzinfo=FUSO)
+    assert github.logs_baixados == 2
+
+
 def test_incidente_vai_da_primeira_recusa_ate_a_primeira_aceita(fonte: FonteReal, monkeypatch: pytest.MonkeyPatch) -> None:
     horas = [
         {"hora": "2026-10-22 15:00:00.000", "recusadas": "0", "aceitas": "9"},

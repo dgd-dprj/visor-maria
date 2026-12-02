@@ -20,6 +20,7 @@ from werkzeug.wrappers import Response
 from painel import login, navegador
 from painel.componentes.menu import menu
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
+from painel.dados.cache import pasta_padrao
 from painel.dados.telas import aquecer
 
 PASTA = Path(__file__).parent
@@ -200,6 +201,30 @@ clientside_callback(
 @callback(Input("url", "pathname"))
 def aquecer_as_outras_telas(caminho: str | None) -> None:
     aquecer(pagina["layout"] for pagina in dash.page_registry.values() if pagina["path"] != caminho)
+
+
+ARQUIVO_DO_AQUECIMENTO = "aquecimento-na-subida"
+
+
+def aquecer_na_subida(pasta: Path | None = None) -> bool:
+    """Monta as telas por trás assim que o servidor sobe, a entrada primeiro; True se este processo ficou com a tarefa.
+
+    02/12: o cache fica no contêiner e começa vazio a cada publicação e a cada manhã (a instância
+    liga às 8h). A primeira abertura da entrada esperava 80 s pela varredura da credencial no
+    GitHub. Só um dos processos do gunicorn aquece: o primeiro que criar o arquivo na pasta do cache."""
+    marca = (pasta or pasta_padrao()) / ARQUIVO_DO_AQUECIMENTO
+    try:
+        marca.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.close(os.open(marca, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        return False
+    paginas = sorted((p for p in dash.page_registry.values() if callable(p.get("layout"))), key=lambda p: p["path"] != "/")
+    return aquecer(pagina["layout"] for pagina in paginas)
+
+
+# Só na imagem Docker (PAINEL_AQUECER_NA_SUBIDA=1): na máquina e nos testes, o painel sobe sem consultar.
+if os.environ.get("PAINEL_AQUECER_NA_SUBIDA") == "1":
+    aquecer_na_subida()
 
 
 if __name__ == "__main__":
