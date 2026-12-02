@@ -42,7 +42,8 @@ registro = logging.getLogger(__name__)
 # Mudou a forma de algum tipo guardado (dados/modelo.py)? Suba este número.
 # 6 (01/12): as contas por hora e por dia passaram para a hora de Brasília (antes, "@timestamp - 3h"
 # era ignorado pelo Logs Insights e os motivos e o Verde saíam na hora de Greenwich).
-VERSAO = 6
+# 7 (02/12): a duração das conversas guarda também a soma dos minutos (o tempo médio da tela Fluxos).
+VERSAO = 7
 VENCIDA_AINDA_SERVE = timedelta(minutes=30)
 # As leituras por trás têm o seu próprio conjunto, abaixo do limite de consultas
 # simultâneas do Logs Insights, como as leituras das telas (dados/telas.py).

@@ -33,8 +33,9 @@ GESTAO = (
     ("Custos", "Custos", "carteira"),
     ("Relatório do dia", "Relatório do dia", "arquivo"),
 )
+# Desde 02/12, a Técnica começa em Fluxos, como no canvas: a "Agora" saiu do menu, porque o
+# que ela mostrava é a tela de entrada (Todas as aplicações).
 TECNICA = (
-    ("Agora", "Agora", "atividade"),
     ("Fluxos", "Fluxos", "fluxo"),
     ("Sistema", "Sistema", "servidor"),
     ("Credencial do Verde", "Credenciais e prazos", "chave"),
@@ -147,6 +148,18 @@ def menu() -> list[html.Div | html.Nav]:
                     className="menu-topo menu-topo-link",
                     title=VOLTAR_A_ENTRADA,
                 ),
+                # Pedido de 02/12: a tela de entrada com item fixo no menu, fora do canvas, para
+                # voltar a ela de qualquer tela. Fica destacada quando aberta.
+                html.Div(
+                    dcc.Link(
+                        [icone("inicio"), "Todas as aplicações"],
+                        href="/",
+                        className="menu-item",
+                        id={"tipo": "menu-link", "caminho": "/"},
+                        title=VOLTAR_A_ENTRADA,
+                    ),
+                    className="menu-notificacoes menu-entrada",
+                ),
                 # Notificações: a tela de alertas do canvas ainda não foi feita.
                 html.Div(_em_breve("Notificações", "sino"), className="menu-notificacoes"),
                 # A aplicação aberta; o clique leva a todas as aplicações da DGD.
@@ -158,7 +171,6 @@ def menu() -> list[html.Div | html.Nav]:
                     ],
                     href="/",
                     className="menu-app",
-                    id={"tipo": "menu-link", "caminho": "/"},
                     title="Trocar de aplicação. Aberta: Maria",
                 ),
                 html.Div(

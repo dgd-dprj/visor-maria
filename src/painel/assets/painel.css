@@ -992,6 +992,7 @@ code, .mono { font-family: var(--fonte-mono); }
 /* ── Layout novo, etapa 1 (30/11): o menu do canvas e a tela de todas as aplicações ── */
 
 /* Os ícones novos do menu, com os desenhos do canvas. */
+.icone-inicio { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'/></svg>"); }
 .icone-grade { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 4h6v8H4zM14 4h6v5h-6zM14 13h6v7h-6zM4 16h6v4H4z'/></svg>"); }
 .icone-barras { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 5h18M3 12h18M3 19h18M7 3v4M12 10v4M17 17v4'/></svg>"); }
 .icone-resultado { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v18h18M7 15l4-4 3 3 5-6'/></svg>"); }
@@ -2124,3 +2125,98 @@ button.cus-legenda-item { cursor: pointer; }
   .cus-detalhe-nome { flex-basis: 100%; }
   .cus-cartao-anel, .cus-cartao-rosca { flex-basis: 100%; }
 }
+
+/* ── Fluxos da Técnica, como no canvas (Fluxos.dc.html, 02/12) ───────────────────────── */
+.flx-tela { gap: 20px; }
+.flx-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.flx-trilha { margin: 0; padding-bottom: 12px; font-size: 13px; color: #55605a; }
+.flx-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.flx-grupo { grid-column: auto; grid-row: auto; align-items: flex-start; }
+.flx-grupo .filtro-periodo { justify-content: flex-start; }
+.flx-cabecalho { display: flex; flex-direction: column; gap: 6px; }
+.flx-cabecalho .tela-nome { font-family: var(--fonte-titulo); font-size: 32px; font-weight: 800; color: #114e2f; }
+.flx-cabecalho .tela-pergunta { font-size: 14px; color: #55605a; }
+.flx-abas { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #e6e9e2; }
+.flx-aba { display: flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 14px; color: #55605a; text-decoration: none; border-bottom: 3px solid transparent; }
+.flx-aba:hover { color: #114e2f; }
+.flx-aba-atual { font-weight: 700; color: #114e2f; border-bottom-color: #114e2f; }
+.flx-aba-desligada, .flx-aba-desligada:hover { color: #a3aba5; cursor: default; }
+.flx-em-breve { font-size: 10px; font-weight: 700; color: #7a6a35; background: #f5f4e9; border-radius: 999px; padding: 1px 7px; }
+.flx-corpo { display: flex; flex-direction: column; gap: 20px; }
+.flx-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #f5f4e9; border: 1px solid #ccc692; border-radius: 14px; padding: 10px 14px; }
+.flx-filtro-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; color: #7a6a35; }
+.flx-filtro-dica { font-size: 12px; color: #55605a; }
+.flx-chip { display: flex; align-items: center; gap: 6px; min-height: 30px; border: 1px solid #114e2f; background: #114e2f; color: #ffffff; border-radius: 999px; padding: 0 10px 0 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.flx-chip-x { color: #ccc692; font-size: 15px; font-weight: 700; line-height: 1; }
+.flx-limpar { min-height: 30px; border: 1px solid #ccc692; background: #ffffff; color: #7a6a35; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.flx-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.flx-cartao { display: flex; flex-direction: column; gap: 14px; min-width: 0; text-align: left; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 18px; padding: 20px; font: inherit; color: #1d2a24; cursor: pointer; }
+.flx-cartao.escolhido { border-color: #9b8748; box-shadow: 0 0 0 2px #9b8748; }
+.flx-cartao:focus-visible, .flx-etapa:focus-visible, .flx-linha:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.flx-cartao-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.flx-cartao-topo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.flx-selo { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.flx-selo-ruim { color: #8c1d18; background: #fdeceb; }
+.flx-selo-bom { color: #114e2f; background: #e7eee9; }
+.flx-selo-neutro { color: #4a524d; background: #eef0ea; }
+.flx-cartao-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; font-size: 13px; color: #55605a; }
+.flx-cartao-n { font-family: var(--fonte-titulo); font-size: 34px; font-weight: 800; color: #1d2a24; font-variant-numeric: tabular-nums; }
+.flx-barra { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #eef0ea; }
+.flx-barra > span { display: block; height: 100%; }
+.flx-barra-bom { background: #114e2f; }
+.flx-barra-dourado { background: #9b8748; }
+.flx-barra-cinza { background: #c9cec5; }
+.flx-numeros { margin: 0; display: grid; gap: 10px; font-size: 12px; }
+.flx-numeros-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.flx-numeros-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 13px; }
+.flx-numeros dt { color: #55605a; }
+.flx-numeros dd { margin: 0; font-weight: 700; }
+.flx-numeros-3 dd { font-size: 18px; font-weight: 800; }
+.flx-numeros .tom-bom { color: #114e2f; }
+.flx-numeros .tom-dourado { color: #7a6a35; }
+.flx-numeros .tom-suave { color: #55605a; }
+.flx-cartao-pe { font-size: 12px; color: #55605a; }
+.flx-cartao-pe .tom-bom { color: #114e2f; }
+.flx-cartao-pe .tom-ruim { color: #8c1d18; }
+.flx-cartao-texto { margin: 0; font-size: 13px; line-height: 1.5; color: #55605a; }
+.flx-par { display: flex; flex-wrap: wrap; gap: 16px; }
+.flx-par > .flx-funil { flex: 3 1 420px; }
+.flx-par > .flx-triagem-quadro { flex: 2 1 280px; }
+.flx-quadro { border-radius: 18px; }
+.flx-sub { font-size: 12px; color: #55605a; }
+.flx-etapas { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.flx-etapa { display: grid; grid-template-columns: minmax(0, 190px) minmax(60px, 1fr) 64px; gap: 12px; align-items: center; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 6px 8px; font: inherit; font-size: 14px; color: #1d2a24; cursor: pointer; }
+.flx-etapa.escolhido { border-color: #9b8748; background: #f5f4e9; }
+.flx-etapa strong { text-align: right; font-variant-numeric: tabular-nums; }
+.flx-etapa-trilho { display: block; height: 12px; border-radius: 6px; background: #eef0ea; }
+.flx-etapa-cheio { display: block; height: 12px; border-radius: 6px; background: #114e2f; }
+.flx-etapa-queda { background: #c98a12; }
+.flx-nota { margin: 0; font-size: 13px; }
+.flx-nota.tom-suave { color: #55605a; }
+.flx-nota.tom-texto { color: #1d2a24; }
+.flx-triagem { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.flx-triagem li { display: flex; justify-content: space-between; gap: 12px; }
+.flx-tipos { margin: 0; font-size: 12px; color: #55605a; }
+.flx-tipos code { font-family: inherit; font-size: inherit; background: none; padding: 0; color: inherit; }
+.flx-rolagem { overflow-x: auto; }
+.flx-tabela { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px; }
+.flx-tabela th { padding: 8px; text-align: left; font-size: 12px; font-weight: 600; color: #55605a; }
+.flx-tabela th:first-child, .flx-tabela td:first-child { padding-left: 0; }
+.flx-tabela td { padding: 10px 8px; }
+.flx-tabela td:first-child { font-weight: 700; }
+.flx-tabela tbody tr { border-top: 1px solid #eef0ea; }
+.flx-tabela-problemas td:first-child { font-weight: 600; }
+.flx-tabela-problemas tbody tr { border-top-color: #f1f3ee; }
+.flx-linha { cursor: pointer; }
+.flx-linha:hover { background: #fafbf8; }
+.flx-linha.escolhido { background: #f5f4e9; box-shadow: inset 3px 0 0 #9b8748; }
+.flx-situacao { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.flx-situacao-resolvido { color: #114e2f; background: #e7eee9; }
+.flx-situacao-aberto { color: #7a4f00; background: #fdf4e3; }
+.flx-link-desligado { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #a3aba5; }
+@media (max-width: 520px) {
+  .flx-etapa { grid-template-columns: minmax(0, 1fr) 64px; }
+  .flx-etapa-trilho { grid-column: 1 / -1; grid-row: 2; }
+}/* Fluxos no celular: o topo, os filtros e os quadros encolhem até a largura da tela. */
+.flx-tela, .flx-corpo, .flx-topo, .flx-topo > *, .flx-filtros, .flx-grupo, .flx-grupo .filtro-periodo, .flx-cartoes, .flx-par > * { min-width: 0; max-width: 100%; }
+.flx-cartao { overflow: hidden; }.flx-tabela td.flx-nenhuma { color: var(--suave); font-style: italic; }

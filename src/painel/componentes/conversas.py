@@ -19,6 +19,20 @@ from painel.dados.modelo import FUSO, HoraDoFluxo, MariaPorHora
 # Acima disso, o dia conta como um dia do Verde recusando a credencial.
 RECUSA_QUE_MARCA = 0.1
 
+# Os motivos do atendimento humano com o nome e as cores do canvas (FluxosGestao, 01/12):
+# (nome, cor da barra, cor do número). Resultados e Fluxos usam os mesmos nomes.
+MOTIVOS_DO_DESENHO = {
+    "origem_processo_nao_suportada": ("Origem do processo não atendida", "#9b8748", "#7a6a35"),
+    "rg_nao_encontrado": ("RG não encontrado no Verde", "#c98a12", "#8a5a00"),
+    "falha_infra_verde": ("Falha ao consultar o Verde", "#b3261e", "#b3261e"),
+    "sem_numero_processo": ("Sem o número do processo", "#55605a", "#3d4741"),
+    "dados_pessoa_nao_atendidos": ("Pessoa presa fora do perfil", "#9b8748", "#7a6a35"),
+    "rg_formato_invalido": ("RG em formato inválido", "#c98a12", "#8a5a00"),
+    "nome_nao_confirmado": ("Nome não confirmado", "#c98a12", "#8a5a00"),
+}
+# Um motivo fora do desenho fica com o nome do modelo e cinza.
+OUTRO_MOTIVO = ("#55605a", "#3d4741")
+
 
 class Dia(NamedTuple):
     """As conversas que começaram num dia (ou num trecho de dias), e como terminaram."""

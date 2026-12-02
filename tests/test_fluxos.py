@@ -9,11 +9,9 @@ from typing import Any
 
 import dash
 import pytest
-from dash import html
 
 from painel import historico_dos_fluxos as historico
 from painel.componentes import filtro_de_dia
-from painel.dados import fontes
 from painel.dados.cache import CacheEmDisco
 from painel.dados.fontes import DIAS_DO_REGISTRO, PERIODO_PADRAO_DO_HISTORICO, PERIODOS_DO_HISTORICO
 from painel.dados.modelo import (
@@ -24,7 +22,6 @@ from painel.dados.modelo import (
     Destino,
     Estado,
     FimDaConversa,
-    Leitura,
     SaidaDaTriagem,
     TipoDeProblema,
     nome_do_fluxo,
@@ -292,115 +289,116 @@ def test_fluxo_novo_aparece_pelo_codigo() -> None:
     assert nome_do_fluxo("0123abcd-0000-0000-0000-000000000000") == "Fluxo 0123abcd"
 
 
-# ── O filtro ──────────────────────────────────────────────────────────────
+# ── A tela (canvas Fluxos, 02/12) ─────────────────────────────────────────
 
 
-def test_o_clique_num_fluxo_e_num_problema_escolhe_a_categoria() -> None:
-    agora = datetime.now(FUSO)
-    grafico = {"tipo": filtro_de_dia.GRAFICO, "tela": "fluxos", "nome": "fluxos", "por": "categoria", "series": ""}
-    clique = {"points": [{"x": 30, "y": "Pessoa presa", "customdata": ["parou no meio", f"fluxo:{PESSOA_PRESA}"]}]}
-    escolha = filtro_de_dia.proximo(Filtro(), grafico, clique, agora)
-    assert escolha is not None and escolha.fluxo == PESSOA_PRESA
-    assert filtro_de_dia.proximo(escolha, grafico, clique, agora) == Filtro()
-    legenda = {"tipo": filtro_de_dia.LEGENDA, "tela": "fluxos", "serie": "problema:atendimento_expirado"}
-    escolha = filtro_de_dia.proximo(Filtro(), legenda, 1, agora)
-    assert escolha is not None and escolha.problema == "atendimento_expirado"
-
-
-ESCOLHAS = [
-    Filtro(),
-    Filtro(datetime.now(FUSO).date() - timedelta(days=1)),
-    Filtro(datetime.now(FUSO).date() - timedelta(days=1), 14),
-    Filtro(None, None, f"fluxo:{PESSOA_PRESA}"),
-    Filtro(None, None, f"fluxo:{PLANO_DE_SAUDE}"),
-    Filtro(None, None, "problema:whatsapp_status_entrega"),
-    Filtro(None, None, "motivo:rg_nao_encontrado"),
-]
-
-
-def _da_tela() -> dict[str, Any]:
+def _tela() -> dict[str, Any]:
     return next(p for p in dash.page_registry.values() if p["name"] == "Fluxos")["layout"].__globals__
 
 
+ESCOLHAS = [{}, {"fluxo": PESSOA_PRESA}, {"fluxo": PLANO_DE_SAUDE}, {"etapa": 2}, {"fluxo": VIOLENCIA_DOMESTICA, "etapa": 0}]
+
+
 @pytest.mark.parametrize("ambiente", list(Ambiente))
-@pytest.mark.parametrize("escolha", ESCOLHAS, ids=["sem", "dia", "hora", "pessoa presa", "plano de saude", "problema", "motivo"])
-def test_a_tela_com_cada_escolha_segue_as_regras(ambiente: Ambiente, escolha: Filtro, cenario: str) -> None:
-    from painel import lateral
-
-    tela = _da_tela()
-    for montado in (tela["blocos"](ambiente, escolha), lateral.dos_fluxos(ambiente, None, escolha)):
-        textos = list(_textos(montado))
-        _sem_hifen(textos)
-        assert not [t for t in textos if "sem dados" in t.lower()]
-        for bloco in (c for c in _componentes(montado) if {"indicador", "quadro"} & _classes(c)):
-            notas = [c for c in _componentes(bloco) if "fonte-curta" in _classes(c)]
-            assert notas and "lido " in "".join(_textos(notas[0]))
-
-
-def test_os_quadros_seguem_o_fluxo_escolhido() -> None:
-    tela = _da_tela()
-    texto = " ".join(_textos(tela["blocos"](Ambiente.RELEASE, Filtro(None, None, f"fluxo:{PLANO_DE_SAUDE}"))))
-    assert "Problemas com plano de saúde, nos últimos 7 dias" in texto
-    # A triagem e os fluxos mais acessados aparecem; o fluxo escolhido em destaque.
-    assert "Como a triagem direcionou" in texto and "Fluxos mais acessados" in texto
-    # O histórico segue o fluxo escolhido na tela, quando a lista do quadro está sem escolha.
-    assert "Como terminaram as conversas de Problemas com plano de saúde, dia a dia" in texto
+@pytest.mark.parametrize("periodo", ["hoje", "7dias", "30dias", "mes"])
+@pytest.mark.parametrize("escolha", ESCOLHAS, ids=["sem", "pessoa presa", "plano de saude", "etapa", "violencia e etapa"])
+def test_a_tela_com_cada_escolha_segue_as_regras(ambiente: Ambiente, periodo: str, escolha: dict[str, Any], cenario: str) -> None:
+    tela = _tela()
+    dados = tela["ler"](ambiente.value, periodo, None, None)
+    montado = tela["corpo"](dados, tela["Escolha"].de(escolha))
+    textos = list(_textos(montado))
+    _sem_hifen(textos)
+    assert not [t for t in textos if "sem dados" in t.lower()]
+    for bloco in (c for c in _componentes(montado) if "quadro" in _classes(c)):
+        notas = [c for c in _componentes(bloco) if "fonte-curta" in _classes(c)]
+        assert notas and "lido " in "".join(_textos(notas[0]))
 
 
-# ── O quadro do histórico ─────────────────────────────────────────────────
+def test_os_blocos_do_desenho_aparecem_na_ordem() -> None:
+    tela = _tela()
+    texto = " ".join(_textos(tela["corpo"](tela["ler"]("release", "30dias", None, None), tela["Escolha"]())))
+    ordem = [
+        "FILTRO DOS GRÁFICOS",
+        "Pessoa presa",
+        "Violência doméstica",
+        "Plano de saúde",
+        "Até onde as conversas chegam",
+        "Triagem por escrita livre",
+        "Comparar os fluxos",
+        "Problemas por fluxo, 30 dias",
+    ]
+    assert [texto.index(t) for t in ordem] == sorted(texto.index(t) for t in ordem)
+    for etapa in tela["ETAPAS"]:
+        assert etapa in texto
+    for _, nome in tela["SAIDAS_DA_TRIAGEM"]:
+        assert nome in texto
 
 
-def _historico(ambiente: Ambiente = Ambiente.RELEASE, dias: int = 15, fluxo: str | None = None, escolha: Filtro = Filtro()) -> tuple[Any, ...]:
-    tela = _da_tela()
-    leitura = FonteSimulada().historico_dos_fluxos(ambiente)
-    return tuple(tela["conteudo_do_historico"](leitura, datetime.now(FUSO), None, escolha, dias, fluxo))
+def test_o_clique_escolhe_e_o_mesmo_clique_tira() -> None:
+    tela = _tela()
+    Escolha, proxima, clique = tela["Escolha"], tela["proxima"], tela["CLIQUE"]
+
+    def em(o: str, v: Any) -> dict[str, Any]:
+        return {"tipo": clique, "o": o, "v": str(v), "k": ""}
+
+    escolha = proxima(Escolha(), em("fluxo", PESSOA_PRESA))
+    assert escolha == Escolha(PESSOA_PRESA, None)
+    escolha = proxima(escolha, em("etapa", 2))
+    assert escolha == Escolha(PESSOA_PRESA, 2)
+    assert proxima(escolha, em("etapa", 2)) == Escolha(PESSOA_PRESA, None)
+    # Outro fluxo tira a etapa; o mesmo fluxo tira o filtro.
+    assert proxima(escolha, em("fluxo", PLANO_DE_SAUDE)) == Escolha(PLANO_DE_SAUDE, None)
+    assert proxima(escolha, em("fluxo", PESSOA_PRESA)) == Escolha()
+    assert proxima(escolha, em("tirar", "etapa")) == Escolha(PESSOA_PRESA, None)
+    assert proxima(escolha, em("tirar", "tudo")) == Escolha()
+    assert proxima(escolha, em("etapa", 9)) == escolha
+    assert Escolha.de({"fluxo": "", "etapa": 7}) == Escolha()
 
 
-def test_o_historico_aparece_uma_vez_so_no_lugar_do_antigo() -> None:
-    blocos = _da_tela()["blocos"](Ambiente.RELEASE, Filtro())
-    titulos = [str(_props(c)["children"]) for c in _componentes(blocos) if isinstance(c, html.H2)]
-    assert titulos.count("Histórico dos fluxos") == 1
-    assert "Histórico, conversas por dia" not in titulos
+def test_o_cartao_muda_com_o_uso_do_fluxo() -> None:
+    tela = _tela()
+    texto = " ".join(_textos(tela["corpo"](tela["ler"]("producao", "30dias", None, None), tela["Escolha"]())))
+    # Na produção simulada, Pessoa presa tem muitas conversas; Plano de saúde, nenhuma.
+    assert "Decide mais" in texto and "Sem conversas" in texto
+    assert "ou o fluxo não está ligado, ou ninguém chegou até ele" in texto
 
 
-def test_o_historico_mostra_as_tres_partes_com_fonte_e_hora() -> None:
-    miolo, opcoes, placeholder = _historico()
-    texto = " ".join(_textos(miolo))
-    assert "Conversas por dia, em cada fluxo" in texto
-    assert "Como terminaram as conversas de" in texto and "dia a dia" in texto
-    assert "Comparado com os 15 dias anteriores" in texto and "atendimento humano" in texto
-    assert any(palavra in texto for palavra in ("subiu", "caiu", "igual"))
-    _sem_hifen(list(_textos(miolo)) + [placeholder] + [o["label"] for o in opcoes])
-    assert "lido " in " ".join(_textos([c for c in _componentes(miolo) if "fonte-curta" in _classes(c)]))
-    assert {o["value"] for o in opcoes} == {PESSOA_PRESA, VIOLENCIA_DOMESTICA, PLANO_DE_SAUDE}
-    assert placeholder.endswith("o mais usado")
+def test_os_ids_dos_cliques_nao_se_repetem() -> None:
+    tela = _tela()
+    montado = tela["corpo"](tela["ler"]("release", "30dias", None, None), tela["Escolha"]())
+    ids = [str(sorted(_props(c)["id"].items())) for c in _componentes(montado) if isinstance(_props(c).get("id"), dict)]
+    assert ids and len(ids) == len(set(ids))
 
 
-def test_o_historico_segue_o_fluxo_da_lista() -> None:
-    miolo, _, _ = _historico(fluxo=VIOLENCIA_DOMESTICA)
-    assert "Como terminaram as conversas de Violência doméstica, dia a dia" in " ".join(_textos(miolo))
+def test_a_triagem_e_a_duracao_seguem_o_periodo() -> None:
+    fonte = FonteSimulada()
+    hoje = datetime.now(FUSO).date()
+    trinta = (hoje - timedelta(days=29), hoje)
+    assert f"de {trinta[0]:%d/%m/%Y} a {hoje:%d/%m/%Y}" in fonte.triagem(Ambiente.RELEASE, None, trinta).fonte.nome
+    sete = sum(r.vezes for r in fonte.triagem(Ambiente.RELEASE).valor or [])
+    assert sum(r.vezes for r in fonte.triagem(Ambiente.RELEASE, None, trinta).valor or []) > sete
+    duracao = fonte.duracao_das_conversas(Ambiente.PRODUCAO, None, trinta).valor or []
+    assert duracao and all(d.minutos > 0 for d in duracao)
 
 
-def test_trinta_dias_diz_por_que_nao_compara() -> None:
-    miolo, _, _ = _historico(dias=30)
-    texto = " ".join(_textos(miolo))
-    assert "Os logs da Maria guardam 30 dias" in texto and "escolha 7 ou 15 dias" in texto
+def test_o_tempo_medio_em_palavras() -> None:
+    tempo = _tela()["_tempo"]
+    assert (tempo(0.4), tempo(23.4), tempo(60), tempo(75)) == ("menos de 1 min", "23 min", "1 h", "1 h 15 min")
 
 
-def test_o_historico_vazio_e_com_falha_tem_texto_proprio() -> None:
-    tela = _da_tela()
-    agora = datetime.now(FUSO)
-    fonte = fontes.fonte_historico_dos_fluxos(Ambiente.PRODUCAO)
-    vazio: Leitura[Any] = Leitura(None, Estado.VAZIO, fonte, agora)
-    miolo, opcoes, placeholder = tela["conteudo_do_historico"](vazio, agora, None, Filtro(), 7, None)
-    assert "Nenhuma conversa começou nos últimos 7 dias neste ambiente." in " ".join(_textos(miolo))
-    assert opcoes == [] and placeholder == "Nenhum fluxo"
-    falha: Leitura[Any] = Leitura(None, Estado.INDISPONIVEL, fonte, agora, "A fonte não respondeu.")
-    miolo, _, _ = tela["conteudo_do_historico"](falha, agora, None, Filtro(), 7, None)
-    assert [c for c in _componentes(miolo) if "texto-aviso" in _classes(c)]
-    # O quadro inteiro, montado na tela, também tem a fonte e a hora.
-    quadro = tela["quadro_do_historico"](vazio, agora, None, Filtro())
-    assert "lido " in " ".join(_textos([c for c in _componentes(quadro) if "fonte-curta" in _classes(c)]))
+def test_a_janela_do_periodo_na_consulta_real(fonte: FonteReal, monkeypatch: pytest.MonkeyPatch) -> None:
+    janelas: list[tuple[datetime, datetime]] = []
+
+    def consultar(_ambientes: Any, inicio: datetime, fim: datetime, _consulta: str, **_: Any) -> list[dict[str, str]]:
+        janelas.append((inicio, fim))
+        return [{"fluxo": PESSOA_PRESA, "conversas": "4", "soma": "30.5", "ate2": "0", "ate5": "0", "ate15": "1", "ate60": "1"}]
+
+    monkeypatch.setattr(fonte, "_consultar", consultar)
+    leitura = fonte.duracao_das_conversas(Ambiente.PRODUCAO, None, (date(2026, 10, 20), date(2026, 10, 28)))
+    assert janelas[0][0] == datetime(2026, 10, 20, tzinfo=FUSO)
+    # O último dia é hoje: a janela vai até agora.
+    assert janelas[0][1] >= AGORA
+    assert leitura.valor and leitura.valor[0].minutos == 30.5 and leitura.valor[0].faixa == "ate15"
 
 
 def test_a_consulta_do_historico_converte_o_horario_antes_da_conta() -> None:

@@ -34,6 +34,16 @@ def test_a_marca_e_o_topo_do_celular_levam_a_entrada() -> None:
     assert "entrada" in VOLTAR_A_ENTRADA
 
 
+def test_a_entrada_tem_item_fixo_no_menu() -> None:
+    """Pedido de 02/12: "Todas as aplicações" fica sempre no menu, nas duas visões."""
+    fixos = [link for link in _links(menu()) if link.to_plotly_json()["props"].get("id") == {"tipo": "menu-link", "caminho": "/"}]
+    assert len(fixos) == 1
+    assert "Todas as aplicações" in fixos[0].to_plotly_json()["props"]["children"]
+
+
 def test_marcar_a_tela_atual_nao_apaga_o_botao_da_aplicacao() -> None:
-    """Até 01/12 o botão "trocar de aplicação" virava um item comum na primeira troca de tela."""
-    assert '"menu-app"' in navegador.MARCAR_TELA_ATUAL and 'id.caminho === "/"' in navegador.MARCAR_TELA_ATUAL
+    """Até 01/12 o botão "trocar de aplicação" virava um item comum na primeira troca de tela.
+    Desde 02/12 ele nem entra na marcação: a entrada é marcada no item fixo."""
+    app = [link for link in _links(menu()) if link.to_plotly_json()["props"].get("className") == "menu-app"]
+    assert app and "id" not in app[0].to_plotly_json()["props"]
+    assert "menu-app" not in navegador.MARCAR_TELA_ATUAL
