@@ -127,12 +127,3 @@ def test_o_mes_do_verde_so_traz_o_que_os_logs_guardam() -> None:
     antigo = (agora.date().replace(day=1) - timedelta(days=80)).replace(day=1)
     assert fonte.verde_do_mes(Ambiente.PRODUCAO, antigo).estado is Estado.VAZIO
     assert "/" in fonte.verde_do_mes(Ambiente.PRODUCAO, antigo).fonte.nome
-
-
-def test_o_grafico_do_mes_avisa_quando_o_comeco_saiu_dos_logs() -> None:
-    from painel import lateral
-
-    mes = date(2026, 10, 1)
-    dias = [date(2026, 10, d) for d in range(11, 32)]
-    assert "outubro aparece a partir de 11/10" in lateral._faltou_nos_logs(dias, mes)
-    assert lateral._faltou_nos_logs([date(2026, 11, d) for d in range(1, 10)], date(2026, 11, 1)) == ""

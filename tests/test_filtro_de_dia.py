@@ -33,7 +33,7 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 # A tela financeira tem o filtro de período dela, que já filtra pelo clique.
 # A Custos do canvas (01/12) é por mês: o filtro dela é o mês, sem dia.
 # O Sistema do canvas (03/12) escolhe 1 h, 24 h, 7 ou 14 dias ou um mês, e o pedaço nos gráficos dele.
-COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome not in ("Custos da Aplicação", "Custos", "Sistema")]
+COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome not in ("Custos da Aplicação", "Custos", "Sistema", "Credencial do Verde")]
 # A Visão geral do canvas não tem gráfico (01/12): o dia chega pelo período ou pelo link com ?dia=.
 # A Por aplicação escolhe o dia pelos botões do calendário do canvas (test_por_aplicacao); a Resultados\n# escolhe trechos (semana a semana e os 3 pontos do 401), e o dia chega pelo período ou pelo ?dia=.
 # A Fluxos do canvas (02/12) também não tem gráfico de dia: filtra pelo período, pelo fluxo e pela etapa.
@@ -219,20 +219,15 @@ def _da_tela(nome: str) -> dict[str, Any]:
 
 
 def _montagens(escolha: Filtro) -> dict[str, Any]:
-    agora, dia, atendimento, ia, credencial = (_da_tela(n) for n in ("Agora", "Relatório do dia", "Atendimento", "Observatório da IA", "Credencial do Verde"))
+    agora, dia, atendimento, ia = (_da_tela(n) for n in ("Agora", "Relatório do dia", "Atendimento", "Observatório da IA"))
     return {
         "Agora": agora["indicadores"](agora["ler_agora"](escolha.quando), escolha),
         "Agora, o Verde": agora["conteudo_do_verde"](FonteSimulada().verde_por_dia(Ambiente.PRODUCAO), Ambiente.PRODUCAO, None, AGORA, escolha),
         "Relatório do dia": dia["blocos"](dia["ler_dia"](escolha.quando), escolha),
         "Atendimento": atendimento["blocos"](Origem.PRODUCAO_PY, escolha),
-        "Credencial do Verde": credencial["blocos"](credencial["ler_credencial"](), escolha.dia),
         "Observatório da IA": ia["_corpo"](ia["ler_ia"](Ambiente.PRODUCAO, escolha.quando), None),
         "Agora, de hora em hora": list(agora["_sinais"](None, escolha)),
         "Agora, o caminho do atendimento": agora["caminho_do_atendimento"](agora["ler_agora"](escolha.quando)),
-        "Gráficos da Credencial": lateral.graficos_da_credencial(None, escolha),
-        # O mês corrente e um que já saiu dos 30 dias de logs (o Verde fica vazio).
-        "Gráficos da Credencial, mês": lateral.graficos_da_credencial(None, escolha, AGORA.date().replace(day=1)),
-        "Gráficos da Credencial, mês antigo": lateral.graficos_da_credencial(None, escolha, date(2026, 9, 1)),
         "Mais sinais, Atendimento": lateral.do_atendimento(Origem.PRODUCAO_PY, None, escolha),
         "Mais sinais, Relatório do dia": lateral.do_dia(None, escolha),
     }

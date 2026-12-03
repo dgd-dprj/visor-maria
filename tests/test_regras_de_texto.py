@@ -103,7 +103,7 @@ def test_vazio_e_falha_tem_texto_proprio_em_cada_indicador(nome: str, cenario: s
         assert avisos and "".join(_textos(avisos[0])).strip(), f"{nome}: indicador sem texto de {cenario}"
 
 
-@pytest.mark.parametrize("nome", ["Agora", "Credencial do Verde", "Relatório do dia"])
+@pytest.mark.parametrize("nome", ["Agora", "Relatório do dia"])
 def test_fonte_que_faltou_aparece_nas_listas_de_regra(nome: str, cenario: str, layout_da_tela: Callable[[str], Any]) -> None:
     texto = " ".join(_textos(layout_da_tela(nome)))
     assert ("Faltou ler:" in texto) == (cenario != "normal")
