@@ -2421,3 +2421,104 @@ span.sis-zona { cursor: default; }
 .sis-icone-seguranca { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/></svg>"); }
 .sis-icone-cotas { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20a8 8 0 1 0-8-8M12 12l4-4'/></svg>"); }
 .sis-icone-servidores { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 3h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM4 13h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z'/></svg>"); }
+
+/* ── Credenciais e prazos da Técnica, como no canvas (Credenciais.dc.html, 03/12) ───────── */
+.cred-falta { color: #8a928c; font-weight: 600; }
+.cred-quadro { overflow: visible; min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.cred-quadro-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cred-quadro-topo h2, .cred-h2, .cred-tabela-topo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.cred-sub { font-size: 12px; color: #55605a; }
+.cred-nota { font-size: 11px; color: #55605a; }
+.cred-nota-maior { font-size: 13px; }
+.cred-rolavel { overflow-x: auto; }
+.cred-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 16px; }
+.cred-cartao { min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.cred-cartao-titulo { font-size: 13px; font-weight: 600; color: #55605a; }
+.cred-cartao-n { font-family: var(--fonte-titulo); font-size: 32px; font-weight: 800; color: #114e2f; font-variant-numeric: tabular-nums; }
+.cred-cartao-ruim { background: #fdeceb; border-color: #f2c2bd; }
+.cred-cartao-ruim .cred-cartao-titulo, .cred-cartao-ruim .cred-cartao-n { color: #8c1d18; }
+.cred-cartao-atencao { background: #fdf4e3; border-color: #efd59f; }
+.cred-cartao-atencao .cred-cartao-titulo, .cred-cartao-atencao .cred-cartao-n { color: #7a4f00; }
+.cred-par { display: flex; flex-wrap: wrap; gap: 16px; }
+.cred-par > .cred-quadro-largo { flex: 2 1 604px; border-radius: 22px; gap: 12px; }
+.cred-par > .cred-quadro-anel { flex: 1 1 240px; border-radius: 22px; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.cred-barras { position: relative; height: 230px; min-width: 560px; display: flex; align-items: flex-end; gap: clamp(4px, 1.2vw, 12px); padding: 0 4px 24px; border-bottom: 1px solid #e6e9e2; box-sizing: border-box; }
+.cred-faixa { position: absolute; top: 0; bottom: 24px; background: rgba(179, 38, 30, 0.06); border-radius: 10px; pointer-events: none; }
+.cred-faixa-rotulo { position: absolute; top: 6px; padding-left: 8px; font-size: 11px; font-weight: 700; color: #8c1d18; white-space: nowrap; pointer-events: none; }
+.cred-barra { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 6px; background: transparent; display: flex; flex-direction: column-reverse; position: relative; cursor: pointer; font: inherit; }
+.cred-barra:hover, .cred-barra:focus-visible { z-index: 3; }
+.cred-barra:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.cred-barra.escolhida { background: #f5f4e9; box-shadow: 0 0 0 2px #9b8748; }
+.cred-barra-a { display: block; flex: none; background: #114e2f; border-radius: 0 0 4px 4px; }
+.cred-barra-r { display: block; flex: none; background: #b3261e; }
+.cred-barra-e { display: block; flex: none; background: #c9cec5; border-radius: 4px 4px 0 0; }
+.cred-barra-data { position: absolute; bottom: -22px; left: -8px; right: -8px; text-align: center; font-size: 11px; font-weight: 500; color: #55605a; white-space: nowrap; }
+.cred-barra:first-child .cred-barra-data, .cred-barra-data-inicio { left: 0; right: auto; text-align: left; }
+.cred-barra-data-fim { left: auto; right: 0; text-align: right; }
+.cred-barra.escolhida .cred-barra-data { font-weight: 800; color: #7a6a35; }
+.cred-dica { display: none; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; min-width: 190px; flex-direction: column; gap: 4px; text-align: left; background: #ffffff; border: 1px solid #ccc692; border-radius: 12px; box-shadow: 0 12px 28px -14px rgba(17, 78, 47, 0.45); padding: 9px 11px; white-space: nowrap; pointer-events: none; }
+.cred-dica-esquerda { left: calc(50% + 8px); transform: none; }
+.cred-dica-direita { left: auto; right: calc(50% + 8px); transform: none; }
+.cred-barra:hover .cred-dica, .cred-barra:focus-visible .cred-dica { display: flex; }
+.cred-dica-data { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 700; color: #114e2f; }
+.cred-dica-total { font-family: "JetBrains Mono", ui-monospace, monospace; }
+.cred-dica-linha { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #55605a; }
+.cred-dica-cor { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.cred-dica-nome { flex: 1; }
+.cred-dica-linha strong { font-family: "JetBrains Mono", ui-monospace, monospace; color: #1d2a24; }
+.cred-dica-nota { font-size: 10px; font-weight: 700; }
+.cred-legenda { gap: 16px; padding-top: 6px; }
+.cred-anel { width: 150px; height: 150px; display: block; }
+.cred-anel-titulo { font-size: 15px; }
+.cred-anel-nota { font-size: 13px; color: #7a4f00; font-weight: 600; }
+.cred-aviso { background: #fdf4e3; border: 1px solid #efd59f; border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; }
+.cred-aviso-titulo { font-size: 14px; color: #7a4f00; }
+.cred-aviso-texto { font-size: 13px; color: #7a4f00; }
+.cred-quadro-tabela { border-radius: 18px; padding: 20px; gap: 12px; }
+.cred-tabela-topo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
+.cred-filtros { display: flex; flex-wrap: wrap; background: #ffffff; border-radius: 10px; padding: 3px; gap: 3px; }
+.cred-filtro { background: transparent; color: #1d2a24; border: 0; border-radius: 8px; padding: 0 12px; min-height: 34px; font: inherit; font-size: 13px; font-weight: 400; cursor: pointer; }
+.cred-filtro:hover { background: #f5f4e9; }
+.cred-filtro.ativo { background: #114e2f; color: #ffffff; font-weight: 600; }
+.cred-tabela { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
+.cred-tabela th { text-align: left; color: #55605a; font-size: 12px; font-weight: 600; padding: 8px; }
+.cred-tabela th:first-child { padding-left: 0; }
+.cred-tabela td { padding: 10px 8px; }
+.cred-tabela td:first-child { font-weight: 700; }
+.cred-linha { border-top: 1px solid #eef0ea; cursor: pointer; }
+.cred-linha:hover { background: #fafaf5; }
+.cred-linha.escolhida { background: #f5f4e9; }
+.cred-linha.escolhida td:first-child { box-shadow: inset 3px 0 0 #9b8748; }
+.cred-faltam-atencao { color: #7a4f00; font-weight: 700; }
+.cred-faltam-ruim { color: #8c1d18; font-weight: 700; }
+.cred-grade-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.cred-caixa { min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.cred-niveis { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.cred-niveis li { display: flex; gap: 10px; }
+.cred-nivel { flex: 0 0 92px; font-size: 12px; font-weight: 700; }
+.cred-nivel-texto { flex: 1 1 0; min-width: 0; }
+.cred-canais { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+.cred-canais li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.cred-cal { position: relative; height: 112px; min-width: 600px; }
+.cred-cal-trilho { position: absolute; left: 0; right: 0; top: 44px; height: 8px; border-radius: 4px; background: #eef0ea; }
+.cred-cal-cheio { position: absolute; left: 0; top: 44px; height: 8px; border-radius: 4px; background: #f5d77a; }
+.cred-cal-inicio { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cred-cal-hoje { font-size: 12px; font-weight: 700; color: #114e2f; }
+.cred-cal-fim { position: absolute; right: 0; top: 0; text-align: right; }
+.cred-cal-ponto { position: absolute; top: 41px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border-radius: 50%; border: 3px solid #ffffff; box-sizing: border-box; cursor: pointer; outline: 0 solid transparent; outline-offset: 3px; }
+.cred-cal-ponto.escolhido { outline: 2px solid #9b8748; }
+.cred-cal-ponto:focus-visible { outline: 2px solid #114e2f; }
+.cred-cal-texto { position: absolute; padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; color: #1d2a24; border-radius: 8px; cursor: pointer; }
+.cred-cal-texto.escolhido { background: #f5f4e9; box-shadow: 0 0 0 2px #9b8748; }
+.cred-cal-baixo { top: 64px; width: 150px; margin-left: -75px; text-align: center; }
+.cred-cal-cima { top: 8px; width: 100px; margin-left: -50px; text-align: center; }
+.cred-cal-direita { top: 64px; width: 250px; margin-left: 50px; text-align: left; }
+.cred-hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; font-size: 14px; }
+.cred-hist li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid #f1f3ee; }
+.cred-hist li:last-child { border-bottom: 0; }
+.cred-hist-quando { flex: 0 0 130px; color: #55605a; }
+.cred-hist-onde { flex: 0 0 150px; }
+.cred-hist-texto { flex: 1 1 260px; min-width: 0; }
+.cred-hist-vazio { color: #55605a; }
+.cred-selo-incidente { font-size: 12px; font-weight: 600; color: #8c1d18; background: #fdeceb; padding: 2px 8px; border-radius: 999px; margin-left: 6px; }
+.cred-corpo, .cred-par > *, .cred-grade-2 > * { min-width: 0; max-width: 100%; }
