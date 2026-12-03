@@ -63,7 +63,7 @@ RENOVACOES = [
     Renovacao(Ambiente.RELEASE, datetime(2026, 11, 16, 18, 33, tzinfo=FUSO), True),
 ]
 SO_SAO_PAULO = [_servico("us-east-1", Ambiente.PRODUCAO, 0), _servico("sa-east-1", Ambiente.PRODUCAO, 689), _servico("sa-east-1", Ambiente.RELEASE, 0)]
-HOJE = {
+HOJE: dict[str, Any] = {
     "credencial_producao": PRODUCAO,
     "credencial_release": RELEASE,
     "incidentes": [RECUSA],
