@@ -60,6 +60,7 @@ from painel.dados.modelo import (
     ErroDoVerde,
     Estado,
     EstadoDoAlarme,
+    FerramentaDeDesenvolvimento,
     FimDaConversa,
     Fonte,
     GastoDaConta,
@@ -73,6 +74,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    ModulosDaMaria,
     MudancaNaAplicacao,
     MudancaNaIA,
     Ocorrencia,
@@ -107,6 +109,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    UsoDaIntegracaoNoDia,
     UsoDoBanco,
     ValidadeConferida,
     VersaoDoTom,
@@ -1034,6 +1037,56 @@ class FonteSimulada:
                 MudancaNaIA(_h(14, 10, 11, 40), "issue #212: lista de parentescos (simulado)", "0000002"),
             ],
         )
+
+    # ── Skills (03/12) ────────────────────────────────────────────────────
+    # Os módulos e a pasta .claude como estavam no repositório em 03/12.
+
+    def modulos_da_maria(self, ambiente: Ambiente) -> Leitura[ModulosDaMaria]:
+        return self._ler(
+            fontes.fonte_modulos_da_maria(ambiente),
+            lambda _: ModulosDaMaria(
+                fontes.RAMO_DO[ambiente],
+                ("padrao", "pessoa_presa", "plano_saude", "violencia_domestica"),
+                ("cadastro_pessoa", "coletar_endereco", "identificar_assistido"),
+                ("classificar", "classificar_fluxos", "classificar_necessidades", "desambiguar", "extrair", "reescrever", "sumarizar", "tom"),
+                ("cliente_http", "email_nudecon", "verde", "whatsapp"),
+            ),
+        )
+
+    def ferramentas_de_desenvolvimento(self) -> Leitura[list[FerramentaDeDesenvolvimento]]:
+        medidas = [
+            ("padroes-branch", "Skill", "Nome e fluxo de branch deste repositório (simulado)", _h(12, 11, 10, 0)),
+            ("padroes-commits", "Skill", "Convenção de mensagem de commit deste repositório (simulado)", _h(22, 9, 10, 0)),
+            ("padroes-issues", "Skill", "Estrutura das issues deste repositório (simulado)", _h(4, 11, 10, 0)),
+            ("padroes-pull-request", "Skill", "Padrão de pull request deste repositório (simulado)", _h(12, 11, 10, 0)),
+            ("code-reviewer", "Agente", "Revisa o diff de uma branch antes de abrir ou mergear (simulado)", _h(20, 10, 10, 0)),
+            ("diagram-specialist", "Agente", "Diagramas de fluxo e arquitetura (simulado)", _h(14, 10, 10, 0)),
+            ("release", "Comando", "Abre o PR de release (simulado)", _h(23, 9, 10, 0)),
+            ("block-secrets", "Gancho", "Bloqueia edição em arquivo que guarda segredo (simulado)", _h(23, 9, 10, 0)),
+            ("typecheck-after-edit", "Gancho", "Roda o typecheck depois de editar um .py (simulado)", _h(9, 10, 10, 0)),
+        ]
+        return self._ler(fontes.fonte_ferramentas_de_desenvolvimento(), lambda _: [FerramentaDeDesenvolvimento(*m) for m in medidas])
+
+    def integracoes_por_dia(self, ambiente: Ambiente) -> Leitura[list[UsoDaIntegracaoNoDia]]:
+        def gerar(momento: datetime) -> list[UsoDaIntegracaoNoDia] | None:
+            hoje = momento.date()
+            resultado = []
+            for n in range(fontes.DIAS_DO_REGISTRO - 1, -1, -1):
+                d = hoje - timedelta(days=n)
+                sorteio = self._sorteio("integracoes", ambiente, d)
+                if ambiente is Ambiente.PRODUCAO:
+                    # A produção ainda não manda pelo WhatsApp direto, nem email ao NUDECON (#411).
+                    vezes: dict[str, int] = {}
+                else:
+                    vezes = {
+                        "whatsapp_envio_ok": sorteio.choice((0, 0, 1, 2)),
+                        "whatsapp_envio_falhou": sorteio.choice((0, 0, 0, 0, 1)),
+                        "email_nudecon_enviado": sorteio.choice((0, 0, 0, 1)),
+                    }
+                resultado += [UsoDaIntegracaoNoDia(d, evento, v) for evento, v in vezes.items() if v]
+            return resultado or None
+
+        return self._ler(fontes.fonte_integracoes_por_dia(ambiente), gerar)
 
     # ── Fluxos ────────────────────────────────────────────────────────────
     # Na ordem de grandeza do levantamento de 28/10: produção só com pessoa presa,

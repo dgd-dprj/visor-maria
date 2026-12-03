@@ -39,6 +39,7 @@ from painel.dados.modelo import (
     EncaminhamentoNoDia,
     EnvioDoWhatsapp,
     ErroDaIA,
+    FerramentaDeDesenvolvimento,
     Fonte,
     GastoDaConta,
     GastoDeIA,
@@ -49,6 +50,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    ModulosDaMaria,
     MudancaNaAplicacao,
     MudancaNaIA,
     OcorrenciasDoPeriodo,
@@ -77,6 +79,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    UsoDaIntegracaoNoDia,
     Versoes,
 )
 
@@ -593,6 +596,40 @@ def fonte_mudancas_na_ia() -> Fonte:
     )
 
 
+# A tela Skills (03/12): o ramo de cada ambiente e a pasta das ferramentas da equipe.
+RAMO_DO = {Ambiente.PRODUCAO: "main", Ambiente.RELEASE: "staging"}
+RAMO_DAS_FERRAMENTAS = "develop"
+
+
+def fonte_modulos_da_maria(ambiente: Ambiente) -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome=f"Os fluxos, subgrafos, funções de IA e integrações da Maria no ramo {RAMO_DO[ambiente]}",
+        identificador=f"GitHub, dgd-dprj/maria-langgraph-pp, árvore do ramo {RAMO_DO[ambiente]}: src/maria/fluxos, subgrafos, ia e integracoes",
+        atraso="minutos",
+    )
+
+
+def fonte_ferramentas_de_desenvolvimento() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome="As skills, agentes, comandos e ganchos da pasta .claude da Maria, com a descrição e a última mudança de cada um",
+        identificador=(
+            f"GitHub, dgd-dprj/maria-langgraph-pp, ramo {RAMO_DAS_FERRAMENTAS}: .claude/skills/*/SKILL.md, .claude/agents, "
+            ".claude/commands e .claude/hooks; o commit mais novo de cada arquivo"
+        ),
+        atraso="minutos",
+    )
+
+
+def fonte_integracoes_por_dia(ambiente: Ambiente) -> Fonte:
+    return _logs(
+        ambiente,
+        f"envios pelo WhatsApp e emails ao NUDECON, por dia, últimos {DIAS_DO_REGISTRO} dias",
+        "eventos whatsapp_envio_ok, whatsapp_envio_falhou, whatsapp_envio_erro, whatsapp_bridge_erro, email_nudecon_enviado e email_nudecon_falha, só contados",
+    )
+
+
 def fonte_tokens_registrados(ambiente: Ambiente) -> Fonte:
     return Fonte(
         curto=REGISTRO_DO[ambiente],
@@ -1023,3 +1060,11 @@ class FonteDeDados(Protocol):
 
     # O tom das perguntas de verdade, nos 30 dias de logs, por lugar e modelo
     def tom_na_producao(self) -> Leitura[list[TomNaProducao]]: ...
+
+    # Skills (03/12): os módulos da Maria no ramo de cada ambiente, as ferramentas da pasta .claude
+    # e os envios de fora (WhatsApp e email ao NUDECON) dia a dia, nos 30 dias
+    def modulos_da_maria(self, ambiente: Ambiente) -> Leitura[ModulosDaMaria]: ...
+
+    def ferramentas_de_desenvolvimento(self) -> Leitura[list[FerramentaDeDesenvolvimento]]: ...
+
+    def integracoes_por_dia(self, ambiente: Ambiente) -> Leitura[list[UsoDaIntegracaoNoDia]]: ...

@@ -17,6 +17,7 @@ Os dias são os de Brasília (UTC menos 3 horas, sem horário de verão desde 20
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -51,6 +52,7 @@ from painel.dados.cache import CacheEmDisco
 from painel.dados.juntar import juntar_regioes
 from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
+    ENVIOS_DA_INTEGRACAO,
     FUSO,
     PREFIXO_DOS_ALARMES,
     QA,
@@ -81,6 +83,7 @@ from painel.dados.modelo import (
     ErroDoVerde,
     Estado,
     EstadoDoAlarme,
+    FerramentaDeDesenvolvimento,
     FimDaConversa,
     Fonte,
     GastoDaConta,
@@ -94,6 +97,7 @@ from painel.dados.modelo import (
     IncidenteDeCredencial,
     Leitura,
     MariaPorHora,
+    ModulosDaMaria,
     MudancaNaAplicacao,
     MudancaNaIA,
     Ocorrencia,
@@ -128,6 +132,7 @@ from painel.dados.modelo import (
     TomNaProducao,
     TrechoDeNaoEncontrado,
     UsoDaIA,
+    UsoDaIntegracaoNoDia,
     UsoDoBanco,
     ValidadeConferida,
     VersaoNoAmbiente,
@@ -472,6 +477,92 @@ def marcar_resolvidos(rodadas: list[RodadaDoQA], defeitos: list[DefeitoDoQA]) ->
 
 # A etiqueta de custo que separa o gasto por aplicação (tela Custos, 01/12).
 ETIQUETA_DA_APLICACAO = "Aplicacao"
+
+
+# ── Skills: a árvore do repositório e a pasta .claude (03/12) ────────────
+
+# Arquivos de src/maria/ia que não são uma função de IA: o ajuste do Qwen, que as funções usam.
+NAO_SAO_FUNCOES_DE_IA = frozenset({"ajuste_qwen"})
+TAMANHO_DA_DESCRICAO = 240
+
+
+def modulos_da_arvore(ramo: str, caminhos: Iterable[str]) -> ModulosDaMaria:
+    """Os módulos de src/maria pelos caminhos da árvore: fluxo e subgrafo são pastas com um
+    graph.py; função de IA e integração são arquivos .py, menos os começados por "_"."""
+    pastas: dict[str, set[str]] = {"fluxos": set(), "subgrafos": set()}
+    arquivos: dict[str, set[str]] = {"ia": set(), "integracoes": set()}
+    for caminho in caminhos:
+        partes = caminho.split("/")
+        if partes[:2] != ["src", "maria"]:
+            continue
+        if len(partes) == 5 and partes[2] in pastas and partes[4] == "graph.py":
+            pastas[partes[2]].add(partes[3])
+        elif len(partes) == 4 and partes[2] in arquivos and partes[3].endswith(".py"):
+            nome = partes[3].removesuffix(".py")
+            if not nome.startswith("_") and nome not in NAO_SAO_FUNCOES_DE_IA:
+                arquivos[partes[2]].add(nome)
+    return ModulosDaMaria(
+        ramo, tuple(sorted(pastas["fluxos"])), tuple(sorted(pastas["subgrafos"])), tuple(sorted(arquivos["ia"])), tuple(sorted(arquivos["integracoes"]))
+    )
+
+
+def ferramenta_do_caminho(caminho: str) -> tuple[str, str] | None:
+    """O nome e o tipo de um arquivo da pasta .claude; None para o que não é ferramenta
+    (settings.json, um arquivo de apoio dentro da pasta de uma skill)."""
+    if not caminho.startswith(".claude/"):
+        return None
+    partes = caminho.removeprefix(".claude/").split("/")
+    if len(partes) == 3 and partes[0] == "skills" and partes[2] == "SKILL.md":
+        return partes[1], "Skill"
+    if len(partes) != 2 or partes[1].startswith("."):
+        return None
+    nome = partes[1].rsplit(".", 1)[0]
+    if partes[0] == "agents" and partes[1].endswith(".md"):
+        return nome, "Agente"
+    if partes[0] == "commands" and partes[1].endswith(".md"):
+        return nome, "Comando"
+    if partes[0] == "hooks":
+        return nome, "Gancho"
+    return None
+
+
+def _primeira_frase(texto: str) -> str:
+    texto = " ".join(texto.split())
+    frase = re.split(r"(?<=\.)\s", texto, maxsplit=1)[0].rstrip(".")
+    return (frase[:1].upper() + frase[1:])[:TAMANHO_DA_DESCRICAO]
+
+
+def descricao_da_ferramenta(texto: str) -> str:
+    """A descrição de uma ferramenta, na primeira frase: o campo description do cabeçalho
+    (skill, agente, comando) ou o comentário do topo do arquivo (gancho), sem o evento que
+    o dispara ("PreToolUse (Edit|Write) — bloqueia..." vira "Bloqueia...")."""
+    linhas = texto.splitlines()
+    if linhas and linhas[0].strip() == "---":
+        for i, linha in enumerate(linhas[1:], start=1):
+            if linha.strip() == "---":
+                break
+            if linha.startswith("description:"):
+                valor = linha.removeprefix("description:").strip()
+                if valor in {"", ">", "|", ">-", "|-"}:
+                    seguintes = []
+                    for outra in linhas[i + 1 :]:
+                        if not outra.startswith((" ", "\t")):
+                            break
+                        seguintes.append(outra.strip())
+                    valor = " ".join(seguintes)
+                return _primeira_frase(valor.strip("\"'"))
+        return ""
+    comentario: list[str] = []
+    for linha in linhas:
+        limpa = linha.strip()
+        if limpa.startswith("#!"):
+            continue
+        if limpa.startswith(("//", "#")):
+            comentario.append(limpa.lstrip("/#").strip())
+        elif comentario or limpa:
+            break
+    junto = " ".join(comentario)
+    return _primeira_frase(junto.split(" — ", 1)[1] if " — " in junto else junto)
 
 
 class FonteReal:
@@ -2062,6 +2153,57 @@ class FonteReal:
             return mudancas or None
 
         return self._ler(fontes.fonte_mudancas_na_ia(), gerar)
+
+    # ── Skills (03/12) ────────────────────────────────────────────────────
+
+    def _arvore(self, ramo: str) -> list[dict[str, Any]]:
+        """Os arquivos do ramo inteiro, numa leitura só."""
+        arvore = self._github.json(f"git/trees/{ramo}", {"recursive": "1"})
+        return [item for item in arvore.get("tree", []) if item.get("type") == "blob"]
+
+    def modulos_da_maria(self, ambiente: Ambiente) -> Leitura[ModulosDaMaria]:
+        ramo = fontes.RAMO_DO[ambiente]
+
+        def gerar(_: datetime) -> ModulosDaMaria | None:
+            modulos = modulos_da_arvore(ramo, (item["path"] for item in self._arvore(ramo)))
+            return modulos if any((modulos.fluxos, modulos.subgrafos, modulos.funcoes_de_ia, modulos.integracoes)) else None
+
+        return self._ler(fontes.fonte_modulos_da_maria(ambiente), gerar)
+
+    def ferramentas_de_desenvolvimento(self) -> Leitura[list[FerramentaDeDesenvolvimento]]:
+        ramo = fontes.RAMO_DAS_FERRAMENTAS
+
+        def uma(item: dict[str, Any], nome: str, tipo: str) -> FerramentaDeDesenvolvimento:
+            ultimo = self._github.json("commits", {"path": item["path"], "sha": ramo, "per_page": 1})
+            blob = self._github.json(f"git/blobs/{item['sha']}")
+            texto = base64.b64decode(blob.get("content", "")).decode("utf-8", "replace") if blob.get("encoding") == "base64" else ""
+            return FerramentaDeDesenvolvimento(nome, tipo, descricao_da_ferramenta(texto), _hora_do_github(ultimo[0]["commit"]["committer"]["date"]))
+
+        def gerar(_: datetime) -> list[FerramentaDeDesenvolvimento] | None:
+            achadas = [(item, achou) for item in self._arvore(ramo) if (achou := ferramenta_do_caminho(item["path"]))]
+            with ThreadPoolExecutor(max_workers=3) as grupo:
+                return list(grupo.map(lambda par: uma(par[0], *par[1]), achadas)) or None
+
+        return self._ler(fontes.fonte_ferramentas_de_desenvolvimento(), gerar)
+
+    def integracoes_por_dia(self, ambiente: Ambiente) -> Leitura[list[UsoDaIntegracaoNoDia]]:
+        def gerar(agora: datetime) -> list[UsoDaIntegracaoNoDia] | None:
+            primeiro = agora.date() - timedelta(days=fontes.DIAS_DO_REGISTRO - 1)
+            eventos = ", ".join(f'"{e}"' for chegou, falhou in ENVIOS_DA_INTEGRACAO.values() for e in sorted(chegou | falhou))
+            linhas = self._consultar(
+                [ambiente],
+                inicio_do_dia(primeiro),
+                agora,
+                f"filter evento in [{eventos}] | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1d) as dia, evento",
+            )
+            usos = [
+                UsoDaIntegracaoNoDia(date.fromisoformat(linha["dia"][:10]), linha.get("evento", ""), _inteiro(linha, "n"))
+                for linha in linhas
+                if linha.get("dia")
+            ]
+            return sorted(usos, key=lambda u: (u.dia, u.evento)) or None
+
+        return self._ler(fontes.fonte_integracoes_por_dia(ambiente), gerar)
 
     # ── Fluxos ────────────────────────────────────────────────────────────
     # As consultas por conversa juntam os eventos pelo chatId só para contar:

@@ -28,6 +28,8 @@ EVENTOS: dict[str, frozenset[str]] = {
     "verde_chamada": frozenset({"chamada", "resultado", "status", "tipoErro", "duracaoMs", "tentativa", "err"}),
     # Problemas e defeitos (tela Atendimento): a falha do e-mail ao NUDECON.
     "email_nudecon_falha": frozenset({"motivo", "status", "tentativa", "tipoErro"}),
+    # O email que chegou ao NUDECON (tela Skills, 03/12): só contado.
+    "email_nudecon_enviado": frozenset(),
     "orquestrador_fluxo_identificado": frozenset({"flowId", "tokensGastosTotal", "rodada"}),
     "orquestrador_redirecionado": frozenset({"destino", "tipoCaso", "tokensGastosTotal", "rodada"}),
     "orquestrador_finalizado_sem_fluxo": frozenset({"destino", "tipoCaso", "tokensGastosTotal", "rodada"}),
@@ -91,6 +93,7 @@ FORA_DOS_LOGS_DE_REFERENCIA: dict[str, frozenset[str]] = {
     "atendimento_sem_checkpoint": frozenset({"*"}),
     "verde_chamada": frozenset({"*"}),
     "email_nudecon_falha": frozenset({"*"}),
+    "email_nudecon_enviado": frozenset({"*"}),
     "orquestrador_redirecionado": frozenset({"*"}),
     "pergunta_enviada": frozenset({"tokensGastosTotal"}),
     "orquestrador_fluxo_identificado": frozenset({"tokensGastosTotal", "rodada"}),

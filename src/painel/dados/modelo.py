@@ -714,6 +714,45 @@ class MudancaNaIA:
 
 
 @dataclass(frozen=True)
+class ModulosDaMaria:
+    """Os módulos de src/maria no ramo que está num ambiente (main na produção, staging no
+    release), lidos da árvore do repositório no GitHub (tela Skills, 03/12)."""
+
+    ramo: str
+    fluxos: tuple[str, ...]
+    subgrafos: tuple[str, ...]
+    funcoes_de_ia: tuple[str, ...]
+    integracoes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FerramentaDeDesenvolvimento:
+    """Uma skill, um agente, um comando ou um gancho da pasta .claude da Maria, na develop:
+    as instruções que o Claude Code da equipe segue (tela Skills, 03/12)."""
+
+    nome: str
+    tipo: str
+    descricao: str
+    mudou_em: datetime
+
+
+# Os eventos de envio de cada integração (tela Skills): os que chegaram e os que falharam.
+ENVIOS_DA_INTEGRACAO: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    "whatsapp": (frozenset({"whatsapp_envio_ok"}), frozenset({"whatsapp_envio_falhou", "whatsapp_envio_erro", "whatsapp_bridge_erro"})),
+    "email_nudecon": (frozenset({"email_nudecon_enviado"}), frozenset({"email_nudecon_falha"})),
+}
+
+
+@dataclass(frozen=True)
+class UsoDaIntegracaoNoDia:
+    """Quantas vezes um evento de envio de fora (WhatsApp, email ao NUDECON) apareceu num dia."""
+
+    dia: date
+    evento: str
+    vezes: int
+
+
+@dataclass(frozen=True)
 class TokensRegistrados:
     """Os tokens que as conversas da Maria registraram num dia, num ambiente: o
     texto lido e o escrito ao fim de cada atendimento, e a triagem, que só registra
