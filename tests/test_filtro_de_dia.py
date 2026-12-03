@@ -34,7 +34,8 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 # A Custos do canvas (01/12) é por mês: o filtro dela é o mês, sem dia.
 # O Sistema do canvas (03/12) escolhe 1 h, 24 h, 7 ou 14 dias ou um mês, e o pedaço nos gráficos dele.
 # Os Alertas do canvas (03/12) filtram pelo período, pela aplicação e pelo ambiente, sem dia.
-COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome not in ("Custos da Aplicação", "Custos", "Sistema", "Credencial do Verde", "Alertas")]
+# A Skills do canvas (03/12) filtra pelo período, pelo grupo, pelo tipo e pela situação, sem dia.
+COM_FILTRO_DE_DIA = [nome for nome, _, _ in TELAS if nome not in ("Custos da Aplicação", "Custos", "Sistema", "Credencial do Verde", "Alertas", "Skills")]
 # A Visão geral do canvas não tem gráfico (01/12): o dia chega pelo período ou pelo link com ?dia=.
 # A Por aplicação escolhe o dia pelos botões do calendário do canvas (test_por_aplicacao); a Resultados\n# escolhe trechos (semana a semana e os 3 pontos do 401), e o dia chega pelo período ou pelo ?dia=.
 # A Fluxos do canvas (02/12) também não tem gráfico de dia: filtra pelo período, pelo fluxo e pela etapa.

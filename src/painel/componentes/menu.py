@@ -56,7 +56,6 @@ EM_BREVE = frozenset(
         # Pedido de 30/11: as duas ficam no menu, mas como "em breve", até virarem telas do canvas.
         "Atendimento",
         "Relatório do dia",
-        "Skills",
         "Conectores de IA",
         "Acessos e mudanças",
     }

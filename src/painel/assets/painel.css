@@ -2648,3 +2648,73 @@ span.sis-zona { cursor: default; }
 .alr-liga.ligado { background: #114e2f; }
 .alr-liga-bola { position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #ffffff; }
 .alr-liga.ligado .alr-liga-bola { left: 17px; }
+/* ── Skills (03/12, Skills.dc.html) ─────────────────────────────────────── */
+.icone-skl-fluxos { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 11v4a2 2 0 0 0 2 2h4M15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z'/></svg>"); }
+.icone-skl-subgrafos { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>"); }
+.icone-skl-ia { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z'/></svg>"); }
+.icone-skl-integracoes { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'/></svg>"); }
+.skl-tela, .skl-corpo { gap: 22px; }
+.skl-tela, .skl-corpo, .skl-corpo > *, .skl-cartoes, .skl-grupos, .skl-rodape { min-width: 0; max-width: 100%; }
+.skl-cabecalho { gap: 8px; max-width: 820px; }
+.skl-cabecalho .tela-nome { font-size: 34px; letter-spacing: -0.5px; }
+.skl-cabecalho .tela-pergunta { font-size: 15px; line-height: 1.55; color: #55605a; }
+.skl-tela .flx-filtro { padding: 10px 12px; }
+.skl-tela .flx-filtro-rotulo { letter-spacing: 1.2px; }
+.skl-falta { color: #8a928c; }
+.tom-skl-bom { color: #114e2f; }
+.tom-skl-atencao { color: #7a4f00; }
+.tom-skl-suave { color: #55605a; }
+/* Os quatro cartões */
+.skl-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.skl-cartao { min-width: 0; cursor: pointer; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 20px; padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font: inherit; color: inherit; text-align: left; }
+.skl-cartao.escolhido { background: #f5f4e9; border-color: #9b8748; }
+.skl-cartao:focus-visible, .skl-grupo-nome:focus-visible, .skl-tipo:focus-visible, .skl-sit:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.skl-cartao-titulo { font-size: 13px; font-weight: 600; color: #55605a; }
+.skl-cartao-n { font-family: var(--fonte-titulo); font-size: 30px; font-weight: 800; line-height: 1.2; color: #114e2f; }
+.skl-cartao-n.skl-falta { color: #8a928c; }
+.skl-cartao-sub { font-size: 12px; }
+/* O que a Maria sabe fazer, e as skills de desenvolvimento */
+.skl-cabecalho .tela-pergunta code { font-family: inherit; font-size: inherit; color: inherit; background: none; padding: 0; }
+.skl-quadro { overflow: visible; min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.skl-quadro-dev { gap: 14px; }
+.skl-quadro-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.skl-quadro-topo h2, .skl-claro h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.skl-sub { font-size: 13px; color: #55605a; }
+.skl-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.skl-grupo { min-width: 0; outline: 0 solid transparent; outline-offset: 2px; background: #ffffff; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.skl-grupo.escolhido { outline: 2px solid #ccc692; }
+.skl-grupo-topo { display: flex; align-items: center; gap: 10px; }
+.skl-grupo-icone { width: 34px; height: 34px; flex: none; border-radius: 10px; background: #e7eee9; color: #114e2f; display: flex; align-items: center; justify-content: center; }
+.skl-grupo-icone .icone { width: 18px; height: 18px; }
+.skl-grupo-nome { font: inherit; font-size: 15px; font-weight: 700; color: #1d2a24; background: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.skl-itens { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.skl-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #ffffff; border-radius: 10px; border: 1px solid #eef0ea; }
+.skl-item-topo { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; row-gap: 2px; }
+.skl-item-topo code { min-width: 0; overflow-wrap: anywhere; font-family: var(--fonte-mono); font-size: 12px; color: #114e2f; background: none; padding: 0; }
+.skl-uso { margin-left: auto; font-size: 11px; font-weight: 600; }
+.skl-item-desc { font-size: 12px; color: #55605a; }
+.skl-item-desc.skl-falta { color: #8a928c; }
+.skl-rolagem { overflow-x: auto; }
+.skl-tabela { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px; }
+.skl-tabela th { text-align: left; color: #55605a; font-size: 12px; font-weight: 600; padding: 8px; }
+.skl-tabela td { padding: 11px 8px; border-top: 1px solid #f1f3ee; }
+.skl-tabela th:first-child { padding-left: 0; }
+.skl-tabela td:first-child { padding-left: 0; }
+.skl-tabela code { font-family: var(--fonte-mono); font-size: 13px; color: #114e2f; background: none; padding: 0; }
+.skl-tabela td:first-child code { white-space: nowrap; }
+.skl-para-que { color: #3d4741; }
+.skl-data { white-space: nowrap; }
+.skl-tipo { font: inherit; font-size: 12px; font-weight: 600; color: #3d4741; background: #f1f3ee; border: 1px solid transparent; padding: 3px 9px; border-radius: 6px; cursor: pointer; }
+.skl-tipo.escolhido { border-color: #9b8748; }
+.skl-sit { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+.skl-sit-em-dia { background: #e7eee9; color: #114e2f; }
+.skl-sit-revisar { background: #fdf4e3; color: #7a4f00; }
+.skl-sit.escolhido { border-color: #9b8748; }
+.skl-vazio { font-size: 13px; color: #55605a; }
+/* Os dois quadros do pé */
+.skl-rodape { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.skl-escuro { background: #114e2f; color: #eef2ea; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.skl-escuro-rotulo { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; color: #ccc692; }
+.skl-escuro p { margin: 0; font-size: 15px; line-height: 1.55; }
+.skl-claro { background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.skl-claro p { margin: 0; font-size: 14px; line-height: 1.55; color: #55605a; }

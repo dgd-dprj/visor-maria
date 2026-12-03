@@ -182,4 +182,9 @@ CONSULTAS: dict[str, Consulta] = {
     "tom_da_ia": Consulta("a comparação de tom mais nova (#508) e as notas da equipe", CINCO_MINUTOS),
     # Três grupos de logs (produção, produção em São Paulo e release), 30 dias, relidos a cada 15 minutos.
     "tom_na_producao": Consulta("os 30 dias de logs, nos três lugares onde a Maria roda", QUINZE_MINUTOS),
+    # Skills (03/12): a árvore do repositório e a pasta .claude mudam devagar, e cada leitura
+    # das ferramentas são cerca de 20 pedidos ao GitHub; os envios varrem 30 dias de logs.
+    "modulos_da_maria": Consulta("a árvore do ramo do ambiente, agora", UMA_HORA),
+    "ferramentas_de_desenvolvimento": Consulta("a pasta .claude da develop, agora, e o commit mais novo de cada arquivo", UMA_HORA),
+    "integracoes_por_dia": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),
 }
