@@ -59,11 +59,12 @@ EM_BREVE = frozenset(
         "Skills",
         "Conectores de IA",
         "Acessos e mudanças",
-        "Notificações",
     }
 )
+# Notificações, no topo do menu (03/12): abre a tela Alertas, com o número dos ativos agora.
+NOTIFICACOES = (("Alertas", "Notificações", "sino"),)
 # As telas feitas: os testes de regra valem para cada uma.
-TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA if t[0] not in EM_BREVE)
+TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA + NOTIFICACOES if t[0] not in EM_BREVE)
 VISOES = (("gestao", "Gestão", GESTAO), ("tecnica", "Técnica", TECNICA))
 
 
@@ -74,8 +75,9 @@ def caminhos_por_visao() -> dict[str, list[str]]:
     # As abas de uma tela (/fluxos/historico, 02/12) ficam na visão da tela de cima.
     for lista in por_visao.values():
         lista += [c for c in caminhos.values() if c not in lista and any(c.startswith(f"{cima}/") for cima in lista if cima != "/")]
-    # A entrada (todas as aplicações) abre com o menu na Gestão.
+    # A entrada (todas as aplicações) abre com o menu na Gestão; os Alertas, na Técnica, como no canvas.
     por_visao["gestao"] += [caminhos[nome] for nome, _, _ in ENTRADA if nome in caminhos]
+    por_visao["tecnica"] += [caminhos[nome] for nome, _, _ in NOTIFICACOES if nome in caminhos]
     return por_visao
 
 
@@ -163,8 +165,21 @@ def menu() -> list[html.Div | html.Nav]:
                     ),
                     className="menu-notificacoes menu-entrada",
                 ),
-                # Notificações: a tela de alertas do canvas ainda não foi feita.
-                html.Div(_em_breve("Notificações", "sino"), className="menu-notificacoes"),
+                # Notificações (03/12): a tela Alertas, com o número dos ativos (contado em pages/alertas.py).
+                html.Div(
+                    dcc.Link(
+                        [
+                            icone("sino"),
+                            html.Span("Notificações", className="menu-item-rotulo"),
+                            html.Span(id="menu-alertas-n", className="menu-alertas-n", hidden=True),
+                        ],
+                        href="/alertas",
+                        className="menu-item",
+                        id={"tipo": "menu-link", "caminho": "/alertas"},
+                        title="Alertas",
+                    ),
+                    className="menu-notificacoes",
+                ),
                 # A aplicação aberta; o clique leva a todas as aplicações da DGD.
                 dcc.Link(
                     [
