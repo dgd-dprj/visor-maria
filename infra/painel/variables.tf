@@ -67,6 +67,36 @@ variable "emails_com_acesso" {
   }
 }
 
+# ── Conector de IA (conector_ia.tf) ──────────────────────────────────────
+
+variable "grupo_de_usuarios" {
+  description = "ID do grupo de usuários coilab-users (us-east-1), onde fica o cliente das IAs. Não é segredo: aparece no emissor dos tokens."
+  type        = string
+  default     = "us-east-1_NGCyFkiV1"
+}
+
+variable "porta_do_claude_code" {
+  description = "Porta fixa da volta do login no Claude Code (http://localhost:<porta>/callback). A mesma do .mcp.json do plugin do Visor."
+  type        = number
+  default     = 47821
+}
+
+variable "retornos_extras" {
+  description = "Endereços de volta do login de outras IAs que aceitam MCP, além do Claude (ex.: o do Gemini no terminal)."
+  type        = list(string)
+  default     = []
+}
+
+variable "emails_da_tecnica" {
+  description = "Primeira versão da lista de quem é da Técnica (as ferramentas da IA da Técnica). Quem está na lista de acesso e não está nesta é Gestão. Depois do primeiro apply, é editada no Parameter Store (/visor-maria/emails-tecnica). Fica no *.auto.tfvars local: o repositório é público."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.emails_da_tecnica) > 0 && alltrue([for e in var.emails_da_tecnica : can(regex("^[^@,\\s]+@[^@,\\s]+\\.[^@,\\s]+$", e))])
+    error_message = "Informe pelo menos um e-mail, sem vírgula nem espaço dentro dele."
+  }
+}
+
 variable "tipo_da_instancia" {
   description = "Tipo da EC2 do painel. t3.micro (2 vCPU, 1 GB) atende a menos de dez pessoas; o painel guarda o cache em disco, sem estado. A imagem do CI é x86; um tipo ARM (t4g) exigiria construir a imagem para ARM."
   type        = string

@@ -2,6 +2,23 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-03: o conector de IA mora no próprio Visor
+
+**Decisão (Nicole).** O plugin do Visor fica pronto antes da tela Conectores de IA, e com
+teste. O servidor MCP é o próprio Visor, em `/mcp`, como no desenho: o mesmo login (conta
+Google e a lista de acesso), só leitura, só números agregados, as 8 ferramentas da tela, cada
+chamada no registro. Os papéis vêm de uma lista nova no Parameter Store
+(`/visor-maria/emails-tecnica`): quem está nela é Técnica; o resto, Gestão. Vale para a IA
+agora e para as telas depois. O repositório do plugin ainda não vai para o GitHub.
+
+**Como.** Cada ferramenta usa as mesmas contas da tela do assunto, para a IA e a tela darem o
+mesmo número. O registro diz a ferramenta, o resultado e o papel, nunca quem chamou (a regra de
+30/11). O limite de 30 chamadas por minuto é contado em cada processo do gunicorn (são 2).
+
+**O que custa.** Um cliente novo no `coilab-users` (o `visor-maria-ia`), e o Visor publica os
+metadados de autorização e um registro de cliente que só devolve esse cliente, porque o
+Cognito não faz nenhum dos dois. O login de verdade só é testado depois do apply do Ícaro.
+
 ## 2026-11-30: develop para testar, e a produção lida nas duas regiões
 
 **Decisão (Nicole).** Menos branches. A `develop` é a branch de teste, onde todo trabalho

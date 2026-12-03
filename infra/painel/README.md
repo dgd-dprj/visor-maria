@@ -69,6 +69,41 @@ na máquina (`uv run`), sem `PAINEL_LOGIN`, o painel continua abrindo sem login.
 Cada abertura de tela faz consultas pagas ao CloudWatch; com o login, só quem está na lista dispara essas consultas, e o
 alarme de orçamento continua como aviso.
 
+## Conector de IA (MCP)
+
+O Claude e outras IAs leem os números do Visor em `https://<painel>/mcp` (`src/painel/conector_ia.py`, tela Conectores
+de IA), com o mesmo login: a IA abre o login do Cognito, a pessoa entra com a conta Google, e o painel confere o token,
+a lista de acesso e o papel a cada chamada. Só leitura, só números agregados, 30 chamadas por minuto por pessoa. O
+`conector_ia.tf` cria:
+
+- o cliente **`visor-maria-ia`** no `coilab-users` (público, sem segredo, PKCE, só o Google, escopos `openid` e
+  `email`), com a volta do login do claude.ai e do Claude Code (`http://localhost:47821/callback`, a porta fixa do
+  plugin do Visor). O cliente das telas e o do CoiLab não mudam;
+- `/visor-maria/conector-ia`: o emissor dos tokens, o cliente das IAs e as voltas aceitas;
+- `/visor-maria/emails-tecnica`: quem é da **Técnica** (as 8 ferramentas). Quem está na lista de acesso e não nesta é
+  **Gestão** (4 ferramentas). Editada no console como a lista de acesso; a política `visor-maria-editar-tecnica`
+  (`terraform output politica_para_editar_a_tecnica`) dá a edição só dela;
+- a leitura dos dois parâmetros pelo papel do painel.
+
+O que falta, na ordem:
+
+1. **Terraform:** no `login.auto.tfvars` (fora do git), `emails_da_tecnica = ["pessoa.um@gmail.com"]`; depois
+   `terraform apply`. O endereço e o cliente saem em `terraform output conector_de_ia`.
+2. **Publicar a imagem nova.** Imagem nova antes do apply deixa só o conector fechado (503); as telas seguem abrindo.
+3. **Testar o login de verdade**, com o plugin do Visor no Claude Code e com o conector do claude.ai (Configurações >
+   Conectores > Adicionar, com o endereço de `/mcp`). O que só esse teste confirma: que o Cognito aceita o pedido de login
+   com o `resource` que as IAs mandam (o grupo é do plano Essentials, que aceita) e que o gatilho **PreAuthentication**
+   do CoiLab deixa passar o cliente novo, como deixa o das telas.
+
+Como o Cognito não publica os metadados de autorização que as IAs procuram (RFC 8414) nem aceita registro de cliente
+(RFC 7591), o painel publica os dois: `/.well-known/oauth-authorization-server` aponta o login e o token para o Cognito,
+e `/mcp/registrar` devolve sempre o cliente `visor-maria-ia`, só com as voltas que ele já tem. Nada é criado no Cognito
+por esse caminho. Outra IA (Gemini, Codex) entra quando a volta do login dela for testada e posta em `retornos_extras`.
+
+Na máquina, sem `PAINEL_LOGIN`, o conector abre sem token, com o papel de `PAINEL_CONECTOR_PAPEL` (`tecnica`, sem a
+variável; `gestao` para testar a recusa). `PAINEL_CONECTOR_IA` e `PAINEL_EMAILS_TECNICA` fazem o papel dos dois
+parâmetros, como as variáveis do login.
+
 **Por que `cloudfront.net` e não `sslip.io`:** o `sslip.io` (DNS dinâmico) é bloqueado por firewalls corporativos, como o
 FortiGuard da Defensoria, e o Let's Encrypt recusa nomes `ec2-*.amazonaws.com`. O endereço do CloudFront é da AWS e tem
 certificado próprio, sem precisar de domínio.

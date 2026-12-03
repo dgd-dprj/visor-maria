@@ -50,3 +50,17 @@ output "politica_para_editar_a_lista" {
   description = "Política que o Ícaro anexa ao usuário de quem cuida da lista de e-mails."
   value       = aws_iam_policy.editar_emails.arn
 }
+
+output "conector_de_ia" {
+  description = "O endereço do conector de IA (vai no plugin do Visor e no conector do claude.ai) e o cliente das IAs no Cognito."
+  value = {
+    endereco = "https://${aws_cloudfront_distribution.painel.domain_name}/mcp"
+    cliente  = aws_cognito_user_pool_client.ia.id
+    retornos = local.retornos_da_ia
+  }
+}
+
+output "politica_para_editar_a_tecnica" {
+  description = "Política que o Ícaro anexa ao usuário de quem cuida da lista da Técnica."
+  value       = aws_iam_policy.editar_tecnica.arn
+}
