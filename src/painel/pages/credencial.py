@@ -10,9 +10,8 @@ dela. As outras aplicações ficam como no desenho, marcadas em cinza onde não 
 O que vem dos dados, e não do texto do desenho (03/12): a próxima renovação (painel/renovacao.py),
 o recado sobre a Virgínia (pelos pedidos do CloudFront de cada serviço), a faixa do gráfico (os
 incidentes de recusa), o calendário e o histórico. Por onde avisa: o e-mail sai da própria
-rotina (#571) e o Telegram, do tópico de avisos da equipe (#577); as Notificações do Visor ainda
-não existem. Dos níveis de "Quando avisa", hoje só o informativo (renovou) avisa; os outros
-ficam marcados.
+rotina (#571) e o Telegram, do tópico de avisos da equipe (#577); desde 03/12 as Notificações do
+Visor (a tela Alertas) mostram todos os níveis de "Quando avisa".
 
 Clicar num dia do gráfico, numa credencial da tabela ou num marcador do calendário filtra a
 tela; clicar de novo, ou no x, tira. Passar o mouse num dia mostra os números dele, sem ida ao
@@ -665,19 +664,20 @@ def _tabela(dados: Leituras, todas: list[Linha], esc: Escolha) -> html.Section:
 
 # ── Quando e por onde avisa ──────────────────────────────────────────────────
 
-# Os níveis do desenho; só o informativo existe na rotina (scripts/avisar_token_verde.py avisa
-# quando renovou ou quando a execução falhou). Os outros ficam marcados até existirem.
+# Os níveis do desenho. Desde 03/12 a tela Alertas mostra todos (pages/alertas.py, com as mesmas
+# regras); a rotina (scripts/avisar_token_verde.py) avisa por email e Telegram quando renovou ou
+# quando a execução falhou. `False` marcaria um nível que ainda não avisa.
 NIVEIS = (
     ("INFORMATIVO", "#114e2f", "renovou, com o novo vencimento", True),
-    ("ATENÇÃO", "#7a4f00", "6 dias ou menos: deveria ter renovado", False),
-    ("URGENTE", "#7a4f00", "2 dias ou menos", False),
-    ("CRÍTICO", "#8c1d18", "vencida, ou o serviço recusou (401 ou 403)", False),
-    ("ATENÇÃO", "#7a4f00", "a rotina não rodou há mais de 26 horas", False),
+    ("ATENÇÃO", "#7a4f00", "6 dias ou menos: deveria ter renovado", True),
+    ("URGENTE", "#7a4f00", "2 dias ou menos", True),
+    ("CRÍTICO", "#8c1d18", "vencida, ou o serviço recusou (401 ou 403)", True),
+    ("ATENÇÃO", "#7a4f00", "a rotina não rodou há mais de 30 horas", True),
 )
 # Por onde avisa, conferido em 03/12: o e-mail sai da rotina (segredos EMAIL_AVISO_*), o
-# Telegram, do tópico maria-langgraph-pp-avisos-sp; as Notificações do Visor estão "em breve".
+# Telegram, do tópico maria-langgraph-pp-avisos-sp; as Notificações do Visor são a tela Alertas.
 CANAIS = (
-    ("Notificações do Visor", "em breve", "#55605a"),
+    ("Notificações do Visor", "ligado", "#114e2f"),
     ("Email da equipe", "ligado", "#114e2f"),
     ("Grupo no Telegram", "ligado", "#114e2f"),
 )

@@ -158,9 +158,9 @@ def test_a_renovacao_seguida_de_recusa_e_marcada_como_incidente() -> None:
 def test_os_avisos_dizem_o_que_existe_hoje() -> None:
     tela = _tela()
     textos = list(_textos(tela["_avisos"]()))
-    # Só o informativo existe na rotina; as Notificações do Visor ainda são "em breve".
-    assert textos.count(" · ainda não avisa") == 4
-    assert textos[textos.index("Notificações do Visor") + 1] == "em breve"
+    # Desde 03/12 a tela Alertas (as Notificações do Visor) mostra todos os níveis.
+    assert textos.count(" · ainda não avisa") == 0
+    assert textos[textos.index("Notificações do Visor") + 1] == "ligado"
     assert textos[textos.index("Email da equipe") + 1] == "ligado"
     assert textos[textos.index("Grupo no Telegram") + 1] == "ligado"
 
