@@ -57,7 +57,21 @@ RELER_A_LISTA_A_CADA_S = 60
 DURACAO_DO_LOGIN = timedelta(hours=8)
 PRAZO_DAS_CHAMADAS_S = 10
 
-ROTAS_LIVRES = frozenset({"/login", "/login/google", "/auth/callback", "/sair", "/saiu"})
+ROTAS_LIVRES = frozenset(
+    {
+        "/login",
+        "/login/google",
+        "/auth/callback",
+        "/sair",
+        "/saiu",
+        # O conector de IA (conector_ia.py) não usa o cookie da sessão: ele confere o token da IA a cada pedido.
+        "/mcp",
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-authorization-server",
+        "/mcp/registrar",
+    }
+)
 # Só o que o painel usa: o e-mail. Precisam estar liberados no cliente do Cognito.
 ESCOPOS = "openid email"
 # Arquivos do próprio Dash e o CSS do painel: código público, sem dado nenhum.

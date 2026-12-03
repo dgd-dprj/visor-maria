@@ -17,7 +17,7 @@ from dash import ALL, Dash, Input, Output, State, callback, clientside_callback,
 from flask import g, redirect, request
 from werkzeug.wrappers import Response
 
-from painel import login, navegador
+from painel import conector_ia, login, navegador
 from painel.componentes.menu import menu
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.cache import pasta_padrao
@@ -109,6 +109,9 @@ server.teardown_request(_avisar_se_lenta)
 # Login com a conta Google, só para os e-mails da lista (login.py). Ligado na imagem
 # Docker (PAINEL_LOGIN=cognito); rodando na máquina, sem a variável, fica desligado.
 login.instalar(server)
+
+# O conector de IA (MCP) em /mcp: o mesmo login, pelo token que o Cognito dá à IA (conector_ia.py).
+conector_ia.instalar(server)
 
 # Falha na subida, e não na primeira tela, se PAINEL_FONTE pedir uma fonte que não existe.
 obter_fonte()
