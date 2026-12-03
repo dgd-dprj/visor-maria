@@ -489,28 +489,6 @@ def _tempo_por_dia(dias: list[tuple[date, TempoDeResposta]], tema: str | None, e
     ]
 
 
-def do_sistema(ambiente: Ambiente, tema: str | None, escolha: Filtro = Filtro()) -> list[Any]:
-    """Só o que é do Sistema: o tempo de resposta dia a dia. Os erros de servidor do
-    balanceador hora a hora foram para o corpo da tela (24/11), junto dos erros da entrada
-    e da aplicação; as requisições e CPU e memória de agora ficam na Agora; a demora do
-    modelo, no Observatório da IA."""
-    fonte, agora = obter_fonte(), datetime.now(FUSO)
-    hoje = agora.date()
-    tempos = {d: ler_ja(partial(fonte.tempo_de_resposta, ambiente, d)) for d in (hoje - timedelta(days=n) for n in range(DIAS_DO_TEMPO - 1, -1, -1))}
-    nome = NOME_DO_AMBIENTE[ambiente].lower()
-    return [
-        _titulo_da_lateral(),
-        bloco(
-            f"Tempo de resposta, {DIAS_DO_TEMPO} dias",
-            _dia_a_dia({d: f.result() for d, f in tempos.items()}),
-            lambda v: _tempo_por_dia(v, tema, escolha),
-            f"Nenhuma resposta em {DIAS_DO_TEMPO} dias.",
-            agora,
-            lateral=f"{nome}; clique num dia",
-        ),
-    ]
-
-
 def _contas_do_dia(encerrados: list[EncaminhamentoNoDia], dia: date) -> dict[str, int]:
     do_dia = [e for e in encerrados if e.dia == dia]
     humano = [e for e in do_dia if e.destino is Destino.HUMANO]

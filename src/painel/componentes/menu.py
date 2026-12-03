@@ -71,6 +71,9 @@ def caminhos_por_visao() -> dict[str, list[str]]:
     """Os endereços de cada visão: ao abrir uma tela, o menu mostra a visão dela."""
     caminhos = {p["name"]: p["relative_path"] for p in dash.page_registry.values()}
     por_visao = {visao: [caminhos[nome] for nome, _, _ in telas if nome in caminhos] for visao, _, telas in VISOES}
+    # As abas de uma tela (/fluxos/historico, 02/12) ficam na visão da tela de cima.
+    for lista in por_visao.values():
+        lista += [c for c in caminhos.values() if c not in lista and any(c.startswith(f"{cima}/") for cima in lista if cima != "/")]
     # A entrada (todas as aplicações) abre com o menu na Gestão.
     por_visao["gestao"] += [caminhos[nome] for nome, _, _ in ENTRADA if nome in caminhos]
     return por_visao

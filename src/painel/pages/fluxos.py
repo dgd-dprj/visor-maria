@@ -25,14 +25,13 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import periodo
-from painel.componentes import conversas, filtro_de_dia
+from painel.componentes import abas_dos_fluxos, conversas, filtro_de_dia
 from painel.componentes.blocos import aria, lista_de_fontes, quadro_do_canvas, texto_de_falha
-from painel.componentes.cabecalho import filtro_de_ambiente, filtro_de_periodo, registrar_calendario
+from painel.componentes.cabecalho import registrar_calendario
 from painel.componentes.formato import MESES, numero
 from painel.dados import obter_fonte
 from painel.dados.modelo import (
     FUSO,
-    NOME_DO_AMBIENTE,
     NOME_DO_FLUXO,
     NOME_DO_PROBLEMA,
     NOME_DO_TIPO_DE_CASO,
@@ -44,7 +43,6 @@ from painel.dados.modelo import (
     ProblemaNoDia,
     RodadaDaTriagem,
     SaidaDaTriagem,
-    nome_do_fluxo,
 )
 from painel.dados.telas import ler_ja
 
@@ -57,8 +55,6 @@ registrar_calendario(ID_DO_PERIODO)
 CLIQUE = "fluxos-clique"
 filtro_de_dia.registrar(TELA, "Os fluxos, o funil, a triagem e a comparação passam a ser só daquele dia.", "Os problemas mostram o dia em destaque.")
 
-# O nome curto de cada fluxo nos cartões, como no canvas.
-NOME_DO_CARTAO = {"84433c84-4776-4b05-a5a0-af8012d8eced": "Plano de saúde"}
 # Abaixo disto, no período, o cartão é de "Pouco uso": sem a barra, com os quatro números.
 POUCO_USO = 30
 # A conversa que expira é a pessoa que não voltou, não uma falha: não deixa o fluxo com "Problema ativo".
@@ -237,8 +233,7 @@ def _faixa(dias: list[date]) -> str:
     return f"{dias[0]:%d/%m}" if len(dias) == 1 else f"{dias[0]:%d/%m} a {dias[-1]:%d/%m}"
 
 
-def _no_ambiente(ambiente: Ambiente) -> str:
-    return f"na {NOME_DO_AMBIENTE[ambiente].lower()}" if ambiente is Ambiente.PRODUCAO else f"no {NOME_DO_AMBIENTE[ambiente].lower()}"
+_no_ambiente = abas_dos_fluxos.no_ambiente
 
 
 def _tempo(minutos: float) -> str:
@@ -300,7 +295,7 @@ def _filtro(escolha: Escolha) -> html.Section:
 
 
 def _nome_do_cartao(fluxo: str) -> str:
-    return NOME_DO_CARTAO.get(fluxo, nome_do_fluxo(fluxo))
+    return abas_dos_fluxos.nome_curto(fluxo)
 
 
 def _selo(texto: str, tom: str) -> html.Span:
@@ -494,9 +489,7 @@ def _situacao(ultimo: date, hoje: date) -> html.Span:
 
 def _quadro_dos_problemas(dados: Leituras, escolha: Escolha) -> html.Section:
     rotulo = _rotulo_do_periodo(dados).removeprefix("últimos ")
-    direita = html.Span(
-        ["Ver o histórico dos fluxos", html.Small("em breve", className="flx-em-breve")], className="flx-link-desligado", title="Tela ainda não feita"
-    )
+    direita = dcc.Link("Ver o histórico dos fluxos", href=abas_dos_fluxos.HISTORICO, className="flx-link")
     titulo = f"Problemas por fluxo, {rotulo}"
     if dados.problemas.estado is Estado.INDISPONIVEL:
         return quadro_do_canvas(titulo, None, direita, texto_de_falha(dados.problemas), [dados.problemas], dados.agora, "flx-quadro")
@@ -549,54 +542,15 @@ def _pergunta(dados: Leituras) -> str:
     return f"Onde as conversas travam e onde o atendimento funciona melhor · {_rotulo_do_periodo(dados)}, logs do CloudWatch"
 
 
-# As abas do canvas: as que ainda não foram feitas aparecem "em breve", sem link.
-ABAS = (("Resumo dos fluxos", "/fluxos"), ("Onde param", None), ("Triagem", None), ("Problemas", None), ("Histórico", None), ("Versões dos fluxos", "/versoes"))
-
-
-def _abas() -> html.Nav:
-    itens: list[Any] = []
-    for nome, href in ABAS:
-        if href == "/fluxos":
-            # A aba aberta não é link (o dcc.Link não aceita aria-current), como a tela atual no menu.
-            itens.append(html.Span(nome, className="flx-aba flx-aba-atual", **aria(current="page")))
-        elif href:
-            itens.append(dcc.Link(nome, href=href, className="flx-aba"))
-        else:
-            itens.append(
-                html.Span([nome, html.Small("em breve", className="flx-em-breve")], className="flx-aba flx-aba-desligada", title="Tela ainda não feita")
-            )
-    return html.Nav(itens, className="flx-abas", **aria(label="Abas da tela Fluxos"))
-
-
-def _grupo(rotulo: str, filtro: Any) -> html.Div:
-    return html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro flx-grupo")
-
-
 def layout(dia: str | None = None, **_: str) -> html.Div:
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
     dados = ler(None, None, None, None, escolhido)
     return html.Div(
         [
-            html.Div(
-                [
-                    html.P(
-                        ["Maria ", html.Span("›", **aria(hidden="true")), " Técnica ", html.Span("›", **aria(hidden="true")), " Fluxos"], className="flx-trilha"
-                    ),
-                    html.Div(
-                        [
-                            _grupo("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE)),
-                            _grupo("PERÍODO", filtro_de_periodo(ID_DO_PERIODO, agora, periodo.Escolha.TRINTA_DIAS)),
-                        ],
-                        className="flx-filtros",
-                    ),
-                ],
-                className="flx-topo",
-            ),
-            html.Header(
-                [html.H1("Fluxos", className="tela-nome"), html.P(_pergunta(dados), id="flx-pergunta", className="tela-pergunta")], className="flx-cabecalho"
-            ),
-            _abas(),
+            abas_dos_fluxos.topo(["Maria", "Técnica", "Fluxos"], ID_DO_AMBIENTE, ID_DO_PERIODO, agora),
+            abas_dos_fluxos.cabecalho(_pergunta(dados), "flx-pergunta"),
+            abas_dos_fluxos.abas(abas_dos_fluxos.RESUMO),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),
             dcc.Store(id="flx-escolha", data=Escolha().guardar()),

@@ -3,6 +3,7 @@ pergunta que ela responde logo abaixo, e à direita o tema e as ações da tela.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any, cast
 
@@ -202,23 +203,28 @@ def registrar_calendario(id_: str) -> None:
     )
 
 
-def filtro_de_periodo(id_: str, agora: datetime, inicial: Escolha = Escolha.HOJE, com_data: bool = False) -> html.Div:
+def filtro_de_periodo(
+    id_: str, agora: datetime, inicial: Escolha | str = Escolha.HOJE, com_data: bool = False, opcoes: Sequence[tuple[str, str]] | None = None
+) -> html.Div:
     """Hoje, 7, 15 e 30 dias e o mês inteiro, como no canvas, com o período coberto escrito embaixo.
 
     O mês se escolhe no calendário (`_calendario`); a tela chama `registrar_calendario(id_)`.
     `com_data` acrescenta "Data específica", uma lista de dias (o calendário do Dash escreve os
     meses em inglês). Os ids derivados: `{id_}-data` (a lista de dias), `{id_}-mes` (o mês),
     `{id_}-caixa-da-data` e `{id_}-caixa-do-mes` (que as telas escondem e mostram) e
-    `{id_}-texto` (o período, refeito a cada minuto)."""
+    `{id_}-texto` (o período, refeito a cada minuto). `opcoes` troca os períodos de dias por
+    outros, como (valor, rótulo): a tela Sistema usa 1 h, 24 h, 7 e 14 dias (Filtros com
+    periodo="horas", 03/12)."""
     escolhas = [e for e in ROTULOS if e is not Escolha.MES and (com_data or e is not Escolha.DATA)]
+    lista = list(opcoes) if opcoes is not None else [(e.value, ROTULOS[e]) for e in escolhas]
     return html.Div(
         [
             html.Div(
                 [
                     dcc.RadioItems(
                         id=id_,
-                        options=cast(Any, [{"label": ROTULOS[e], "value": e.value} for e in escolhas]),
-                        value=inicial.value,
+                        options=cast(Any, [{"label": rotulo, "value": valor} for valor, rotulo in lista]),
+                        value=str(inicial),
                         inline=True,
                         className="filtro-ambiente periodo-opcoes",
                         inputClassName="filtro-ambiente-entrada",

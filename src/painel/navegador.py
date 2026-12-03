@@ -28,7 +28,9 @@ function (_botao, _fundo, _caminho, classeAtual) {
 MARCAR_TELA_ATUAL = """
 function (caminho, ids) {
   return ids.map(function (id) {
-    return id.caminho === caminho ? "menu-item atual" : "menu-item";
+    // Uma aba (/fluxos/historico) acende a tela de cima (/fluxos).
+    var dentro = id.caminho !== "/" && (caminho || "").indexOf(id.caminho + "/") === 0;
+    return id.caminho === caminho || dentro ? "menu-item atual" : "menu-item";
   });
 }
 """

@@ -16,11 +16,13 @@ from typing import Protocol
 
 from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
+    FUSO,
     QA,
     AcessoNoDia,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
+    ChamadasAoVerde,
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
@@ -66,6 +68,7 @@ from painel.dados.modelo import (
     RodadaDaTriagem,
     Rotina,
     SaudeServico,
+    ServicoNoAr,
     SistemaNoDia,
     TempoDeResposta,
     TokensDoDia,
@@ -523,6 +526,10 @@ def fonte_mudancas_nas_aplicacoes() -> Fonte:
 # Os grupos de log das aplicações que o Visor confere: (nome, aplicação). Um grupo sem prazo
 # guarda para sempre, e o custo dele cresce todo mês.
 GRUPOS_DE_LOG = (
+    # Os da própria Maria, onde ela grava (tela Sistema, aba Erros e logs, 03/12).
+    (GRUPO_PRODUCAO_VIRGINIA, "maria"),
+    (GRUPO_PRODUCAO_SP, "maria"),
+    (GRUPO_RELEASE, "maria"),
     ("/aws/lambda/maria-email-nudecon", "email"),
     ("/aws/rds/proxy/maria-chat-prod-proxy", "maria"),
     ("/aws/rds/proxy/maria-chat-sp-proxy", "maria"),
@@ -717,6 +724,96 @@ def fonte_infra_por_dia(ambiente: Ambiente) -> Fonte:
     return _fonte_infra(ambiente, f"juntada por dia, nos últimos {DIAS_DA_INFRA} dias")
 
 
+# ── Tela Sistema do layout novo (Sistema.dc.html, 03/12) ──────────────────
+# O período da tela: a última hora (de 5 em 5 minutos), as últimas 24 horas, os 7 ou 14 dias até
+# hoje e um mês inteiro ("2026-11"), hora a hora. A métrica de 1 minuto fica só 15 dias na AWS.
+JANELAS_DO_SISTEMA = ("1h", "24h", "7dias", "14dias")
+DIAS_DA_METRICA_DE_MINUTO = 15
+
+
+def mes_da_janela(janela: str) -> date | None:
+    """O mês de uma janela "2026-11"; None nas outras."""
+    try:
+        return date.fromisoformat(f"{janela}-01")
+    except ValueError:
+        return None
+
+
+def limites_da_janela(janela: str, agora: datetime) -> tuple[datetime, datetime, timedelta]:
+    """O começo, o fim e o tamanho de cada pedaço de uma janela. Janela desconhecida vira "24h"."""
+    hora = agora.replace(minute=0, second=0, microsecond=0)
+    if janela == "1h":
+        cinco = agora.replace(minute=agora.minute - agora.minute % 5, second=0, microsecond=0)
+        return cinco - timedelta(minutes=55), agora, timedelta(minutes=5)
+    if janela in ("7dias", "14dias"):
+        dias = 7 if janela == "7dias" else 14
+        inicio = datetime.combine(agora.date() - timedelta(days=dias - 1), datetime.min.time(), tzinfo=FUSO)
+        return inicio, agora, timedelta(hours=1)
+    mes = mes_da_janela(janela)
+    if mes is not None:
+        inicio = datetime.combine(mes, datetime.min.time(), tzinfo=FUSO)
+        fim = datetime.combine(ultimo_dia_do_mes(mes) + timedelta(days=1), datetime.min.time(), tzinfo=FUSO)
+        return inicio, min(fim, agora), timedelta(hours=1)
+    return hora - timedelta(hours=23), agora, timedelta(hours=1)
+
+
+def descrever_janela(janela: str) -> str:
+    """ "na última hora, de 5 em 5 minutos", "em novembro de 2026, hora a hora"."""
+    mes = mes_da_janela(janela)
+    if mes is not None:
+        return f"em {mes:%m/%Y}, hora a hora"
+    return {
+        "1h": "na última hora, de 5 em 5 minutos",
+        "7dias": "nos 7 dias até hoje, hora a hora",
+        "14dias": "nos 14 dias até hoje, hora a hora",
+    }.get(janela, "nas últimas 24 horas, hora a hora")
+
+
+def fonte_infra_da_janela(ambiente: Ambiente, janela: str) -> Fonte:
+    base = _fonte_infra(ambiente, descrever_janela(janela))
+    return Fonte(
+        curto=base.curto,
+        nome=base.nome,
+        identificador=base.identificador
+        + f"; AWS/ApplicationELB RequestCount e HTTPCode_Target_5XX_Count e HealthyHostCount de minuto, {TARGET_GROUP[ambiente]}; "
+        + f"AWS/ECS CPUUtilization e MemoryUtilization médias, serviço {SERVICO_ECS[ambiente]}; AWS/Bedrock Invocations; AWS/Lambda Invocations",
+        atraso=base.atraso,
+    )
+
+
+# Os três serviços da Maria no ECS (03/12): a produção da Virgínia segue no ar, com a
+# distribuição dela (E3AYMLBF0ZRZL3, "sem domínio"), ao lado da de São Paulo e do release.
+# (ambiente, região, cluster, serviço, grupo de logs, distribuição do CloudFront)
+SERVICOS_DA_MARIA: tuple[tuple[Ambiente, str, str, str, str, str], ...] = (
+    (Ambiente.PRODUCAO, "us-east-1", "maria-langgraph-pp", "api", GRUPO_PRODUCAO_VIRGINIA, "E3AYMLBF0ZRZL3"),
+    (Ambiente.PRODUCAO, "sa-east-1", CLUSTER[Ambiente.PRODUCAO], SERVICO_ECS[Ambiente.PRODUCAO], GRUPO_PRODUCAO_SP, DISTRIBUICAO[Ambiente.PRODUCAO]),
+    (Ambiente.RELEASE, "sa-east-1", CLUSTER[Ambiente.RELEASE], SERVICO_ECS[Ambiente.RELEASE], GRUPO_RELEASE, DISTRIBUICAO[Ambiente.RELEASE]),
+)
+
+
+def fonte_servicos_no_ar(janela: str) -> Fonte:
+    servicos = ", ".join(f"{cluster}/{servico} ({regiao})" for _, regiao, cluster, servico, _, _ in SERVICOS_DA_MARIA)
+    distribuicoes = ", ".join(d for *_, d in SERVICOS_DA_MARIA)
+    grupos = ", ".join(g for *_, g, _ in SERVICOS_DA_MARIA)
+    return Fonte(
+        curto="ECS, CloudFront e logs da Maria",
+        nome=f"Os três serviços da Maria no ECS, {descrever_janela(janela).split(',')[0]}: cópias, CPU, memória, pedidos e subidas",
+        identificador=(
+            f"ECS/ContainerInsights RunningTaskCount e DesiredTaskCount, AWS/ECS CPUUtilization e MemoryUtilization, {servicos}; "
+            f'AWS/CloudFront Requests, {distribuicoes}; {grupos}, linha "Application startup complete." (30 dias)'
+        ),
+        atraso="cerca de 1 minuto",
+    )
+
+
+def fonte_chamadas_ao_verde(ambiente: Ambiente, janela: str) -> Fonte:
+    return _logs(
+        ambiente,
+        f"consultas ao Verde e as que falharam, por código de resposta, {descrever_janela(janela).split(',')[0]}",
+        'evento verde_chamada por resultado, status e tipoErro; falha: sem sucesso e sem tipoErro "nao_encontrado"',
+    )
+
+
 # O QA começou em 13/11 (o roteiro da staging); o ponta a ponta do CI, em 16/11 (#502).
 INICIO_DO_QA = date(2026, 11, 13)
 
@@ -907,6 +1004,14 @@ class FonteDeDados(Protocol):
     def infra_por_hora(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[HoraDaInfra]]: ...
 
     def infra_por_dia(self, ambiente: Ambiente) -> Leitura[list[HoraDaInfra]]: ...
+
+    # Sistema (03/12): a janela do período ("1h", "24h", "7dias", "14dias" ou o mês "2026-11"),
+    # os três serviços da Maria no ECS e as consultas ao Verde que falharam
+    def infra_da_janela(self, ambiente: Ambiente, janela: str) -> Leitura[list[HoraDaInfra]]: ...
+
+    def servicos_no_ar(self, janela: str) -> Leitura[list[ServicoNoAr]]: ...
+
+    def chamadas_ao_verde(self, ambiente: Ambiente, janela: str) -> Leitura[ChamadasAoVerde]: ...
 
     # QA: as rodadas (ponta a ponta do CI e QA da staging), os defeitos e o gasto; e os alertas do CodeQL
     def qa(self) -> Leitura[QA]: ...
