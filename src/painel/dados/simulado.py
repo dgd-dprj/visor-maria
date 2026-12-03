@@ -37,6 +37,7 @@ from painel.dados.modelo import (
     AlertaDeCodigo,
     Ambiente,
     Assunto,
+    ChamadasAoVerde,
     ContagemNaHora,
     ContagemPorDia,
     ContagemPorHora,
@@ -56,6 +57,7 @@ from painel.dados.modelo import (
     EncaminhamentoNoDia,
     EnvioDoWhatsapp,
     ErroDaIA,
+    ErroDoVerde,
     Estado,
     EstadoDoAlarme,
     FimDaConversa,
@@ -95,6 +97,7 @@ from painel.dados.modelo import (
     Rotina,
     SaidaDaTriagem,
     SaudeServico,
+    ServicoNoAr,
     SistemaNoDia,
     TempoDeResposta,
     TipoDeAlarme,
@@ -904,8 +907,16 @@ class FonteSimulada:
 
     def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]:
         def gerar(_momento: datetime) -> list[GrupoDeLog] | None:
-            regiao = {"maria-chat-sp-proxy": "sa-east-1"}
-            return [GrupoDeLog(nome, regiao.get(nome.rsplit("/", 1)[-1], "us-east-1"), app, None) for nome, app in fontes.GRUPOS_DE_LOG]
+            # Os grupos da Maria guardam 30 dias (o ecs.tf); os outros, sem prazo.
+            return [
+                GrupoDeLog(
+                    nome,
+                    "sa-east-1" if nome.rsplit("/", 1)[-1] == "maria-chat-sp-proxy" or "-sp/" in nome else "us-east-1",
+                    app,
+                    fontes.DIAS_DO_REGISTRO if nome.startswith("/ecs/") else None,
+                )
+                for nome, app in fontes.GRUPOS_DE_LOG
+            ]
 
         return self._ler(fontes.fonte_grupos_de_log(), gerar)
 
@@ -1336,15 +1347,19 @@ class FonteSimulada:
 
     # ── Infra ─────────────────────────────────────────────────────────────
 
-    def _horas_da_infra(self, ambiente: Ambiente, inicio: datetime, fim: datetime) -> list[HoraDaInfra]:
+    def _horas_da_infra(
+        self, ambiente: Ambiente, inicio: datetime, fim: datetime, passo: timedelta = timedelta(hours=1), com_minutos: bool = False
+    ) -> list[HoraDaInfra]:
         horas = []
+        parte = passo / timedelta(hours=1)
         h = inicio
         while h < fim:
             sorteio = self._sorteio("infra", ambiente, h)
             expediente = 7 <= h.hour < 19
-            pedidos = (
+            por_hora = (
                 (sorteio.randint(80, 140) if expediente else sorteio.randint(0, 12)) if ambiente is Ambiente.PRODUCAO else sorteio.choice((0, 0, 0, 4, 12))
             )
+            pedidos = round(por_hora * parte)
             verde = sorteio.choice((0,) * 12 + (1, 3, 6)) if pedidos else 0
             cortadas = min(verde, sorteio.choice((0, 1, 2))) if verde else 0
             horas.append(
@@ -1358,7 +1373,7 @@ class FonteSimulada:
                     desejados=1.0,
                     cpu=sorteio.uniform(1, 4),
                     memoria=sorteio.uniform(20, 24),
-                    reinicios=1 if h == SUBIDA_DA_PRODUCAO.replace(minute=0) else 0,
+                    reinicios=1 if h <= SUBIDA_DA_PRODUCAO < h + passo else 0,
                     banco_cpu=sorteio.uniform(4, 12) + (25 if h.hour == 3 else 0),
                     banco_conexoes=float(sorteio.randint(5, 11)),
                     banco_memoria_livre=9.5e8,
@@ -1367,9 +1382,16 @@ class FonteSimulada:
                     email_erros=0,
                     verde_falhas=verde,
                     respostas_cortadas=cortadas,
+                    pedidos_balanceador=pedidos + round(sorteio.randint(10, 14) * parte),
+                    erros_balanceador=cortadas,
+                    cpu_media=sorteio.uniform(0.5, 1.5),
+                    memoria_media=sorteio.uniform(18, 21),
+                    ia_chamadas=round(pedidos * sorteio.uniform(0.6, 0.9)),
+                    email_chamadas=sorteio.choice((0, 0, 1)) if pedidos else 0,
+                    minutos_fora=(1 if h <= SUBIDA_DA_PRODUCAO < h + passo else 0) if com_minutos else None,
                 )
             )
-            h += timedelta(hours=1)
+            h += passo
         return horas
 
     def infra_por_hora(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[list[HoraDaInfra]]:
@@ -1389,6 +1411,54 @@ class FonteSimulada:
             return self._horas_da_infra(ambiente, inicio, momento) or None
 
         return self._ler(fontes.fonte_infra_por_dia(ambiente), gerar)
+
+    def infra_da_janela(self, ambiente: Ambiente, janela: str) -> Leitura[list[HoraDaInfra]]:
+        def gerar(momento: datetime) -> list[HoraDaInfra] | None:
+            inicio, fim, passo = fontes.limites_da_janela(janela, momento)
+            return self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True) or None
+
+        return self._ler(fontes.fonte_infra_da_janela(ambiente, janela), gerar)
+
+    def servicos_no_ar(self, janela: str) -> Leitura[list[ServicoNoAr]]:
+        def gerar(momento: datetime) -> list[ServicoNoAr] | None:
+            inicio, fim, _ = fontes.limites_da_janela(janela, momento)
+            resultado = []
+            for ambiente, regiao, cluster, servico, _, _ in fontes.SERVICOS_DA_MARIA:
+                sorteio = self._sorteio("servico", cluster, janela)
+                # Como em 03/12: São Paulo recebe o WhatsApp; a Virgínia e o release, quase nada.
+                recebe = regiao == fontes.REGIAO[Ambiente.PRODUCAO] and ambiente is Ambiente.PRODUCAO
+                horas = max(1, round((fim - inicio) / timedelta(hours=1)))
+                resultado.append(
+                    ServicoNoAr(
+                        ambiente=ambiente,
+                        regiao=regiao,
+                        servico=f"{cluster}/{servico}",
+                        copias=1,
+                        desejadas=1,
+                        pedidos=sorteio.randint(25, 40) * horas if recebe else 0,
+                        cpu_media=sorteio.uniform(0.5, 1.5),
+                        cpu_pico=sorteio.uniform(3, 9),
+                        memoria_pico=sorteio.uniform(20, 26),
+                        reinicios=1 if recebe and inicio <= SUBIDA_DA_PRODUCAO < fim else 0,
+                        subiu_em=SUBIDA_DA_PRODUCAO if recebe else SUBIDA_DA_PRODUCAO - timedelta(days=sorteio.randint(2, 9)),
+                    )
+                )
+            return resultado
+
+        return self._ler(fontes.fonte_servicos_no_ar(janela), gerar)
+
+    def chamadas_ao_verde(self, ambiente: Ambiente, janela: str) -> Leitura[ChamadasAoVerde]:
+        def gerar(momento: datetime) -> ChamadasAoVerde | None:
+            sorteio = self._sorteio("chamadas-verde", ambiente, janela)
+            if ambiente is not Ambiente.PRODUCAO:
+                return None
+            inicio, fim, _ = fontes.limites_da_janela(janela, momento)
+            horas = max(1, round((fim - inicio) / timedelta(hours=1)))
+            erros = [ErroDoVerde("503", sorteio.randint(2, 9)), ErroDoVerde("", sorteio.randint(0, 4)), ErroDoVerde("500", sorteio.randint(0, 2))]
+            com_erro = tuple(sorted((e for e in erros if e.vezes), key=lambda e: -e.vezes))
+            return ChamadasAoVerde(sorteio.randint(8, 14) * horas + sum(e.vezes for e in com_erro), com_erro)
+
+        return self._ler(fontes.fonte_chamadas_ao_verde(ambiente, janela), gerar)
 
 
 def _o_resto_do_verde(sorteio: random.Random, total: int) -> tuple[int, int, int]:

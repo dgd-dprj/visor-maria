@@ -59,6 +59,7 @@ from painel.dados.modelo import (
     AlertaDeCodigo,
     Ambiente,
     Assunto,
+    ChamadasAoVerde,
     ContagemNaHora,
     ContagemPorDia,
     ContagemPorHora,
@@ -77,6 +78,7 @@ from painel.dados.modelo import (
     EncaminhamentoNoDia,
     EnvioDoWhatsapp,
     ErroDaIA,
+    ErroDoVerde,
     Estado,
     EstadoDoAlarme,
     FimDaConversa,
@@ -116,6 +118,7 @@ from painel.dados.modelo import (
     Rotina,
     SaidaDaTriagem,
     SaudeServico,
+    ServicoNoAr,
     SistemaNoDia,
     TempoDeResposta,
     TokensDoDia,
@@ -2396,10 +2399,17 @@ class FonteReal:
                 return resultado
             argumentos["NextToken"] = resposta["NextToken"]
 
-    def _horas_da_infra(self, ambiente: Ambiente, inicio: datetime, fim: datetime) -> list[HoraDaInfra]:
+    def _horas_da_infra(
+        self, ambiente: Ambiente, inicio: datetime, fim: datetime, passo: timedelta = timedelta(hours=1), com_minutos: bool = False
+    ) -> list[HoraDaInfra]:
+        """A infraestrutura de `inicio` a `fim`, em pedaços de `passo` (uma hora, ou 5 minutos na
+        última hora da tela Sistema). `inicio` cai no começo de um pedaço. `com_minutos` conta os
+        minutos sem container saudável (só a tela Sistema pede: é uma consulta a mais)."""
+
         def d(**pares: str) -> list[dict[str, str]]:
             return [{"Name": k, "Value": v} for k, v in pares.items()]
 
+        segundos = int(passo.total_seconds())
         entrada = d(DistributionId=fontes.DISTRIBUICAO[ambiente], Region="Global")
         servico, balanceador = self._servico(ambiente), self._dimensoes_do_balanceador(ambiente)
         banco, modelo = d(DBInstanceIdentifier=fontes.BANCO[ambiente]), d(ModelId=fontes.MODELO_DO[ambiente])
@@ -2412,8 +2422,9 @@ class FonteReal:
                 "taxa4": ("AWS/CloudFront", "4xxErrorRate", entrada, "Average"),
                 "email_erros": ("AWS/Lambda", "Errors", email, "Sum"),
                 "email_limitadas": ("AWS/Lambda", "Throttles", email, "Sum"),
+                "email_chamadas": ("AWS/Lambda", "Invocations", email, "Sum"),
             },
-            3600,
+            segundos,
             inicio,
             fim,
             fontes.REGIAO_GLOBAL,
@@ -2422,9 +2433,13 @@ class FonteReal:
             {
                 "p99": ("AWS/ApplicationELB", "TargetResponseTime", balanceador, "p99"),
                 "saudaveis": ("AWS/ApplicationELB", "HealthyHostCount", balanceador, "Minimum"),
+                "pedidos_alb": ("AWS/ApplicationELB", "RequestCount", balanceador, "Sum"),
+                "erros_alb": ("AWS/ApplicationELB", "HTTPCode_Target_5XX_Count", balanceador, "Sum"),
                 "desejados": ("ECS/ContainerInsights", "DesiredTaskCount", servico, "Maximum"),
                 "cpu": ("AWS/ECS", "CPUUtilization", servico, "Maximum"),
                 "memoria": ("AWS/ECS", "MemoryUtilization", servico, "Maximum"),
+                "cpu_media": ("AWS/ECS", "CPUUtilization", servico, "Average"),
+                "memoria_media": ("AWS/ECS", "MemoryUtilization", servico, "Average"),
                 "banco_cpu": ("AWS/RDS", "CPUUtilization", banco, "Maximum"),
                 "banco_conexoes": ("AWS/RDS", "DatabaseConnections", banco, "Maximum"),
                 "banco_memoria": ("AWS/RDS", "FreeableMemory", banco, "Minimum"),
@@ -2433,13 +2448,22 @@ class FonteReal:
                 "ia_pedido": ("AWS/Bedrock", "InvocationClientErrors", modelo, "Sum"),
                 "ia_servico": ("AWS/Bedrock", "InvocationServerErrors", modelo, "Sum"),
                 "ia_limitadas": ("AWS/Bedrock", "InvocationThrottles", modelo, "Sum"),
+                "ia_chamadas": ("AWS/Bedrock", "Invocations", modelo, "Sum"),
             },
-            3600,
+            segundos,
             inicio,
             fim,
             fontes.REGIAO[ambiente],
         )
         series = {**regionais, **globais}
+        # Os minutos sem container saudável, pela métrica de 1 minuto, que a AWS guarda 15 dias.
+        guarda_do_minuto = self._agora() - timedelta(days=fontes.DIAS_DA_METRICA_DE_MINUTO)
+        minutos: dict[datetime, float] = {}
+        if com_minutos and fim > guarda_do_minuto:
+            minutos = self._varias_series(
+                {"m": ("AWS/ApplicationELB", "HealthyHostCount", balanceador, "Minimum")}, 60, max(inicio, guarda_do_minuto), fim, fontes.REGIAO[ambiente]
+            )["m"]
+        rotulo = "1h" if segundos == 3600 else f"{segundos // 60}m"
         linhas = self._consultar(
             [ambiente],
             inicio,
@@ -2447,16 +2471,21 @@ class FonteReal:
             'filter (evento = "verde_chamada" and resultado != "sucesso" and (not ispresent(tipoErro) or tipoErro != "nao_encontrado"))'
             f' or (msg = "request completed" and responseTime >= {CORTE_DO_CLOUDFRONT_MS}) or @message like /Application startup complete/'
             ' | stats sum(evento = "verde_chamada") as verde, sum(msg = "request completed") as cortadas,'
-            ' sum(strcontains(@message, "Application startup complete")) as subidas by bin(1h) as hora',
+            f' sum(strcontains(@message, "Application startup complete")) as subidas by bin({rotulo}) as hora',
         )
         dos_logs = {_instante(linha["hora"]): linha for linha in linhas if linha.get("hora")}
-        horas = [h for h in (inicio + timedelta(hours=n) for n in range(int((fim - inicio).total_seconds() // 3600) + 1)) if h < fim]
+        horas = [h for h in (inicio + passo * n for n in range(int((fim - inicio) / passo) + 1)) if h < fim]
 
         def v(nome: str, hora: datetime) -> float | None:
-            return series[nome].get(hora)
+            return series.get(nome, {}).get(hora)
 
         def n(nome: str, hora: datetime) -> int:
-            return round(series[nome].get(hora) or 0)
+            return round(series.get(nome, {}).get(hora) or 0)
+
+        def fora(h: datetime) -> int | None:
+            if not com_minutos or h < guarda_do_minuto:
+                return None
+            return sum(1 for t, valor in minutos.items() if h <= t < h + passo and valor < 1)
 
         resultado = []
         for h in horas:
@@ -2482,6 +2511,13 @@ class FonteReal:
                     email_erros=n("email_erros", h) + n("email_limitadas", h),
                     verde_falhas=_inteiro(logs, "verde"),
                     respostas_cortadas=_inteiro(logs, "cortadas"),
+                    pedidos_balanceador=n("pedidos_alb", h),
+                    erros_balanceador=n("erros_alb", h),
+                    cpu_media=v("cpu_media", h),
+                    memoria_media=v("memoria_media", h),
+                    ia_chamadas=n("ia_chamadas", h),
+                    email_chamadas=n("email_chamadas", h),
+                    minutos_fora=fora(h),
                 )
             )
         return resultado
@@ -2505,6 +2541,99 @@ class FonteReal:
             return self._horas_da_infra(ambiente, inicio, agora) or None
 
         return self._ler(fontes.fonte_infra_por_dia(ambiente), gerar)
+
+    def infra_da_janela(self, ambiente: Ambiente, janela: str) -> Leitura[list[HoraDaInfra]]:
+        def gerar(agora: datetime) -> list[HoraDaInfra] | None:
+            inicio, fim, passo = fontes.limites_da_janela(janela, agora)
+            return self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True) or None
+
+        return self._ler(fontes.fonte_infra_da_janela(ambiente, janela), gerar)
+
+    def servicos_no_ar(self, janela: str) -> Leitura[list[ServicoNoAr]]:
+        """Os três serviços da Maria no ECS: cópias agora, CPU e memória, pedidos do CloudFront na
+        janela, subidas na janela e a subida mais recente (nos 30 dias de logs)."""
+
+        def um(item: tuple[Ambiente, str, str, str, str, str], agora: datetime) -> ServicoNoAr:
+            ambiente, regiao, cluster, servico, grupo, distribuicao = item
+            inicio, fim, _ = fontes.limites_da_janela(janela, agora)
+            dimensoes = [{"Name": "ClusterName", "Value": cluster}, {"Name": "ServiceName", "Value": servico}]
+            # Hora a hora (de 5 em 5 minutos na última hora): a AWS só guarda pontos de hora depois de 63 dias.
+            segundos = 300 if janela == "1h" else 3600
+            # As cópias de agora: o último ponto de 1 minuto dos últimos 10 minutos.
+            copias = self._varias_series(
+                {
+                    "rodando": ("ECS/ContainerInsights", "RunningTaskCount", dimensoes, "Minimum"),
+                    "desejadas": ("ECS/ContainerInsights", "DesiredTaskCount", dimensoes, "Maximum"),
+                },
+                60,
+                agora - timedelta(minutes=10),
+                agora,
+                regiao,
+            )
+            uso = self._varias_series(
+                {
+                    "cpu_media": ("AWS/ECS", "CPUUtilization", dimensoes, "Average"),
+                    "cpu_pico": ("AWS/ECS", "CPUUtilization", dimensoes, "Maximum"),
+                    "memoria_pico": ("AWS/ECS", "MemoryUtilization", dimensoes, "Maximum"),
+                },
+                segundos,
+                inicio,
+                fim,
+                regiao,
+            )
+            entrada = [{"Name": "DistributionId", "Value": distribuicao}, {"Name": "Region", "Value": "Global"}]
+            pedidos = self._varias_series({"p": ("AWS/CloudFront", "Requests", entrada, "Sum")}, segundos, inicio, fim, fontes.REGIAO_GLOBAL)["p"]
+            subida = "filter @message like /Application startup complete/ | stats max(@timestamp) as ultima, count(*) as vezes"
+            linha = self._consultar_em(regiao, [grupo], agora - timedelta(days=fontes.DIAS_DO_REGISTRO), agora, subida)
+            ultima = linha[0].get("ultima") if linha else None
+            na_janela = self._consultar_em(regiao, [grupo], inicio, fim, subida)
+
+            def ultimo(serie: dict[datetime, float]) -> int | None:
+                return round(serie[max(serie)]) if serie else None
+
+            def media(serie: dict[datetime, float]) -> float | None:
+                return sum(serie.values()) / len(serie) if serie else None
+
+            def pico(serie: dict[datetime, float]) -> float | None:
+                return max(serie.values()) if serie else None
+
+            return ServicoNoAr(
+                ambiente=ambiente,
+                regiao=regiao,
+                servico=f"{cluster}/{servico}",
+                copias=ultimo(copias["rodando"]),
+                desejadas=ultimo(copias["desejadas"]),
+                pedidos=round(sum(pedidos.values())),
+                cpu_media=media(uso["cpu_media"]),
+                cpu_pico=pico(uso["cpu_pico"]),
+                memoria_pico=pico(uso["memoria_pico"]),
+                reinicios=_inteiro(na_janela[0], "vezes") if na_janela else 0,
+                subiu_em=_instante(ultima) if ultima else None,
+            )
+
+        def gerar(agora: datetime) -> list[ServicoNoAr] | None:
+            with ThreadPoolExecutor(max_workers=len(fontes.SERVICOS_DA_MARIA)) as rodando:
+                return list(rodando.map(lambda item: um(item, agora), fontes.SERVICOS_DA_MARIA)) or None
+
+        return self._ler(fontes.fonte_servicos_no_ar(janela), gerar)
+
+    def chamadas_ao_verde(self, ambiente: Ambiente, janela: str) -> Leitura[ChamadasAoVerde]:
+        def gerar(agora: datetime) -> ChamadasAoVerde | None:
+            inicio, fim, _ = fontes.limites_da_janela(janela, agora)
+            linhas = self._consultar(
+                [ambiente], inicio, fim, 'filter evento = "verde_chamada" | stats count(*) as n by resultado, status, tipoErro', limite=10_000
+            )
+            if not linhas:
+                return None
+            por_status: dict[str, int] = {}
+            for linha in linhas:
+                if linha.get("resultado") != "sucesso" and linha.get("tipoErro") != "nao_encontrado":
+                    status = linha.get("status", "")
+                    por_status[status] = por_status.get(status, 0) + _inteiro(linha, "n")
+            erros = sorted((ErroDoVerde(s, n) for s, n in por_status.items() if n), key=lambda e: -e.vezes)
+            return ChamadasAoVerde(sum(_inteiro(linha, "n") for linha in linhas), tuple(erros))
+
+        return self._ler(fontes.fonte_chamadas_ao_verde(ambiente, janela), gerar)
 
 
 # ── Problemas e defeitos: da linha de log à ocorrência ────────────────────

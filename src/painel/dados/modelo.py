@@ -1143,6 +1143,59 @@ class HoraDaInfra:
     # O Verde, de fora da AWS, pelo que a Maria registrou neste ambiente.
     verde_falhas: int
     respostas_cortadas: int
+    # A tela Sistema do layout novo (03/12): o balanceador (pedidos e erros 5xx dos containers), a
+    # CPU e a memória médias, as chamadas ao modelo e ao e-mail, e os minutos sem container
+    # saudável (None: a métrica de 1 minuto só fica 15 dias). O "pedaço" pode ser de 5 minutos.
+    pedidos_balanceador: int = 0
+    erros_balanceador: int = 0
+    cpu_media: float | None = None
+    memoria_media: float | None = None
+    ia_chamadas: int = 0
+    email_chamadas: int = 0
+    minutos_fora: int | None = None
+
+
+@dataclass(frozen=True)
+class ServicoNoAr:
+    """Um serviço da Maria no ECS (03/12: produção na Virgínia e em São Paulo, release em São
+    Paulo), pelas métricas e pelos logs do período. None: a métrica não mandou ponto."""
+
+    ambiente: Ambiente
+    regiao: str
+    servico: str
+    # As cópias rodando e as pedidas, no último ponto do período.
+    copias: int | None
+    desejadas: int | None
+    # Os pedidos que chegaram pela distribuição do CloudFront dele no período.
+    pedidos: int
+    cpu_media: float | None
+    cpu_pico: float | None
+    memoria_pico: float | None
+    # As subidas do container no período ("Application startup complete.").
+    reinicios: int
+    # A subida mais recente nos 30 dias de logs.
+    subiu_em: datetime | None
+
+
+@dataclass(frozen=True)
+class ErroDoVerde:
+    """Consultas ao Verde que falharam no período, por código de resposta (sem as que não acharam
+    a pessoa). `status` vazio: o Verde não respondeu (tempo esgotado ou rede)."""
+
+    status: str
+    vezes: int
+
+
+@dataclass(frozen=True)
+class ChamadasAoVerde:
+    """As consultas ao Verde numa janela da tela Sistema: todas e as que falharam, por código."""
+
+    chamadas: int
+    erros: tuple[ErroDoVerde, ...]
+
+    @property
+    def com_erro(self) -> int:
+        return sum(e.vezes for e in self.erros)
 
 
 class EstadoDaParte(StrEnum):

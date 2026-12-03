@@ -1,0 +1,87 @@
+"""O topo das telas Fluxos da Técnica, igual nas abas (Fluxos.dc.html e Historico.dc.html):
+a trilha, o ambiente e o período, o título e as abas.
+
+As abas que ainda não foram feitas aparecem "em breve", sem link. A aba aberta não é link
+(o dcc.Link não aceita aria-current), como a tela atual no menu.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from dash import dcc, html
+
+from painel import periodo
+from painel.componentes.blocos import aria
+from painel.componentes.cabecalho import filtro_de_ambiente, filtro_de_periodo
+from painel.dados.modelo import NOME_DO_AMBIENTE, Ambiente, nome_do_fluxo
+
+# O nome curto de cada fluxo nos cartões e nas listas, como no canvas.
+NOME_CURTO = {"84433c84-4776-4b05-a5a0-af8012d8eced": "Plano de saúde"}
+
+
+def nome_curto(fluxo: str) -> str:
+    return NOME_CURTO.get(fluxo, nome_do_fluxo(fluxo))
+
+
+def no_ambiente(ambiente: Ambiente) -> str:
+    """ "na produção", "no release"."""
+    return f"na {NOME_DO_AMBIENTE[ambiente].lower()}" if ambiente is Ambiente.PRODUCAO else f"no {NOME_DO_AMBIENTE[ambiente].lower()}"
+
+
+RESUMO = "/fluxos"
+HISTORICO = "/fluxos/historico"
+ABAS = (
+    ("Resumo dos fluxos", RESUMO),
+    ("Onde param", None),
+    ("Triagem", None),
+    ("Problemas", None),
+    ("Histórico", HISTORICO),
+    ("Versões dos fluxos", "/versoes"),
+)
+
+
+def abas(atual: str) -> html.Nav:
+    itens: list[Any] = []
+    for nome, href in ABAS:
+        if href == atual:
+            itens.append(html.Span(nome, className="flx-aba flx-aba-atual", **aria(current="page")))
+        elif href:
+            itens.append(dcc.Link(nome, href=href, className="flx-aba"))
+        else:
+            itens.append(
+                html.Span([nome, html.Small("em breve", className="flx-em-breve")], className="flx-aba flx-aba-desligada", title="Tela ainda não feita")
+            )
+    return html.Nav(itens, className="flx-abas", **aria(label="Abas da tela Fluxos"))
+
+
+def _grupo(rotulo: str, filtro: Any) -> html.Div:
+    return html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro flx-grupo")
+
+
+def topo(trilha: list[str], id_do_ambiente: str, id_do_periodo: str, agora: datetime) -> html.Div:
+    """A trilha ("Maria › Técnica › Fluxos") e, à direita, o ambiente e o período."""
+    partes: list[Any] = []
+    for i, nome in enumerate(trilha):
+        partes += ([" ", html.Span("›", **aria(hidden="true")), " "] if i else []) + [nome]
+    return html.Div(
+        [
+            html.P(partes, className="flx-trilha"),
+            html.Div(
+                [
+                    _grupo("AMBIENTE", filtro_de_ambiente(id_do_ambiente)),
+                    _grupo("PERÍODO", filtro_de_periodo(id_do_periodo, agora, periodo.Escolha.TRINTA_DIAS)),
+                ],
+                className="flx-filtros",
+            ),
+        ],
+        className="flx-topo",
+    )
+
+
+def cabecalho(pergunta: str, id_da_pergunta: str) -> html.Header:
+    return html.Header(
+        [html.H1("Fluxos", className="tela-nome"), html.P(pergunta, id=id_da_pergunta, className="tela-pergunta")],
+        className="flx-cabecalho",
+    )

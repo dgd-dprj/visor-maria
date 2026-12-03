@@ -78,6 +78,20 @@ def _mes_escolhido(*argumentos: Any) -> datetime | None:
 # A janela de quem aceita o mês escolhido no gráfico.
 COM_MES = ", ou o mês escolhido no gráfico"
 
+# O período da tela Sistema (03/12).
+JANELA_DO_SISTEMA = "a última hora de 5 em 5 minutos, as últimas 24 horas, os 7 ou 14 dias até hoje, ou o mês escolhido, hora a hora"
+
+
+def _janela_fechada(*argumentos: Any) -> datetime | None:
+    """A janela de um mês ("2026-11") fecha no fim dele; a que anda com o relógio nunca fecha."""
+    for a in argumentos:
+        if isinstance(a, str):
+            try:
+                return fim_do_mes(date.fromisoformat(f"{a}-01"))
+            except ValueError:
+                continue
+    return None
+
 
 CONSULTAS: dict[str, Consulta] = {
     # Agora e Sistema
@@ -156,6 +170,10 @@ CONSULTAS: dict[str, Consulta] = {
     # Infra: métricas hora a hora (cobradas por métrica pedida) e duas linhas de log por hora.
     "infra_por_hora": Consulta("as últimas 24 horas, hora a hora" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),
     "infra_por_dia": Consulta("os 14 dias até hoje, hora a hora, de 0h do primeiro até agora", QUINZE_MINUTOS),
+    # Sistema (03/12): o período da tela. A janela do mês que já passou fecha no fim dele.
+    "infra_da_janela": Consulta(JANELA_DO_SISTEMA, CINCO_MINUTOS, _janela_fechada),
+    "servicos_no_ar": Consulta(JANELA_DO_SISTEMA + "; a subida mais recente nos 30 dias de logs", CINCO_MINUTOS, _janela_fechada),
+    "chamadas_ao_verde": Consulta(JANELA_DO_SISTEMA, CINCO_MINUTOS, _janela_fechada),
     # QA: só GitHub, sem custo de consulta. O log de um job que terminou não muda,
     # e a fonte real guarda o que já leu de cada um; a lista de rodadas é relida a cada 5 minutos.
     "qa": Consulta("as rodadas de QA desde 13/11", CINCO_MINUTOS),

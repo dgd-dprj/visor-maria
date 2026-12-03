@@ -263,40 +263,6 @@ def test_o_menu_nao_tem_mais_a_infra() -> None:
     assert "Infra" not in list(_textos(app.layout))
 
 
-def test_o_sistema_tem_os_blocos_das_duas_telas_sem_repetir() -> None:
-    import dash
-
-    from painel.dados.modelo import Ambiente
-    from tests.test_regras_de_texto import _componentes, _props
-
-    pagina = next(p for p in dash.page_registry.values() if p["name"] == "Sistema")
-    montado = pagina["layout"].__globals__["blocos"](Ambiente.PRODUCAO)
-    titulos = [str(_props(c)["children"]) for c in _componentes(montado) if type(c).__name__ == "H2"]
-    assert titulos == [
-        "Saúde agora, cada parte",
-        "Tempo de resposta por hora (p99)",
-        "Containers (ECS)",
-        "Erros na entrada (CloudFront)",
-        "Erros no balanceador",
-        "Erros na aplicação",
-        "Banco das conversas (RDS)",
-        "Serviços de fora e a saída para a internet",
-        "Quanto o Verde demora",
-        "O Verde falhou, ou não achou?",
-        "Instabilidade por dia, 14 dias",
-        "Quando a infraestrutura teve problema",
-        "Hora a hora, cada parte",
-        "Entregas e rotinas",
-    ]
-    # Cada parte da saúde agora numa linha, uma vez só.
-    tabela = next(c for c in _componentes(montado) if "tabela-do-caminho" in str(_props(c).get("className")))
-    partes = [str(_props(c)["children"]) for c in _componentes(tabela) if "etapa-nome" in str(_props(c).get("className"))]
-    assert len(partes) == len(set(partes)) == 13
-    # Os gráficos da tela não repetem nome: o clique de um não vale pelo outro.
-    nomes = [_props(c)["id"]["nome"] for c in _componentes(montado) if isinstance(_props(c).get("id"), dict) and "nome" in _props(c)["id"]]
-    assert len(nomes) == len(set(nomes)) and "tempo" not in nomes
-
-
 def test_os_graves_aparecem_um_a_um_mesmo_com_um_tipo_escolhido() -> None:
     from painel.dados.fontes import fonte_ocorrencias
     from painel.dados.modelo import Estado, Leitura, OcorrenciasDoPeriodo
