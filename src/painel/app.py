@@ -11,6 +11,7 @@ import logging
 import os
 import time
 from pathlib import Path
+from typing import Any
 
 import dash
 from dash import ALL, Dash, Input, Output, State, callback, clientside_callback, dcc, html
@@ -45,6 +46,7 @@ PAGINA = (
 <script>"""
     + navegador.NO_CABECALHO_DA_PAGINA
     + navegador.GRAFICO_ACOMPANHA_A_CAIXA
+    + navegador.SESSAO
     + """</script>
 </head>
 <body>
@@ -138,6 +140,8 @@ FAIXA_SEM_AWS = html.P(
 if sem_credencial_da_aws():
     logging.getLogger(__name__).warning("Sem credencial da AWS nesta máquina: os quadros do CloudWatch vão aparecer sem número (README, em Primeira vez).")
 
+DADOS_DA_SESSAO: dict[str, Any] = {"data-inatividade": f"{login.inatividade_s():g}", "data-login": "1" if login.login_ligado() else "0"}
+
 app.layout = html.Div(
     [
         dcc.Location(id="url"),
@@ -145,6 +149,8 @@ app.layout = html.Div(
         # Um tema só, o claro do canvas (30/11): o seletor saiu. O Store fica, porque os gráficos o leem.
         dcc.Store(id="tema", data="claro"),
         dcc.Interval(id="relogio", interval=ATUALIZACAO_MS),
+        # Para assets/sessao.js (pedido de 04/12): o limite sem mexer, em segundos (0 desliga), e se há login.
+        html.Div(id="sessao", hidden=True, **DADOS_DA_SESSAO),
         *menu(),
         html.Main(
             [FAIXA_DE_SIMULADO if fonte_simulada_ligada() else None, FAIXA_SEM_AWS if sem_credencial_da_aws() else None, dash.page_container],

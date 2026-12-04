@@ -247,3 +247,59 @@ def test_provedor_de_teste_pelo_ambiente(cliente: FlaskClient, monkeypatch: pyte
     monkeypatch.setenv("PAINEL_LOGIN_PROVEDOR", "COGNITO")
     destino = urllib.parse.urlparse(cliente.get("/login/google").headers["Location"])
     assert urllib.parse.parse_qs(destino.query)["identity_provider"] == ["COGNITO"]
+
+
+# ── Saída por inatividade (pedido de 04/12) ─────────────────────────────────
+
+
+def test_o_limite_sem_mexer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PAINEL_INATIVIDADE_MIN", raising=False)
+    monkeypatch.setenv("PAINEL_LOGIN", "cognito")
+    assert login.inatividade_s() == 30 * 60
+    monkeypatch.setenv("PAINEL_LOGIN", "desligado")
+    assert login.inatividade_s() == 0, "sem login, não sai sozinho"
+    monkeypatch.setenv("PAINEL_INATIVIDADE_MIN", "0.5")
+    assert login.inatividade_s() == 30
+    monkeypatch.setenv("PAINEL_INATIVIDADE_MIN", "texto")
+    assert login.inatividade_s() == 0
+
+
+def test_sair_por_inatividade_registra_e_a_tela_diz_o_motivo(cliente: FlaskClient, caplog: pytest.LogCaptureFixture) -> None:
+    _entrar(cliente)
+    with caplog.at_level("WARNING", logger="painel.login"):
+        resposta = cliente.get("/sair?motivo=inatividade")
+    assert resposta.status_code == 302 and "/logout?" in resposta.headers["Location"]
+    assert "visor_saida=inatividade" in resposta.headers.get("Set-Cookie", "")
+    mensagens = [r.getMessage() for r in caplog.records]
+    assert "visor_acesso evento=saida_por_inatividade detalhe=" in mensagens
+    assert "visor_quem evento=saida_por_inatividade detalhe= papel= email=pessoa.um@gmail.com" in mensagens
+    assert cliente.get("/").status_code == 302, "a sessão acabou"
+    saiu = cliente.get("/saiu")
+    assert "Você saiu por inatividade" in saiu.get_data(as_text=True)
+    assert "visor_saida=;" in saiu.headers.get("Set-Cookie", "")
+    assert "Você saiu do Visor" in cliente.get("/saiu").get_data(as_text=True), "o motivo vale uma vez só"
+
+
+def test_sair_pelo_botao_nao_fala_de_inatividade(cliente: FlaskClient, caplog: pytest.LogCaptureFixture) -> None:
+    _entrar(cliente)
+    with caplog.at_level("WARNING", logger="painel.login"):
+        resposta = cliente.get("/sair")
+    assert "visor_saida" not in resposta.headers.get("Set-Cookie", "")
+    assert not [r for r in caplog.records if "inatividade" in r.getMessage()]
+    assert "Você saiu do Visor" in cliente.get("/saiu").get_data(as_text=True)
+
+
+def test_sem_login_a_saida_por_inatividade_so_avisa(tmp_path: Path) -> None:
+    app = Flask(__name__)
+    login.instalar(app, modo="desligado", pasta_da_chave=tmp_path)
+    assert "O Visor ficou sem uso" in app.test_client().get("/sair?motivo=inatividade").get_data(as_text=True)
+
+
+def test_o_layout_leva_o_limite_ao_navegador() -> None:
+    import painel.app
+
+    sessao = next(c for c in painel.app.app.layout.children if getattr(c, "id", None) == "sessao")
+    dados = sessao.to_plotly_json()["props"]
+    assert dados["hidden"] is True
+    assert float(dados["data-inatividade"]) == login.inatividade_s()
+    assert dados["data-login"] in ("0", "1")
