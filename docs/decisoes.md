@@ -2,6 +2,24 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-03: a tela Conectores de IA, com as 14 ferramentas e a chave de verdade
+
+**Decisão (Nicole).** A tela segue o desenho (ConectoresIA.dc.html), com as 14 ferramentas
+dele: as 6 que faltavam (erros da IA, publicações, mudanças e acessos, alarmes da infra, avisos
+enviados e prazos) foram feitas, todas da Técnica. A chave de cada ferramenta liga e desliga de
+verdade, para todas as IAs, e só a Técnica mexe nela. Quem chamou continua anônimo, como em
+30/11: "Quem" e "conectada por" ficam com [pessoa] em cinza. A coluna IA mostra o programa que
+chamou (Claude Code, Claude), porque o Visor não sabe o modelo.
+
+**Como.** As desligadas ficam num parâmetro (`/visor-maria/ferramentas-ia-desligadas`) que o
+painel relê a cada 15 segundos; ligar e desligar vai para o log, como os acessos. O programa vem
+do nome que a IA diz ao conectar. Diferenças do desenho: "email" no lugar de "e-mail" (regra
+do texto sem hífen), a terceira regra de segurança diz "sem dizer quem", e na máquina, sem
+login, o selo diz "Sem login nesta máquina".
+
+**O que custa.** O papel do painel ganha permissão de gravar esse parâmetro, e só ele. Até o
+apply, a chave avisa que não gravou. As chamadas de antes de 03/12 aparecem sem o nome da IA.
+
 ## 2026-12-03: o conector de IA mora no próprio Visor
 
 **Decisão (Nicole).** O plugin do Visor fica pronto antes da tela Conectores de IA, e com

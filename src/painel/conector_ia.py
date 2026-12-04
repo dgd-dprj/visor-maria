@@ -16,7 +16,14 @@ Terraform criou, só com os endereços de volta que esse cliente já aceita.
 
 Limite de 30 chamadas de ferramenta por minuto por pessoa, contado em cada processo do gunicorn.
 Toda chamada vira uma linha no log do Visor (`visor_acesso evento=ia_chamada`), com a ferramenta,
-o resultado e o papel, nunca quem chamou (decisão de 30/11).
+o resultado, o papel e o programa da IA, nunca quem chamou (decisão de 30/11, mantida em 03/12).
+
+O programa (Claude Code, Claude no site ou outro) é o `clientInfo.name` que a IA manda no
+initialize. Como o servidor não guarda sessão, o nome volta à IA dentro do `Mcp-Session-Id`, que o
+padrão manda a IA repetir em todo pedido seguinte; ele só rotula o log, não dá acesso a nada.
+
+A equipe técnica desliga uma ferramenta na tela Conectores de IA (`Desligadas`, no parâmetro
+/visor-maria/ferramentas-ia-desligadas): ela some de tools/list e tools/call a recusa.
 
 Rodando na máquina, sem login (PAINEL_LOGIN desligado), o conector abre sem token e com o papel
 de PAINEL_CONECTOR_PAPEL (Técnica, sem a variável): é para testar com um cliente MCP local.
@@ -29,6 +36,8 @@ import hashlib
 import json
 import logging
 import os
+import re
+import secrets
 import threading
 import time
 from collections import deque
@@ -39,6 +48,7 @@ from typing import Any
 from flask import Flask, Response, request
 
 from painel import ferramentas_ia, login
+from painel.dados import fontes
 from painel.ferramentas_ia import GESTAO, NOME_DO_PAPEL, TECNICA, ArgumentoInvalido, SemLeitura
 
 registro = logging.getLogger(__name__)
@@ -55,6 +65,10 @@ PARAMETRO_DO_CONECTOR = "/visor-maria/conector-ia"  # {"emissor": "https://cogni
 PARAMETRO_DA_TECNICA = "/visor-maria/emails-tecnica"
 VARIAVEL_DO_PARAMETRO = {PARAMETRO_DO_CONECTOR: "PAINEL_CONECTOR_IA", PARAMETRO_DA_TECNICA: "PAINEL_EMAILS_TECNICA"}
 VARIAVEL_DO_PAPEL_LOCAL = "PAINEL_CONECTOR_PAPEL"
+PARAMETRO_DAS_DESLIGADAS = "/visor-maria/ferramentas-ia-desligadas"  # lista JSON de nomes; "[]": todas ligadas
+RELER_AS_DESLIGADAS_S = 15  # o outro processo do gunicorn vê a mudança em até 15 segundos
+CABECALHO_DA_SESSAO = "Mcp-Session-Id"
+SEM_PROGRAMA = fontes.SEM_PROGRAMA
 
 LIMITE_POR_MINUTO = 30
 GUARDAR_O_TOKEN_S = 60  # o token conferido no Cognito vale este tempo sem conferir de novo
@@ -136,6 +150,164 @@ class Leitor:
             return self._tecnica
 
 
+class FalhaAoGravar(Exception):
+    """O parâmetro das ferramentas desligadas não aceitou a mudança (sem permissão, ou a AWS não respondeu)."""
+
+
+def _regiao() -> str:
+    return os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "sa-east-1"
+
+
+def _ler_desligadas_na_aws() -> str | None:
+    """O parâmetro das desligadas; None se ele ainda não existe (antes do apply: todas ligadas)."""
+    import boto3
+
+    try:
+        return str(boto3.client("ssm", region_name=_regiao()).get_parameter(Name=PARAMETRO_DAS_DESLIGADAS)["Parameter"]["Value"])
+    except Exception as erro:  # noqa: BLE001
+        if type(erro).__name__ == "ParameterNotFound":
+            return None
+        raise
+
+
+def _gravar_desligadas_na_aws(valor: str) -> None:
+    import boto3
+
+    boto3.client("ssm", region_name=_regiao()).put_parameter(Name=PARAMETRO_DAS_DESLIGADAS, Value=valor, Type="String", Overwrite=True)
+
+
+class Desligadas:
+    """As ferramentas que a equipe técnica desligou. Com login, no parâmetro da AWS, relido a cada 15
+    segundos; sem login (na máquina), só na memória deste processo, sem tocar na AWS."""
+
+    def __init__(
+        self,
+        ler: Callable[[], str | None] | None = None,
+        gravar: Callable[[str], None] | None = None,
+        relogio: Callable[[], float] | None = None,
+    ) -> None:
+        self._ler, self._gravar = ler, gravar
+        self._relogio = relogio or time.monotonic
+        self._trava = threading.Lock()
+        self._nomes: frozenset[str] = frozenset()
+        self._lido_em: float | None = None
+
+    @staticmethod
+    def _de(bruto: str | None) -> frozenset[str]:
+        if bruto is None:
+            return frozenset()
+        dados = json.loads(bruto)
+        if not isinstance(dados, list):
+            raise ValueError("a lista das desligadas não é uma lista")
+        return frozenset(str(n) for n in dados if str(n) in ferramentas_ia.FERRAMENTAS)
+
+    def _atualizar(self, sempre: bool) -> None:
+        if self._ler is None:
+            return
+        agora = self._relogio()
+        if not sempre and self._lido_em is not None and agora - self._lido_em < RELER_AS_DESLIGADAS_S:
+            return
+        try:
+            self._nomes = self._de(self._ler())
+        except Exception as erro:  # noqa: BLE001  (fica a última lista lida; sem nenhuma, todas ligadas)
+            registro.warning("Conector de IA: não li %s (%s)", PARAMETRO_DAS_DESLIGADAS, type(erro).__name__)
+        self._lido_em = agora
+
+    def agora(self) -> frozenset[str]:
+        with self._trava:
+            self._atualizar(sempre=False)
+            return self._nomes
+
+    def mudar(self, nome: str, ligada: bool) -> frozenset[str]:
+        """Liga ou desliga `nome`, a partir da lista mais nova; devolve a lista nova."""
+        if nome not in ferramentas_ia.FERRAMENTAS:
+            raise ValueError(f"ferramenta desconhecida: {nome}")
+        with self._trava:
+            self._atualizar(sempre=True)
+            novas = self._nomes - {nome} if ligada else self._nomes | {nome}
+            if self._gravar is not None:
+                try:
+                    self._gravar(json.dumps(sorted(novas)))
+                except Exception as erro:
+                    raise FalhaAoGravar(type(erro).__name__) from erro
+            self._nomes, self._lido_em = novas, self._relogio()
+            return novas
+
+
+_DESLIGADAS: Desligadas | None = None
+_LEITOR: Leitor | None = None
+_TRAVA_GLOBAL = threading.Lock()
+
+
+def desligadas() -> Desligadas:
+    """As desligadas deste processo, as mesmas para o conector e para a tela."""
+    global _DESLIGADAS
+    with _TRAVA_GLOBAL:
+        if _DESLIGADAS is None:
+            _DESLIGADAS = Desligadas(_ler_desligadas_na_aws, _gravar_desligadas_na_aws) if login.modo_do_login() == "cognito" else Desligadas()
+        return _DESLIGADAS
+
+
+def _leitor() -> Leitor:
+    global _LEITOR
+    with _TRAVA_GLOBAL:
+        if _LEITOR is None:
+            _LEITOR = Leitor(login.FONTES_REAIS.ler_parametro)
+        return _LEITOR
+
+
+_DO_LOGIN: login.Leitor | None = None
+
+
+def endereco_do_conector(desta_maquina: str) -> str | None:
+    """O endereço que se cola na IA: o do Visor publicado, com login; sem login, o desta máquina. None
+    se a configuração do login não respondeu."""
+    global _DO_LOGIN
+    if login.modo_do_login() != "cognito":
+        return f"{desta_maquina.rstrip('/')}{ENDERECO}"
+    with _TRAVA_GLOBAL:
+        if _DO_LOGIN is None:
+            _DO_LOGIN = login.Leitor(login.FONTES_REAIS)
+    try:
+        return f"{_DO_LOGIN.configuracao().endereco}{ENDERECO}"
+    except login.FalhaDoLogin:
+        return None
+
+
+def papel_local() -> str:
+    papel = os.environ.get(VARIAVEL_DO_PAPEL_LOCAL, TECNICA).strip().lower()
+    return papel if papel in (GESTAO, TECNICA) else TECNICA
+
+
+def papel_de(email: str | None) -> str | None:
+    """O papel de quem está na tela: pela lista da Técnica com login; sem login, o papel local. None sem e-mail."""
+    if login.modo_do_login() != "cognito":
+        return papel_local()
+    if not email:
+        return None
+    try:
+        return TECNICA if email.strip().lower() in _leitor().tecnica() else GESTAO
+    except login.FalhaDoLogin:
+        return None
+
+
+def programa(nome: Any) -> str:
+    """O programa da IA, como vai no log: o `clientInfo.name` só com letras, números, _ e hífen, até 40."""
+    texto = re.sub(r"[^a-z0-9_-]", "", str(nome or "").strip().lower().replace(" ", "-"))[:40]
+    return texto or SEM_PROGRAMA
+
+
+def sessao_para(nome_do_programa: Any) -> str:
+    """O Mcp-Session-Id do initialize: o programa e um sorteio, para a IA repetir em todo pedido."""
+    return f"{programa(nome_do_programa)}.{secrets.token_urlsafe(12)}"
+
+
+def programa_da_sessao(sessao: str | None) -> str:
+    if not sessao or "." not in sessao:
+        return SEM_PROGRAMA
+    return programa(sessao.split(".", 1)[0])
+
+
 def carga_do_token(token: str) -> dict[str, Any]:
     """O que o token diz (a parte do meio do JWT). A assinatura não é conferida aqui: quem confere o
     token é o Cognito, no userInfo, e só depois disso o Visor confia no que ele diz."""
@@ -188,7 +360,7 @@ def _texto(texto: str, erro: bool, dados: dict[str, Any] | None = None) -> dict[
     return resultado
 
 
-def lista_de_ferramentas() -> list[dict[str, Any]]:
+def lista_de_ferramentas(desligadas: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
     return [
         {
             "name": f.nome,
@@ -198,12 +370,15 @@ def lista_de_ferramentas() -> list[dict[str, Any]]:
             "annotations": {"title": f.titulo, "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         }
         for f in ferramentas_ia.FERRAMENTAS.values()
+        if f.nome not in desligadas
     ]
 
 
-def chamar(nome: str, argumentos: Any, quem: Quem, limite: Limite) -> tuple[dict[str, Any], str]:
-    """O resultado de tools/call e como terminou, para o log: ok, sem_leitura, argumento, recusada_papel, limite ou erro."""
+def chamar(nome: str, argumentos: Any, quem: Quem, limite: Limite, desligadas: frozenset[str] = frozenset()) -> tuple[dict[str, Any], str]:
+    """O resultado de tools/call e como terminou, para o log: ok, sem_leitura, argumento, desligada, recusada_papel, limite ou erro."""
     f = ferramentas_ia.FERRAMENTAS[nome]
+    if nome in desligadas:
+        return _texto(f"Recusada: a equipe técnica do Visor desligou {nome}. Não há número desta ferramenta agora; não estime.", True), "desligada"
     if not ferramentas_ia.pode(quem.papel, f):
         return (
             _texto(
@@ -228,7 +403,9 @@ def chamar(nome: str, argumentos: Any, quem: Quem, limite: Limite) -> tuple[dict
     return _texto(json.dumps(dados, ensure_ascii=False, indent=1), False, dados), "ok"
 
 
-def responder(mensagem: Any, quem: Quem, limite: Limite) -> dict[str, Any] | None:
+def responder(
+    mensagem: Any, quem: Quem, limite: Limite, desligadas: frozenset[str] = frozenset(), de_qual_programa: str = SEM_PROGRAMA
+) -> dict[str, Any] | None:
     """A resposta a uma mensagem JSON-RPC; None para notificação (sem `id`)."""
     if not isinstance(mensagem, dict) or mensagem.get("jsonrpc") != "2.0" or not isinstance(mensagem.get("method"), str):
         return _erro(mensagem.get("id") if isinstance(mensagem, dict) else None, -32600, "pedido JSON-RPC inválido")
@@ -251,13 +428,13 @@ def responder(mensagem: Any, quem: Quem, limite: Limite) -> dict[str, Any] | Non
     if metodo == "ping":
         return _resposta(id_, {})
     if metodo == "tools/list":
-        return _resposta(id_, {"tools": lista_de_ferramentas()})
+        return _resposta(id_, {"tools": lista_de_ferramentas(desligadas)})
     if metodo == "tools/call":
         nome = parametros.get("name")
         if nome not in ferramentas_ia.FERRAMENTAS:
             return _erro(id_, -32602, f"ferramenta desconhecida: {nome}")
-        resultado, como = chamar(str(nome), parametros.get("arguments"), quem, limite)
-        login.registrar_acesso("ia_chamada", f"{nome}:{como}:{quem.papel}")
+        resultado, como = chamar(str(nome), parametros.get("arguments"), quem, limite, desligadas)
+        login.registrar_acesso("ia_chamada", f"{nome}:{como}:{quem.papel}:{de_qual_programa}")
         return _resposta(id_, resultado)
     return _erro(id_, -32601, f"método não existe: {metodo}")
 
@@ -273,11 +450,18 @@ def _resumo(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
-def instalar(servidor: Flask, modo: str | None = None, fontes: login.Fontes | None = None, relogio: Callable[[], float] | None = None) -> bool:
+def instalar(
+    servidor: Flask,
+    modo: str | None = None,
+    fontes: login.Fontes | None = None,
+    relogio: Callable[[], float] | None = None,
+    chaves: Desligadas | None = None,
+) -> bool:
     """Liga `/mcp` no servidor. Com o login do Cognito, exige o token; sem login, abre para testar na máquina. Devolve se exige token."""
     modo = modo if modo is not None else login.modo_do_login()
     com_login = modo == "cognito"
     fontes = fontes or login.FONTES_REAIS
+    chaves = chaves or desligadas()
     do_login = login.Leitor(fontes, relogio)
     leitor = Leitor(fontes.ler_parametro, relogio)
     limite = Limite(relogio=relogio)
@@ -304,8 +488,7 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: login.Fontes | No
 
     def quem_chama() -> Quem:
         if not com_login:
-            papel = os.environ.get(VARIAVEL_DO_PAPEL_LOCAL, TECNICA).strip().lower()
-            return Quem("local", papel if papel in (GESTAO, TECNICA) else TECNICA)
+            return Quem("local", papel_local())
         cabecalho = request.headers.get("Authorization", "")
         if not cabecalho.lower().startswith("bearer ") or not cabecalho[7:].strip():
             raise Recusa(401, "", "")
@@ -386,9 +569,13 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: login.Fontes | No
             return _json(_erro(None, -32700, "o corpo não é JSON"), 400)
         if isinstance(mensagem, list):
             return _json(_erro(None, -32600, "lote de pedidos não é aceito: mande um por vez"), 400)
-        resposta = responder(mensagem, quem, limite)
+        resposta = responder(mensagem, quem, limite, chaves.agora(), programa_da_sessao(request.headers.get(CABECALHO_DA_SESSAO)))
         if resposta is None:
             return Response(status=202)
+        if isinstance(mensagem, dict) and mensagem.get("method") == "initialize" and "result" in resposta:
+            parametros = mensagem.get("params")
+            cliente = parametros.get("clientInfo") if isinstance(parametros, dict) else None
+            return _json(resposta, cabecalhos={CABECALHO_DA_SESSAO: sessao_para(cliente.get("name") if isinstance(cliente, dict) else None)})
         return _json(resposta)
 
     def com_a_configuracao(montar: Callable[[Conector, login.Configuracao], Response]) -> Response:

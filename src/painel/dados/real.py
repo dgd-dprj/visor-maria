@@ -61,7 +61,9 @@ from painel.dados.modelo import (
     AlertaDeCodigo,
     Ambiente,
     Assunto,
+    ChamadaDaIA,
     ChamadasAoVerde,
+    ChamadasDaIA,
     ContagemNaHora,
     ContagemPorDia,
     ContagemPorHora,
@@ -1960,6 +1962,37 @@ class FonteReal:
             return sorted(acessos, key=lambda a: (a.dia, a.evento, a.detalhe)) or None
 
         return self._ler(fontes.fonte_acessos(), gerar)
+
+    def chamadas_da_ia(self) -> Leitura[ChamadasDaIA]:
+        """As chamadas do conector de IA no log do Visor: as mais novas e a primeira de cada programa.
+        O detalhe é ferramenta:como:papel:programa (sem o programa antes de 03/12); nunca quem chamou."""
+
+        def gerar(agora: datetime) -> ChamadasDaIA | None:
+            inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
+            consultas = [
+                'filter @message like /visor_acesso evento=ia_chamada detalhe=/ | parse @message "detalhe=*" as detalhe'
+                f" | sort @timestamp desc | limit {fontes.CHAMADAS_DA_IA_NA_TELA} | display @timestamp, detalhe",
+                # O programa é opcional: as chamadas de antes de 03/12 entram sem ele, como "desconhecido".
+                r"filter @message like /visor_acesso evento=ia_chamada detalhe=/"
+                r" | parse @message /detalhe=[^:\s]+:[^:\s]+:[^:\s]+(:(?<programa>[^:\s]+))?/"
+                " | stats min(@timestamp) as primeira by programa",
+            ]
+            ultimas, primeiras = (self._consultar_em(fontes.REGIAO_DO_PAINEL, [fontes.GRUPO_DO_PAINEL], inicio, agora, c, LIMITE_POR_HORA) for c in consultas)
+            chamadas = []
+            for linha in ultimas:
+                partes = linha.get("detalhe", "").strip().split(":")
+                if not linha.get("@timestamp") or len(partes) < 3:
+                    continue
+                ferramenta, como, papel = partes[:3]
+                chamadas.append(ChamadaDaIA(_instante(linha["@timestamp"]), ferramenta, como, papel, partes[3] if len(partes) > 3 else ""))
+            primeira_de = {
+                (linha.get("programa", "").strip() or fontes.SEM_PROGRAMA): _instante(linha["primeira"]) for linha in primeiras if linha.get("primeira")
+            }
+            if not chamadas and not primeira_de:
+                return None
+            return ChamadasDaIA(tuple(sorted(chamadas, key=lambda c: c.quando, reverse=True)), primeira_de)
+
+        return self._ler(fontes.fonte_chamadas_da_ia(), gerar)
 
     def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]:
         def gerar(agora: datetime) -> list[MudancaNaAplicacao] | None:

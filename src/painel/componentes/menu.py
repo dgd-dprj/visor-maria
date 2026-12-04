@@ -56,7 +56,7 @@ EM_BREVE = frozenset(
         # Pedido de 30/11: as duas ficam no menu, mas como "em breve", até virarem telas do canvas.
         "Atendimento",
         "Relatório do dia",
-        "Conectores de IA",
+        # Conectores de IA saiu daqui em 03/12, com a tela do canvas (pages/conectores.py).
         "Acessos e mudanças",
     }
 )

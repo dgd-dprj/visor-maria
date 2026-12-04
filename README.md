@@ -321,8 +321,10 @@ repositório, que é público. Como pôr ou tirar alguém, e como o login funcio
 está em [infra/painel/README.md](infra/painel/README.md).
 
 **Conector de IA.** O Claude e outras IAs que aceitam MCP perguntam sobre os números do Visor
-em `/mcp`, com o mesmo login e o papel de quem pergunta (Gestão ou Técnica): 8 ferramentas,
-só leitura, só agregados. O plugin do Visor já traz o conector para o Claude Code. Como
+em `/mcp`, com o mesmo login e o papel de quem pergunta (Gestão ou Técnica): 14 ferramentas,
+só leitura, só agregados. O plugin do Visor já traz o conector para o Claude Code. A tela
+Conectores de IA mostra o endereço, as ferramentas com as chamadas de cada uma (a Técnica liga
+e desliga), os padrões da equipe, o plugin, as IAs conectadas e as últimas chamadas. Como
 funciona e o que falta para ir ao ar: [infra/painel/README.md](infra/painel/README.md#conector-de-ia-mcp).
 
 ## Permissões

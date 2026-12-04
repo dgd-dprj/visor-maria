@@ -23,6 +23,7 @@ from painel.dados.modelo import (
     AlertaDeCodigo,
     Ambiente,
     ChamadasAoVerde,
+    ChamadasDaIA,
     ContagemPorDia,
     ContagemPorHora,
     ConversasDoFluxo,
@@ -517,6 +518,20 @@ def fonte_acessos() -> Fonte:
     )
 
 
+CHAMADAS_DA_IA_NA_TELA = 20
+# O programa de uma chamada que não disse qual é (ou de antes de 03/12, quando o log não o guardava).
+SEM_PROGRAMA = "desconhecido"
+
+
+def fonte_chamadas_da_ia() -> Fonte:
+    return Fonte(
+        curto="log do Visor",
+        nome=f"As {CHAMADAS_DA_IA_NA_TELA} chamadas mais novas do conector de IA e a primeira de cada programa, nos últimos {DIAS_DO_REGISTRO} dias; sem dizer quem chamou",
+        identificador=f"{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas visor_acesso evento=ia_chamada",
+        atraso="segundos",
+    )
+
+
 def fonte_mudancas_nas_aplicacoes() -> Fonte:
     return Fonte(
         curto="GitHub",
@@ -996,6 +1011,8 @@ class FonteDeDados(Protocol):
     def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]: ...
 
     def acessos(self) -> Leitura[list[AcessoNoDia]]: ...
+
+    def chamadas_da_ia(self) -> Leitura[ChamadasDaIA]: ...
 
     def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]: ...
 

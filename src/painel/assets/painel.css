@@ -2718,3 +2718,138 @@ span.sis-zona { cursor: default; }
 .skl-escuro p { margin: 0; font-size: 15px; line-height: 1.55; }
 .skl-claro { background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
 .skl-claro p { margin: 0; font-size: 14px; line-height: 1.55; color: #55605a; }
+
+/* ── Conectores de IA (ConectoresIA.dc.html, 03/12) ─────────────────────────── */
+.cia-tela, .cia-corpo { gap: 22px; }
+.cia-tela, .cia-corpo, .cia-corpo > *, .cia-par > *, .cia-dupla > * { min-width: 0; max-width: 100%; }
+.cia-cabecalho { gap: 8px; max-width: 860px; }
+.cia-cabecalho .tela-nome { font-size: 34px; letter-spacing: -0.5px; }
+.cia-cabecalho .tela-pergunta { font-size: 15px; line-height: 1.55; color: #55605a; }
+.cia-falta { color: #8a928c; }
+.cia-sub, .cia-nota { font-size: 13px; color: #55605a; }
+.cia-nota { font-size: 12px; }
+.cia-vazio { margin: 0; font-size: 13px; color: #55605a; }
+.cia-rotulo { font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+.cia-rotulo-ouro { color: #7a6a35; }
+.cia-rotulo-atencao { color: #8a5a00; }
+.cia-rotulo-claro { color: #ccc692; }
+/* O servidor e como conectar */
+.cia-par { display: flex; flex-wrap: wrap; gap: 16px; }
+.cia-servidor { flex: 7 1 420px; background: #114e2f; color: #eef2ea; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box; }
+.cia-servidor-topo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
+.cia-servidor-titulo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cia-servidor-icone { flex: none; width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: #ccc692; display: flex; align-items: center; justify-content: center; }
+.cia-servidor-icone svg { width: 22px; height: 22px; }
+.cia-servidor-nome { display: flex; flex-direction: column; min-width: 0; }
+.cia-servidor-nome strong { font-family: var(--fonte-titulo); font-size: 18px; color: #ffffff; }
+.cia-servidor-nome span { font-size: 13px; color: #b5c4ba; }
+.cia-selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.cia-selo { font-size: 12px; font-weight: 600; color: #114e2f; padding: 4px 10px; border-radius: 999px; }
+.cia-selo-ligado { background: #9be3b4; }
+.cia-selo-login { background: #ccc692; }
+.cia-servidor .cia-falta { color: #b5c4ba; }
+.cia-servidor-dados { margin: 0; display: grid; grid-template-columns: minmax(min-content, 24%) minmax(0, 1fr); gap: 12px 16px; font-size: 14px; align-items: center; }
+.cia-servidor-dados dt { color: #b5c4ba; }
+.cia-servidor-dados dd { margin: 0; min-width: 0; }
+.cia-dd-endereco { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cia-endereco { min-width: 0; overflow-wrap: anywhere; font-family: var(--fonte-mono); font-size: 13px; background: rgba(255, 255, 255, 0.08); padding: 6px 10px; border-radius: 8px; color: #eef2ea; }
+.cia-copiar-claro { background: transparent; border: 1px solid rgba(204, 198, 146, 0.4); color: #ccc692; border-radius: 8px; padding: 0 10px; min-height: 34px; font: inherit; font-size: 12px; cursor: pointer; }
+.cia-conectar { flex: 5 1 300px; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; }
+.cia-conectar h2, .cia-quadro h2, .cia-cartao h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.cia-passos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.5; }
+.cia-passo { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+.cia-passo-n { width: 26px; height: 26px; border-radius: 50%; background: #e7eee9; color: #114e2f; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+/* Os quadros brancos */
+.cia-tela .cia-quadro { overflow: visible; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.cia-quadro-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.cia-quadro-topo > div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.cia-topo-base { align-items: baseline; gap: 8px; }
+.cia-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cia-chip { min-height: 36px; border: 1px solid #e6e9e2; background: #ffffff; color: #1d2a24; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cia-chip.escolhido { background: #114e2f; color: #ffffff; border-color: #114e2f; }
+.cia-rolagem { overflow-x: auto; }
+.cia-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cia-tabela-ferramentas { min-width: 600px; }
+.cia-tabela-chamadas { min-width: 600px; }
+.cia-tabela th { text-align: left; color: #55605a; font-size: 12px; font-weight: 600; padding: 8px; }
+.cia-tabela td { padding: 11px 8px; border-top: 1px solid #f1f3ee; }
+.cia-tabela-chamadas td { padding: 10px 8px; }
+.cia-tabela th:first-child, .cia-tabela td:first-child { padding-left: 0; }
+.cia-tabela-ferramentas code { font-family: var(--fonte-mono); font-size: 13px; color: #7a6a35; background: none; padding: 0; }
+.cia-tabela-chamadas code { font-family: var(--fonte-mono); font-size: 12px; color: inherit; background: none; padding: 0; }
+.cia-tabela th.cia-num, .cia-num { text-align: right; }
+.cia-tabela th.cia-centro, .cia-centro { text-align: center; }
+.cia-desc { color: #3d4741; }
+.cia-papel { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
+.cia-papel-gestao { background: #f5f4e9; color: #7a6a35; }
+.cia-papel-tecnica { background: #e7eee9; color: #114e2f; }
+.cia-desligada { opacity: 0.55; }
+.cia-chave { position: relative; width: 44px; height: 26px; border-radius: 999px; border: 0; padding: 0; background: #c9cec5; cursor: pointer; vertical-align: middle; }
+.cia-chave.ligada { background: #114e2f; }
+.cia-chave-bola { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: #ffffff; }
+.cia-chave.ligada .cia-chave-bola { left: 22px; }
+.cia-aviso { margin: 0; font-size: 13px; line-height: 1.5; color: #5c4a1e; background: #fdf4e3; border-radius: 10px; padding: 8px 12px; }
+.cia-mono { font-family: var(--fonte-mono); font-size: 13px; }
+.cia-ia-col { font-weight: 600; }
+.cia-resultado { font-weight: 600; }
+.tom-cia-bom { color: #114e2f; }
+.tom-cia-ruim { color: #8c1d18; }
+.tom-cia-atencao { color: #7a4f00; }
+/* Padrões da equipe */
+.cia-tela .cia-quadro:has(.cia-grupos) { gap: 16px; }
+.cia-pasta { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; background: none; padding: 0; }
+.cia-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.cia-grupo { border: 1px solid #e6e9e2; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cia-grupo-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cia-grupo-nome { font-size: 13px; font-weight: 700; color: #114e2f; }
+.cia-grupo-n { font-size: 11px; color: #55605a; }
+.cia-grupo-itens { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.cia-grupo-item { display: flex; flex-direction: column; gap: 2px; }
+.cia-grupo-item code { align-self: flex-start; font-family: var(--fonte-mono); font-size: 12px; color: #7a6a35; background: #f5f4e9; border-radius: 6px; padding: 2px 7px; }
+.cia-grupo-item span { font-size: 12px; line-height: 1.45; color: #3d4741; }
+.cia-padroes-pe { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.cia-usar { flex: 1 1 320px; min-width: 0; background: #f5f4e9; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.cia-usar-passos { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; }
+.cia-falta-nas-outras { flex: 1 1 260px; min-width: 0; border: 1px dashed #c98a12; background: #fdf4e3; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.cia-falta-nas-outras > span:last-child { font-size: 13px; line-height: 1.5; color: #5c4a1e; }
+/* O plugin */
+.cia-plugin { background: #114e2f; color: #eef2ea; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.cia-plugin-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cia-plugin-titulo { display: flex; flex-direction: column; gap: 6px; max-width: 720px; }
+.cia-plugin-titulo .cia-rotulo { font-size: 10px; letter-spacing: 1.4px; }
+.cia-plugin-titulo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 22px; font-weight: 700; color: #ffffff; }
+.cia-plugin-texto { font-size: 14px; line-height: 1.55; color: #dfe7e1; }
+.cia-plugin-selo { font-size: 11px; font-weight: 700; color: #114e2f; background: #ccc692; border-radius: 999px; padding: 4px 10px; }
+.cia-plugin-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.cia-plugin-cartao { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(204, 198, 146, 0.25); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.cia-plugin-cartao strong { font-size: 14px; font-weight: 700; color: #ffffff; }
+.cia-plugin-cartao span { font-size: 12px; line-height: 1.5; color: #dfe7e1; }
+.cia-instalar { background: #0d3d24; border: 1px solid rgba(204, 198, 146, 0.25); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cia-escolhas { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+.cia-opcoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cia-grupo-rotulo { font-size: 11px; color: #b5c4ba; margin-right: 4px; }
+.cia-opcao { min-height: 38px; border: 1px solid rgba(204, 198, 146, 0.4); background: transparent; color: #eef2ea; border-radius: 10px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cia-opcao.escolhido { background: #ccc692; color: #114e2f; border-color: #ccc692; }
+.cia-bloco { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cia-bloco:has(.cia-vem-lista) { gap: 8px; }
+.cia-onde { font-size: 12px; color: #dfe7e1; }
+.cia-comando-linha { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.cia-comando { flex: 1; min-width: 0; overflow-x: auto; white-space: pre; font-family: var(--fonte-mono); font-size: 13px; line-height: 1.6; background: #08291a; border-radius: 10px; padding: 10px 12px; color: #eef2ea; }
+.cia-copiar-ouro { flex: none; min-width: 92px; background: #ccc692; color: #114e2f; border: 0; border-radius: 10px; padding: 0 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cia-comando-linha .cia-copiar-claro { flex: none; min-width: 92px; border-color: rgba(204, 198, 146, 0.5); border-radius: 10px; padding: 0 14px; font-size: 13px; font-weight: 700; }
+.cia-nota-escura { font-size: 12px; line-height: 1.5; color: #b5c4ba; }
+.cia-vem-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.cia-vem { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #eef2ea; background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 4px 10px; }
+.cia-vem-tipo { font-size: 10px; font-weight: 700; color: #ccc692; }
+.cia-vem code { font-family: var(--fonte-mono); font-size: 12px; color: inherit; background: none; padding: 0; }
+/* Regras e IAs conectadas */
+.cia-dupla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.cia-cartao { background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.cia-regras { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; }
+.cia-regra { display: flex; gap: 10px; }
+.cia-certo { color: #114e2f; font-weight: 800; }
+.cia-ias { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.cia-ia { display: flex; justify-content: space-between; gap: 10px; align-items: center; border-top: 1px solid #f1f3ee; padding-top: 10px; }
+.cia-ia-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cia-ia-onde, .cia-ia-quando { font-size: 12px; color: #55605a; }
+.cia-ia-quando { text-align: right; }

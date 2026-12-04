@@ -1,9 +1,11 @@
-"""As 8 ferramentas que uma IA pode chamar pelo conector do Visor (Conectores de IA, 03/12).
+"""As 14 ferramentas que uma IA pode chamar pelo conector do Visor (Conectores de IA, 03/12).
 
 Cada ferramenta devolve os mesmos números agregados da tela que mostra o assunto, com as mesmas
-contas (componentes/conversas.py, aplicacoes.py, pages/custos.py, pages/alertas.py), e nada que
-a tela não mostre: nenhum texto de conversa, telefone, nome, documento ou identificador de conversa.
-Toda ferramenta só lê; nenhuma muda, apaga ou publica nada.
+contas (componentes/conversas.py, aplicacoes.py, pages/custos.py, pages/alertas.py,
+pages/credencial.py), e nada que a tela não mostre: nenhum texto de conversa, telefone, nome,
+documento ou identificador de conversa, nem quem publicou ou entrou. Toda ferramenta só lê;
+nenhuma muda, apaga ou publica nada. A equipe técnica desliga uma ferramenta na tela Conectores
+de IA (conector_ia.Desligadas); desligada, ela some da lista e é recusada.
 
 Toda ferramenta recebe aplicação, ambiente e período. Hoje só a Maria tem leitura. Sem leitura, a
 ferramenta diz que não tem o número (`SemLeitura`), e nunca devolve um número inventado.
@@ -30,6 +32,7 @@ from painel.dados.modelo import (
     Ambiente,
     Credencial,
     Estado,
+    EstadoDoAlarme,
     Leitura,
     MariaPorHora,
     nome_do_desfecho,
@@ -75,7 +78,7 @@ class Ferramenta:
 
 
 def esquema(periodo_padrao: str) -> dict[str, Any]:
-    """O JSON Schema dos argumentos: os mesmos para as 8 ferramentas."""
+    """O JSON Schema dos argumentos: os mesmos para as 14 ferramentas."""
     return {
         "type": "object",
         "properties": {
@@ -404,6 +407,164 @@ def alertas_ativos(p: Pedido) -> dict[str, Any]:
     )
 
 
+def _no_periodo(p: Pedido, momento: datetime | None) -> bool:
+    return momento is not None and p.periodo.primeiro_dia <= momento.astimezone(FUSO).date() <= p.periodo.ultimo_dia
+
+
+def erros_da_ia(p: Pedido) -> dict[str, Any]:
+    leitura = obter_fonte().saude_do_modelo()
+    dias = {d.dia: d for d in _valor(leitura, [])}
+    pedidos = [d for d in p.periodo.dias if d in dias]
+    return _base(
+        p,
+        [leitura],
+        dias=[
+            {
+                "dia": d.isoformat(),
+                "chamadas": dias[d].chamadas,
+                "erros_do_pedido": dias[d].erros_do_pedido,
+                "erros_do_servico": dias[d].erros_do_servico,
+                "limitadas": dias[d].limitadas,
+                "demora_media_s": round(dias[d].demora_media, 2),
+            }
+            for d in pedidos
+        ],
+        observacao="O modelo de conversa da conta inteira da AWS, pelas métricas do Bedrock: vale para os dois ambientes juntos. "
+        "A métrica guarda os últimos 14 dias; um dia do período fora deles não aparece.",
+    )
+
+
+def publicacoes(p: Pedido) -> dict[str, Any]:
+    leitura = obter_fonte().versoes()
+    v = _valor(leitura, None)
+    if v is None:
+        return _base(p, [leitura], ambientes=[], publicacoes=[], observacao="O GitHub não devolveu versões.")
+    return _base(
+        p,
+        [leitura],
+        ambientes=[{"ambiente": a.nome, "ramo": a.ramo, "commit": a.sha[:7], "quando": _hora(a.quando)} for a in v.ambientes],
+        esperando_para_subir={"para_o_qa": v.para_qa, "para_a_producao": v.para_producao},
+        publicacoes=[{"pedido": pub.numero, "titulo": pub.titulo, "quando": _hora(pub.quando)} for pub in v.publicacoes if _no_periodo(p, pub.quando)],
+        observacao="Publicação é um pedido de mudança que entrou na main, a produção da Maria. Ambiente não muda esta leitura: mostra todos.",
+    )
+
+
+def mudancas_e_acessos(p: Pedido) -> dict[str, Any]:
+    fonte = obter_fonte()
+    mudancas_futuras = ler_ja(fonte.mudancas_nas_aplicacoes)
+    acessos = fonte.acessos()
+    lista = [a for a in _valor(acessos, []) if p.periodo.primeiro_dia <= a.dia <= p.periodo.ultimo_dia]
+    mudancas = mudancas_futuras.result()
+
+    def somar(evento: str) -> dict[str, int]:
+        contagem: dict[str, int] = {}
+        for a in lista:
+            if a.evento == evento:
+                chave = a.detalhe.split(":", 1)[0] if evento.startswith("ia_") else a.detalhe or "sem detalhe"
+                contagem[chave] = contagem.get(chave, 0) + a.vezes
+        return dict(sorted(contagem.items(), key=lambda item: -item[1]))
+
+    return _base(
+        p,
+        [acessos, mudancas],
+        entradas_no_visor={"aceitas": sum(somar("entrada_aceita").values()), "recusadas_por_motivo": somar("entrada_recusada")},
+        telas_abertas=somar("tela_aberta"),
+        chamadas_de_ia_por_ferramenta=somar("ia_chamada"),
+        mudancas=None
+        if mudancas.estado is Estado.INDISPONIVEL
+        else [
+            {"aplicacao": m.aplicacao, "pedido": m.numero, "titulo": m.titulo, "quando": _hora(m.quando)}
+            for m in mudancas.valor or []
+            if _no_periodo(p, m.quando)
+        ],
+        observacao="Os acessos são só contagem, sem dizer quem entrou (decisão de 30/11). Mudança é um pedido que entrou na produção de uma aplicação.",
+    )
+
+
+NOME_DO_ESTADO = {EstadoDoAlarme.NORMAL: "normal", EstadoDoAlarme.DISPARADO: "disparado", EstadoDoAlarme.SEM_DADO: "sem dado"}
+
+
+def alarmes_da_infra(p: Pedido) -> dict[str, Any]:
+    nomes = tela_carregada("alertas").NOME_DO_ALARME
+    leitura = obter_fonte().alarmes()
+    return _base(
+        p,
+        [leitura],
+        alarmes=[
+            {
+                "alarme": nomes.get(a.tipo, str(a.tipo)),
+                "estado": NOME_DO_ESTADO[a.estado],
+                "desde": _hora(a.desde),
+                "disparos_nos_ultimos_7_dias": a.disparos_na_semana,
+            }
+            for a in _valor(leitura, [])
+            if a.ambiente is p.ambiente
+        ],
+        observacao="Os alarmes do CloudWatch da Maria: o estado de agora e quantas vezes cada um disparou nos últimos 7 dias. O período não muda esta leitura.",
+    )
+
+
+def avisos_enviados(p: Pedido) -> dict[str, Any]:
+    tela = tela_carregada("alertas")
+    dados = tela.ler()
+    nome_da_regra = {r[0]: r[1] for r in tela.REGRAS}
+    grupo_avisa = getattr(tela, "o_grupo_avisa", None)
+    por_tipo: dict[str, dict[str, int]] = {}
+    for a in tela.todos_os_alertas(dados):
+        if (a.ambiente is not None and a.ambiente is not p.ambiente) or not (a.ativo or _no_periodo(p, a.fim)):
+            continue
+        pela_rotina = a.regra in ("rotina", "renovou")
+        telegram = grupo_avisa(a) if callable(grupo_avisa) else pela_rotina
+        conta = por_tipo.setdefault(nome_da_regra.get(a.regra, "Outros"), {"alertas": 0, "visor": 0, "email": 0, "telegram": 0})
+        conta["alertas"] += 1
+        conta["visor"] += 1
+        conta["email"] += int(pela_rotina)
+        conta["telegram"] += int(bool(telegram))
+    return _base(
+        p,
+        dados.todas(),
+        por_tipo=[{"tipo": tipo, **conta} for tipo, conta in sorted(por_tipo.items(), key=lambda item: -item[1]["alertas"])],
+        fontes_sem_leitura=[lida.fonte.curto for lida in dados.todas() if lida.estado is Estado.INDISPONIVEL],
+        observacao="Os alertas ativos agora e os resolvidos no período, por tipo, e por onde cada um avisou, pela regra de cada canal da tela Alertas: "
+        "o Visor sempre; email, só o que a própria rotina avisa; Telegram, o que o grupo recebe. O Visor não lê as mensagens enviadas.",
+    )
+
+
+def prazos(p: Pedido) -> dict[str, Any]:
+    tela = tela_carregada("credencial")
+    dados = tela.ler()
+    lista: list[dict[str, Any]] = []
+    if tela.virginia_no_ar(dados) is not None:
+        lista.append(
+            {"aplicacao": "Maria", "credencial": "Credencial do Verde", "onde": "Produção, Virgínia", "vence_em": None, "faltam": None, "quem_renova": "manual"}
+        )
+    for ambiente, onde in ((Ambiente.PRODUCAO, "Produção, São Paulo"), (Ambiente.RELEASE, "Release, São Paulo")):
+        c = dados.credencial(ambiente)
+        lista.append(
+            {
+                "aplicacao": "Maria",
+                "credencial": "Credencial do Verde",
+                "onde": onde,
+                "vence_em": _hora(c.valida_ate) if c else None,
+                "faltam": tela.faltam(c.valida_ate, dados.agora)[0] if c else None,
+                "quem_renova": "rotina diária",
+            }
+        )
+
+    def lido(texto: str) -> str | None:
+        return None if not texto or texto.startswith("[") else texto
+
+    for _chave, app, cred, onde, vence, quem, _troca in tela.OUTRAS:
+        lista.append({"aplicacao": app, "credencial": cred, "onde": lido(onde), "vence_em": lido(vence), "faltam": None, "quem_renova": lido(quem)})
+    return _base(
+        p,
+        dados.todas(),
+        prazos=lista,
+        observacao="Nunca o valor de um segredo: só o nome, o prazo e quem renova. Vazio é o que o Visor ainda não lê. Da Maria, a validade vem "
+        "da conferência diária. O período não muda esta leitura: é o agora.",
+    )
+
+
 FERRAMENTAS = {
     f.nome: f
     for f in (
@@ -436,6 +597,30 @@ FERRAMENTAS = {
         ),
         Ferramenta("o_que_esta_no_ar", "O que está no ar", "Serviços, versão no ar e segredos (só datas).", TECNICA, "hoje", o_que_esta_no_ar),
         Ferramenta("alertas_ativos", "Alertas ativos", "O que está disparado e desde quando.", TECNICA, "hoje", alertas_ativos),
+        Ferramenta("erros_da_ia", "Erros da IA", "Falhas e tempo de resposta do modelo de conversa, por dia.", TECNICA, "7dias", erros_da_ia),
+        Ferramenta(
+            "publicacoes",
+            "Publicações",
+            "O que está em cada ambiente, o que espera para subir e o que foi publicado, por qual pedido.",
+            TECNICA,
+            "30dias",
+            publicacoes,
+        ),
+        Ferramenta(
+            "mudancas_e_acessos",
+            "Mudanças e acessos",
+            "O que mudou nas aplicações e quantas vezes entraram no Visor, sem dizer quem.",
+            TECNICA,
+            "7dias",
+            mudancas_e_acessos,
+        ),
+        Ferramenta(
+            "alarmes_da_infra", "Alarmes da infra", "Os alarmes da AWS, o estado de cada um e quantas vezes disparou.", TECNICA, "hoje", alarmes_da_infra
+        ),
+        Ferramenta(
+            "avisos_enviados", "Avisos enviados", "Os alertas por tipo e por onde cada um avisou: Visor, email e Telegram.", TECNICA, "7dias", avisos_enviados
+        ),
+        Ferramenta("prazos", "Prazos", "Credenciais, chaves e segredos que vencem ou venceram, sem nunca o valor.", TECNICA, "hoje", prazos),
     )
 }
 
