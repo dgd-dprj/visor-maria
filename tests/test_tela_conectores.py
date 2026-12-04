@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from painel import conector_ia, ferramentas_ia, periodo
+from painel.dados import fontes
 from painel.dados.fontes import fonte_acessos, fonte_chamadas_da_ia
 from painel.dados.modelo import FUSO, AcessoNoDia, ChamadaDaIA, ChamadasDaIA, Estado, Leitura
 
@@ -108,9 +109,33 @@ def test_a_ia_conectada_sem_data_quando_o_log_ja_perdeu_o_comeco() -> None:
     tela = _tela()
     dados = _dados([])
     antigo = ChamadasDaIA(
-        (ChamadaDaIA(AGORA, "custos", "ok", "gestao", "claude-ai"),), {"claude-ai": AGORA - timedelta(days=40), "claude-code": AGORA - timedelta(days=1)}
+        (ChamadaDaIA(AGORA, "custos", "ok", "gestao", "claude-ai"),),
+        {"claude-ai": AGORA - timedelta(days=40), "claude-code": AGORA - timedelta(days=1)},
+        {"claude-ai": "Pessoa Antiga", "claude-code": "Pessoa Um"},
     )
     dados = dados._replace(chamadas=Leitura(antigo, Estado.OK, fonte_chamadas_da_ia(), AGORA))
     textos = str(tela._ias(dados))
     assert "[dd/mm] às [hh:mm]" in textos  # a do claude-ai: a mais antiga que sobrou no log
+    assert "Pessoa Antiga" not in textos  # sem a data certa, também não se sabe quem
     assert f"{(AGORA - timedelta(days=1)):%d/%m} às" in textos
+    assert "Pessoa Um" in textos
+
+
+def test_quem_e_ia_nas_ultimas_chamadas() -> None:
+    tela = _tela()
+    chamadas = ChamadasDaIA(
+        (
+            ChamadaDaIA(AGORA, "custos", "ok", "tecnica", "claude-code", "pessoa.um@exemplo.org", "Pessoa Um"),
+            # Sem o nome (o login da IA ainda não pedia o profile): o email.
+            ChamadaDaIA(AGORA - timedelta(minutes=5), "custos", "ok", "gestao", "claude-ai", "pessoa.dois@exemplo.org"),
+            # Uma de antes de o log guardar o programa e quem chamou: Claude, e [nome] em cinza.
+            ChamadaDaIA(AGORA - timedelta(hours=1), "resumo_do_dia", "ok", "gestao", fontes.PROGRAMA_DAS_ANTIGAS),
+        ),
+        {},
+    )
+    dados = _dados([])._replace(chamadas=Leitura(chamadas, Estado.OK, fonte_chamadas_da_ia(), AGORA))
+    linhas = tela._ultimas(dados).children[1].children.children[1].children
+    textos = [[str(td.children) for td in tr.children] for tr in linhas]
+    assert textos[0][2] == "Pessoa Um" and textos[0][3] == "Claude Code"
+    assert textos[1][2] == "pessoa.dois@exemplo.org" and textos[1][3] == "Claude"
+    assert "[nome]" in textos[2][2] and textos[2][3] == "Claude"

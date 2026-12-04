@@ -16,7 +16,10 @@ Terraform criou, só com os endereços de volta que esse cliente já aceita.
 
 Limite de 30 chamadas de ferramenta por minuto por pessoa, contado em cada processo do gunicorn.
 Toda chamada vira uma linha no log do Visor (`visor_acesso evento=ia_chamada`), com a ferramenta,
-o resultado, o papel e o programa da IA, nunca quem chamou (decisão de 30/11, mantida em 03/12).
+o resultado, o papel, o programa da IA e o email e o nome de quem chamou (decisão de 04/12: a tela
+Conectores de IA mostra quem chamou). O nome vem da conta Google pelo escopo profile, que o painel só
+pede quando o parâmetro do conector diz que o Cognito aceita. Quem foi recusado por não estar na
+lista de acesso não tem o email no log.
 
 O programa (Claude Code, Claude no site ou outro) é o `clientInfo.name` que a IA manda no
 initialize. Como o servidor não guarda sessão, o nome volta à IA dentro do `Mcp-Session-Id`, que o
@@ -69,10 +72,21 @@ PARAMETRO_DAS_DESLIGADAS = "/visor-maria/ferramentas-ia-desligadas"  # lista JSO
 RELER_AS_DESLIGADAS_S = 15  # o outro processo do gunicorn vê a mudança em até 15 segundos
 CABECALHO_DA_SESSAO = "Mcp-Session-Id"
 SEM_PROGRAMA = fontes.SEM_PROGRAMA
+# O email só entra no log com o formato de email e sem ":" nem espaço, para não quebrar os campos da linha.
+EMAIL_NO_REGISTRO = re.compile(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}")
+
+
+def nome_no_registro(nome: Any) -> str:
+    """O nome da conta Google, como vai para o log: sem ":" nem quebra de linha, espaços simples, até 80 letras."""
+    if not isinstance(nome, str):
+        return ""
+    return " ".join(nome.replace(":", " ").split())[:80]
+
 
 LIMITE_POR_MINUTO = 30
 GUARDAR_O_TOKEN_S = 60  # o token conferido no Cognito vale este tempo sem conferir de novo
-ESCOPOS = ("openid", "email")
+ESCOPOS = ("openid", "email")  # sem o campo "escopos" no parâmetro do conector
+ESCOPOS_ACEITOS = ("openid", "email", "profile")  # profile traz o nome, para o log da chamada (04/12)
 # As versões do MCP que este servidor fala; a primeira é a que ele propõe.
 VERSOES = ("2025-06-18", "2025-03-26", "2024-11-05", "2025-11-25")
 VERSAO_DO_SERVIDOR = "0.1.0"
@@ -90,14 +104,21 @@ class Conector:
     emissor: str  # https://cognito-idp.<região>.amazonaws.com/<id do grupo de usuários>
     cliente: str  # o cliente do Cognito das IAs (público, sem segredo, com PKCE)
     retornos: tuple[str, ...]  # os endereços de volta que esse cliente aceita (os do Claude)
+    # Os escopos que o cliente aceita no Cognito. Sem o campo no parâmetro (antes do apply de 04/12), só
+    # openid e email: anunciar "profile" antes de o Cognito aceitar quebraria o login das IAs.
+    escopos: tuple[str, ...] = ("openid", "email")
 
 
 @dataclass(frozen=True)
 class Quem:
-    """Quem chama: a chave do limite (o resumo do e-mail, nunca o e-mail) e o papel."""
+    """Quem chama: a chave do limite (o resumo do email), o papel, o email e o nome, que vão para o log da
+    chamada (decisão de 04/12: a tela Conectores de IA mostra quem chamou). Na máquina, sem login, não há
+    nenhum dos dois; o nome só vem com o escopo profile."""
 
     chave: str
     papel: str
+    email: str = ""
+    nome: str = ""
 
 
 class Recusa(Exception):
@@ -132,7 +153,12 @@ class Leitor:
                     retornos = dados["retornos"]
                     if not isinstance(retornos, list):
                         raise TypeError("retornos")
-                    conector = Conector(str(dados["emissor"]).rstrip("/"), str(dados["cliente"]).strip(), tuple(str(r) for r in retornos if str(r).strip()))
+                    pedidos = dados.get("escopos")
+                    pedidos = {str(e) for e in pedidos} if isinstance(pedidos, list) else set()
+                    escopos = tuple(e for e in ESCOPOS_ACEITOS if e in pedidos) if {"openid", "email"} <= pedidos else ESCOPOS
+                    conector = Conector(
+                        str(dados["emissor"]).rstrip("/"), str(dados["cliente"]).strip(), tuple(str(r) for r in retornos if str(r).strip()), escopos
+                    )
                 except (ValueError, KeyError, TypeError) as erro:
                     raise login.FalhaDoLogin(f"{PARAMETRO_DO_CONECTOR} fora do formato") from erro
                 if not conector.emissor.startswith("https://") or not conector.cliente or not conector.retornos:
@@ -434,7 +460,13 @@ def responder(
         if nome not in ferramentas_ia.FERRAMENTAS:
             return _erro(id_, -32602, f"ferramenta desconhecida: {nome}")
         resultado, como = chamar(str(nome), parametros.get("arguments"), quem, limite, desligadas)
-        login.registrar_acesso("ia_chamada", f"{nome}:{como}:{quem.papel}:{de_qual_programa}")
+        detalhe = f"{nome}:{como}:{quem.papel}:{de_qual_programa}"
+        # Depois do programa, o email e o nome (o nome por último: é o único campo com espaço).
+        if EMAIL_NO_REGISTRO.fullmatch(quem.email):
+            detalhe += f":{quem.email}"
+            if quem.nome:
+                detalhe += f":{quem.nome}"
+        login.registrar_acesso("ia_chamada", detalhe)
         return _resposta(id_, resultado)
     return _erro(id_, -32601, f"método não existe: {metodo}")
 
@@ -479,7 +511,8 @@ def instalar(
         return f"{endereco_publico()}{METADADOS}{ENDERECO}"
 
     def nao_autorizado(erro: str | None = None, descricao: str = "") -> Response:
-        desafio = f'Bearer resource_metadata="{metadados()}", scope="{" ".join(ESCOPOS)}"'
+        escopos = leitor.conector().escopos if com_login else ESCOPOS
+        desafio = f'Bearer resource_metadata="{metadados()}", scope="{" ".join(escopos)}"'
         if erro:
             desafio += f', error="{erro}", error_description="{descricao}"'
         return _json(
@@ -526,7 +559,7 @@ def instalar(
             # dela perde o acesso em até dois minutos, sem esperar o token vencer.
             if email not in do_login.emails_com_acesso():
                 raise Recusa(403, "access_denied", "a conta não está na lista de acesso do Visor")
-            quem = Quem(_resumo(email), TECNICA if email in leitor.tecnica() else GESTAO)
+            quem = Quem(_resumo(email), TECNICA if email in leitor.tecnica() else GESTAO, email, nome_no_registro(usuario.get("name")))
             with trava:
                 agora = relogio_de_parede()
                 for chave in [c for c, (ate, _) in conferidos.items() if ate <= agora]:
@@ -594,7 +627,7 @@ def instalar(
                 {
                     "resource": f"{config.endereco}{ENDERECO}",
                     "authorization_servers": [config.endereco],
-                    "scopes_supported": list(ESCOPOS),
+                    "scopes_supported": list(_conector.escopos),
                     "bearer_methods_supported": ["header"],
                     "resource_name": "Visor Maria",
                 }
@@ -616,7 +649,7 @@ def instalar(
                     "grant_types_supported": ["authorization_code", "refresh_token"],
                     "code_challenge_methods_supported": ["S256"],
                     "token_endpoint_auth_methods_supported": ["none"],
-                    "scopes_supported": list(ESCOPOS),
+                    "scopes_supported": list(_conector.escopos),
                 }
             )
         )
@@ -650,7 +683,7 @@ def instalar(
                     "grant_types": ["authorization_code", "refresh_token"],
                     "response_types": ["code"],
                     "token_endpoint_auth_method": "none",
-                    "scope": " ".join(ESCOPOS),
+                    "scope": " ".join(conector.escopos),
                 },
                 201,
             )

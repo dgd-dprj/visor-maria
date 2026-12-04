@@ -57,20 +57,26 @@ jobs:
           docker push "$registro/$REPOSITORIO:$versao"
           docker push "$registro/$REPOSITORIO:latest"
 
+      # Antes de subir, apaga as imagens antigas: o disco da instância tem 8 GB, e cada
+      # imagem traz o ambiente Python inteiro numa camada nova. Em 04/12, com 29 imagens
+      # guardadas, o disco encheu, o pull da nova falhava a cada minuto e o painel ficou fora.
       - name: Reiniciar o painel
         run: |
           comando=$(aws ssm send-command \
             --document-name AWS-RunShellScript \
             --targets Key=tag:Name,Values=visor-maria \
-            --parameters 'commands=["systemctl restart visor-maria"]' \
+            --parameters 'commands=["df -h / | tail -1","systemctl stop visor-maria","docker image prune -af","df -h / | tail -1","systemctl start visor-maria"]' \
             --comment "publicar ${GITHUB_SHA::7}" \
             --query Command.CommandId --output text)
           for _ in $(seq 1 30); do
             estado=$(aws ssm list-command-invocations --command-id "$comando" --query 'CommandInvocations[0].Status' --output text)
             echo "reinício: $estado"
             case "$estado" in
-              Success) exit 0 ;;
-              Failed|Cancelled|TimedOut) exit 1 ;;
+              Success|Failed|Cancelled|TimedOut)
+                # O espaço do disco antes e depois da limpeza.
+                aws ssm list-command-invocations --command-id "$comando" --details \
+                  --query 'CommandInvocations[0].CommandPlugins[0].Output' --output text | grep -E '^/dev/' || true
+                [ "$estado" = Success ] && exit 0 || exit 1 ;;
             esac
             sleep 10
           done

@@ -69,6 +69,14 @@ na máquina (`uv run`), sem `PAINEL_LOGIN`, o painel continua abrindo sem login.
 Cada abertura de tela faz consultas pagas ao CloudWatch; com o login, só quem está na lista dispara essas consultas, e o
 alarme de orçamento continua como aviso.
 
+## Disco da instância
+
+O disco tem 8 GB, e cada imagem traz o ambiente Python inteiro numa camada nova. Por isso a publicação
+(`.github/workflows/publicar.yml`) para o serviço, apaga as imagens que nenhum container usa e sobe de novo, mostrando
+o espaço livre antes e depois. Em 04/12, sem essa limpeza, 29 imagens encheram o disco, o pull da nova falhava a cada
+minuto e o painel ficou fora do ar. Para limpar à mão, pelo Session Manager:
+`systemctl stop visor-maria; docker image prune -af; systemctl start visor-maria`.
+
 ## Conector de IA (MCP)
 
 O Claude e outras IAs leem os números do Visor em `https://<painel>/mcp` (`src/painel/conector_ia.py`, tela Conectores
@@ -76,10 +84,11 @@ de IA), com o mesmo login: a IA abre o login do Cognito, a pessoa entra com a co
 a lista de acesso e o papel a cada chamada. Só leitura, só números agregados, 30 chamadas por minuto por pessoa. O
 `conector_ia.tf` cria:
 
-- o cliente **`visor-maria-ia`** no `coilab-users` (público, sem segredo, PKCE, só o Google, escopos `openid` e
-  `email`), com a volta do login do claude.ai e do Claude Code (`http://localhost:47821/callback`, a porta fixa do
-  plugin do Visor). O cliente das telas e o do CoiLab não mudam;
-- `/visor-maria/conector-ia`: o emissor dos tokens, o cliente das IAs e as voltas aceitas;
+- o cliente **`visor-maria-ia`** no `coilab-users` (público, sem segredo, PKCE, só o Google, escopos `openid`,
+  `email` e `profile`, que traz o nome), com a volta do login do claude.ai e do Claude Code
+  (`http://localhost:47821/callback`, a porta fixa do plugin do Visor). O cliente das telas e o do CoiLab não mudam;
+- `/visor-maria/conector-ia`: o emissor dos tokens, o cliente das IAs, as voltas aceitas e os escopos do cliente. O
+  painel só anuncia os escopos que estão aqui: antes do apply de 04/12, sem o campo, ele pede só `openid` e `email`;
 - `/visor-maria/emails-tecnica`: quem é da **Técnica** (as 14 ferramentas). Quem está na lista de acesso e não nesta é
   **Gestão** (4 ferramentas). Editada no console como a lista de acesso; a política `visor-maria-editar-tecnica`
   (`terraform output politica_para_editar_a_tecnica`) dá a edição só dela;
@@ -89,9 +98,11 @@ a lista de acesso e o papel a cada chamada. Só leitura, só números agregados,
 - a leitura dos três parâmetros pelo papel do painel, e a gravação só do das desligadas. Sem essa gravação (antes do
   apply), a chave da tela avisa que não gravou e nada muda.
 
-Cada chamada vai para o log do Visor como `visor_acesso evento=ia_chamada detalhe=ferramenta:resultado:papel:programa`,
-sem quem chamou. O programa é o nome que a IA diz no `initialize` (`claude-code`, `claude-ai`), devolvido a ela no
-`Mcp-Session-Id` e lido de volta a cada chamada; as linhas de antes de 03/12 não têm o programa. A tela lê as 20
+Cada chamada vai para o log do Visor como
+`visor_acesso evento=ia_chamada detalhe=ferramenta:resultado:papel:programa:email:nome`. O programa é o nome que a IA
+diz no `initialize` (`claude-code`, `claude-ai`), devolvido a ela no `Mcp-Session-Id` e lido de volta a cada chamada.
+O email e o nome são de quem chamou (decisão de 04/12); o nome só vem quando o login pediu o `profile`. As linhas de
+antes de 03/12 não têm o programa (a tela mostra Claude), e as de antes de 04/12 não têm quem chamou. A tela lê as 20
 chamadas mais novas e a primeira de cada programa.
 
 O que falta, na ordem:

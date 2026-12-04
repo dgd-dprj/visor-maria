@@ -904,13 +904,19 @@ class FonteSimulada:
         def gerar(momento: datetime) -> ChamadasDaIA:
             sorteio = self._sorteio("chamadas-da-ia", momento.date())
             ferramentas = ("resumo_do_dia", "credencial_do_verde", "publicacoes", "custos", "o_que_esta_no_ar")
+            pessoas = {"tecnica": ("pessoa.um@exemplo.org", "Pessoa Um"), "gestao": ("pessoa.dois@exemplo.org", "Pessoa Dois")}
             chamadas = []
             for n in range(8):
                 ferramenta = sorteio.choice(ferramentas)
                 papel = sorteio.choice(("tecnica", "tecnica", "gestao"))
                 como = "recusada_papel" if papel == "gestao" and ferramenta not in ("resumo_do_dia", "custos") else "ok"
-                chamadas.append(ChamadaDaIA(momento - timedelta(minutes=37 * n + 5), ferramenta, como, papel, sorteio.choice(("claude-code", "claude-ai"))))
-            return ChamadasDaIA(tuple(chamadas), {"claude-code": momento - timedelta(days=2, hours=3), "claude-ai": momento - timedelta(hours=20)})
+                programa = sorteio.choice(("claude-code", "claude-ai"))
+                chamadas.append(ChamadaDaIA(momento - timedelta(minutes=37 * n + 5), ferramenta, como, papel, programa, *pessoas[papel]))
+            return ChamadasDaIA(
+                tuple(chamadas),
+                {"claude-code": momento - timedelta(days=2, hours=3), "claude-ai": momento - timedelta(hours=20)},
+                {"claude-code": pessoas["tecnica"][1], "claude-ai": pessoas["gestao"][1]},
+            )
 
         return self._ler(fontes.fonte_chamadas_da_ia(), gerar)
 

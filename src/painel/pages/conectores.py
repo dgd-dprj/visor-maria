@@ -7,10 +7,11 @@ ferramentas (ferramentas_ia.py, 14), quais estão desligadas (conector_ia.Deslig
 de cada uma no período e as últimas chamadas (o log do Visor, `ia_chamada`), e as IAs conectadas (a
 primeira chamada de cada programa que o log ainda guarda). O resto é o texto do desenho.
 
-Decisões de 03/12: quem chamou continua anônimo (decisão de 30/11), então "Quem" e "conectada
-por" ficam com [pessoa] em cinza, e a regra de segurança diz que o registro não guarda quem; a
-coluna IA mostra o programa (Claude Code, Claude), porque o Visor não sabe o modelo. Só a Técnica
-liga e desliga uma ferramenta; a mudança vale na hora para todas as IAs e vai para o log.
+Decisões: a coluna IA mostra o programa (Claude Code, Claude), porque o Visor não sabe o modelo; as
+chamadas de antes de o log guardar o programa aparecem como Claude, porque só o Claude entrava. Só a
+Técnica liga e desliga uma ferramenta; a mudança vale na hora para todas as IAs e vai para o log
+(03/12). "Quem" e "conectada por" mostram o nome de quem chamou, ou o email quando o login da IA
+ainda não trazia o nome; o log guarda os dois desde 04/12, e nas chamadas de antes fica [nome] em cinza.
 
 O que se clica, só nesta tela: o papel da tabela, a IA e o sistema do plugin (servidor), a chave de
 cada ferramenta (servidor, grava o parâmetro) e os botões Copiar (no navegador).
@@ -71,6 +72,8 @@ PAPEIS = (("todas", "Todas"), (ferramentas_ia.GESTAO, "Gestão"), (ferramentas_i
 PROGRAMAS = {
     "claude-code": ("Claude Code", "Claude Code", "pelo plugin do Visor ou pelo MCP, no terminal"),
     "claude-ai": ("Claude", "Claude (Anthropic)", "pelo conector personalizado, no Claude"),
+    # As chamadas de antes de 03/12, sem o programa no log: Claude Code ou o Claude no site.
+    fontes.PROGRAMA_DAS_ANTIGAS: ("Claude", "Claude (Anthropic)", "pelo Claude Code ou pelo conector no Claude"),
 }
 # Como cada chamada terminou (conector_ia.chamar): o texto e o tom.
 RESULTADOS = {
@@ -139,8 +142,7 @@ TUDO_DO_PLUGIN = (
 REGRAS = (
     "Só números agregados. Nenhuma ferramenta devolve texto de conversa, telefone, nome ou documento.",
     "O papel de quem pergunta vale para a IA: gestão não chama ferramentas técnicas.",
-    # O desenho diz "qual IA, quem, quando e qual ferramenta"; o registro segue anônimo (decisão de 03/12).
-    "Toda chamada fica registrada: qual IA, quando e qual ferramenta, sem dizer quem.",
+    "Toda chamada fica registrada: qual IA, quem, quando e qual ferramenta.",
     f"Limite de {conector_ia.LIMITE_POR_MINUTO} chamadas por minuto por pessoa.",
 )
 
@@ -587,11 +589,11 @@ def _plugin(escolha: Escolha) -> html.Section:
 
 
 def _ias(dados: Leituras) -> list[Any]:
-    def linha(nome: Any, onde: str, quando: Any) -> html.Li:
+    def linha(nome: Any, onde: str, quando: Any, pessoa: str = "") -> html.Li:
         return html.Li(
             [
                 html.Span([html.Strong(nome), html.Span(onde, className="cia-ia-onde")], className="cia-ia-nome"),
-                html.Span(["conectada por ", _falta("[pessoa]"), html.Br(), quando], className="cia-ia-quando"),
+                html.Span(["conectada por ", pessoa or _falta("[nome]"), html.Br(), quando], className="cia-ia-quando"),
             ],
             className="cia-ia",
         )
@@ -599,6 +601,7 @@ def _ias(dados: Leituras) -> list[Any]:
     if dados.chamadas.estado is Estado.INDISPONIVEL:
         return [linha(_falta("[nome da IA]"), "pelo MCP", _falta("[dd/mm] às [hh:mm]"))]
     primeiras = (dados.chamadas.valor.primeira_de if dados.chamadas.valor else {}) or {}
+    quem_conectou = dados.chamadas.valor.quem_conectou if dados.chamadas.valor else {}
     if not primeiras:
         return [html.Li(f"Nenhuma IA chamou o Visor nos últimos {fontes.DIAS_DO_REGISTRO} dias.", className="cia-vazio")]
     guardado_desde = fontes.primeiro_dia_nos_logs(dados.agora)
@@ -609,7 +612,9 @@ def _ias(dados: Leituras) -> list[Any]:
         quando = primeira.astimezone(FUSO)
         # A primeira chamada no primeiro dia que o log guarda pode ser só a mais antiga que sobrou: sem a data.
         texto_quando: Any = _falta("[dd/mm] às [hh:mm]") if quando.date() <= guardado_desde else f"{quando:%d/%m} às {quando:%H:%M}"
-        itens.append(linha(nome if nome else _falta("[nome da IA]"), onde, texto_quando))
+        # Sem a data certa da primeira chamada, também não se sabe quem a fez.
+        pessoa = quem_conectou.get(programa, "") if isinstance(texto_quando, str) else ""
+        itens.append(linha(nome if nome else _falta("[nome da IA]"), onde, texto_quando, pessoa))
     return itens
 
 
@@ -640,7 +645,7 @@ def _ultimas(dados: Leituras) -> html.Section:
                 [
                     html.Td(_falta("[dd/mm]"), className="cia-mono"),
                     html.Td(_falta("[hh:mm]"), className="cia-mono"),
-                    html.Td(_falta("[pessoa]")),
+                    html.Td(_falta("[nome]")),
                     html.Td(_falta("[IA]")),
                     html.Td(_falta("[ferramenta]")),
                     html.Td(_falta("[resultado]")),
@@ -660,7 +665,7 @@ def _ultimas(dados: Leituras) -> html.Section:
                     [
                         html.Td(f"{quando:%d/%m}", className="cia-mono"),
                         html.Td(f"{quando:%H:%M}", className="cia-mono"),
-                        html.Td(_falta("[pessoa]")),
+                        html.Td(c.nome or c.email or _falta("[nome]"), className="cia-quem"),
                         html.Td(nome if nome else _falta("[IA]"), className="cia-ia-col"),
                         html.Td(html.Code(c.ferramenta)),
                         html.Td(texto, className=f"cia-resultado tom-cia-{tom}"),

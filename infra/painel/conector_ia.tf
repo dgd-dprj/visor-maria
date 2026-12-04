@@ -38,11 +38,12 @@ resource "aws_cognito_user_pool_client" "ia" {
   supported_identity_providers         = ["Google"]
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email"] # só o e-mail, como o login das telas
-  callback_urls                        = local.retornos_da_ia
-  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
-  prevent_user_existence_errors        = "ENABLED"
-  enable_token_revocation              = true
+  # O email, como o login das telas, e o nome (profile), para a tela Conectores de IA mostrar quem chamou (04/12).
+  allowed_oauth_scopes          = ["openid", "email", "profile"]
+  callback_urls                 = local.retornos_da_ia
+  explicit_auth_flows           = ["ALLOW_REFRESH_TOKEN_AUTH"]
+  prevent_user_existence_errors = "ENABLED"
+  enable_token_revocation       = true
 
   # A IA renova o token sozinha; depois de 8 horas, o mesmo prazo do login das telas, entra de novo.
   access_token_validity  = 1
@@ -63,6 +64,8 @@ resource "aws_ssm_parameter" "conector_ia" {
     emissor  = "https://cognito-idp.us-east-1.amazonaws.com/${var.grupo_de_usuarios}"
     cliente  = aws_cognito_user_pool_client.ia.id
     retornos = local.retornos_da_ia
+    # O painel só anuncia os escopos que o cliente aceita: com este campo, o login das IAs pede o nome.
+    escopos = aws_cognito_user_pool_client.ia.allowed_oauth_scopes
   })
 }
 

@@ -2791,6 +2791,7 @@ span.sis-zona { cursor: default; }
 .cia-aviso { margin: 0; font-size: 13px; line-height: 1.5; color: #5c4a1e; background: #fdf4e3; border-radius: 10px; padding: 8px 12px; }
 .cia-mono { font-family: var(--fonte-mono); font-size: 13px; }
 .cia-ia-col { font-weight: 600; }
+.cia-quem { overflow-wrap: anywhere; }
 .cia-resultado { font-weight: 600; }
 .tom-cia-bom { color: #114e2f; }
 .tom-cia-ruim { color: #8c1d18; }

@@ -519,14 +519,17 @@ def fonte_acessos() -> Fonte:
 
 
 CHAMADAS_DA_IA_NA_TELA = 20
-# O programa de uma chamada que não disse qual é (ou de antes de 03/12, quando o log não o guardava).
+# O programa de uma chamada que não disse qual é.
 SEM_PROGRAMA = "desconhecido"
+# As chamadas de antes de o log guardar o programa (03/12) vieram do Claude: o login do conector só
+# aceitava as voltas do claude.ai e do Claude Code. Sem dizer qual dos dois.
+PROGRAMA_DAS_ANTIGAS = "claude"
 
 
 def fonte_chamadas_da_ia() -> Fonte:
     return Fonte(
         curto="log do Visor",
-        nome=f"As {CHAMADAS_DA_IA_NA_TELA} chamadas mais novas do conector de IA e a primeira de cada programa, nos últimos {DIAS_DO_REGISTRO} dias; sem dizer quem chamou",
+        nome=f"As {CHAMADAS_DA_IA_NA_TELA} chamadas mais novas do conector de IA e a primeira de cada programa, nos últimos {DIAS_DO_REGISTRO} dias, com o nome ou o email de quem chamou (desde 04/12)",
         identificador=f"{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas visor_acesso evento=ia_chamada",
         atraso="segundos",
     )
