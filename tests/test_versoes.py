@@ -71,7 +71,7 @@ def test_o_mes_mostra_as_5_mais_recentes() -> None:
     lista = dados.do_mes.valor or []
     texto = " ".join(_textos(versoes.publicacoes(dados, Escolha())))
     if len(lista) > versoes.NA_LISTA:
-        assert f"As {versoes.NA_LISTA} mais recentes do mês, de {len(lista)}." in texto
+        assert f"As {versoes.NA_LISTA} mais recentes do mês. As outras {len(lista) - versoes.NA_LISTA} estão no histórico completo." in texto
     assert texto.count("#") == min(len(lista), versoes.NA_LISTA)
 
 
