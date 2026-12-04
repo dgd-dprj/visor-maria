@@ -37,10 +37,22 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 # A Skills do canvas (03/12) filtra pelo período, pelo grupo, pelo tipo e pela situação, sem dia.
 # A Conectores de IA do canvas (03/12) só usa o período, na coluna das chamadas de cada ferramenta.
 # A Acessos e mudanças do canvas (04/12) só escolhe o mês das mudanças, o papel e a aplicação.
+# A Versões e publicações do canvas (04/12) tem o próprio dia: as colunas do mês, clicáveis.
 COM_FILTRO_DE_DIA = [
     nome
     for nome, _, _ in TELAS
-    if nome not in ("Custos da Aplicação", "Custos", "Sistema", "Credencial do Verde", "Alertas", "Skills", "Conectores de IA", "Acessos e mudanças")
+    if nome
+    not in (
+        "Custos da Aplicação",
+        "Custos",
+        "Sistema",
+        "Credencial do Verde",
+        "Alertas",
+        "Skills",
+        "Conectores de IA",
+        "Acessos e mudanças",
+        "Versões e publicações",
+    )
 ]
 # A Visão geral do canvas não tem gráfico (01/12): o dia chega pelo período ou pelo link com ?dia=.
 # A Por aplicação escolhe o dia pelos botões do calendário do canvas (test_por_aplicacao); a Resultados\n# escolhe trechos (semana a semana e os 3 pontos do 401), e o dia chega pelo período ou pelo ?dia=.

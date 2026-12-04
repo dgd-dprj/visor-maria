@@ -159,6 +159,7 @@ CONSULTAS: dict[str, Consulta] = {
     # A tela Custos: cada leitura do Cost Explorer custa US$ 0,01; relidas a cada 6 horas.
     "custos_da_conta": Consulta("os 13 meses até hoje", SEIS_HORAS),
     "orcamento_da_conta": Consulta("o mês corrente", SEIS_HORAS),
+    "publicacoes_da_maria": Consulta("o mês escolhido", CINCO_MINUTOS, fim_do_mes),
     "versoes": Consulta("os ramos agora, as publicações dos últimos 30 dias e os pedidos abertos", CINCO_MINUTOS),
     # Fluxos: os detalhes em 7 dias, ou no dia ou hora escolhidos.
     "conversas_por_fluxo": Consulta("os últimos 7 dias" + COM_DIA, CINCO_MINUTOS, _dia_escolhido),

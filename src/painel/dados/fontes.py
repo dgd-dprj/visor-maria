@@ -63,6 +63,7 @@ from painel.dados.modelo import (
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    PublicacaoNoMes,
     PublicacoesDoVisor,
     RecursoDaAplicacao,
     RecursosDoServico,
@@ -718,12 +719,27 @@ def fonte_orcamento_da_conta() -> Fonte:
     )
 
 
+# A rotina que diz a situação de cada ramo da Maria (tela Versões e publicações, desenho de 04/12): os
+# testes na develop, o deploy do release na staging e o deploy da produção na main.
+ROTINA_DO_RAMO = {"develop": "ci.yml", "staging": "deploy-release.yml", "main": "deploy-prod.yml"}
+
+
+def fonte_publicacoes_da_maria() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome="As publicações da Maria em produção no mês escolhido e se o deploy de cada uma deu certo",
+        identificador=f"GitHub, dgd-dprj/maria-langgraph-pp: pedidos fechados na main no mês e execuções de {ROTINA_DO_RAMO['main']} pelo commit do merge",
+        atraso="minutos",
+    )
+
+
 def fonte_versoes() -> Fonte:
     return Fonte(
         curto="GitHub",
         nome="Onde está cada versão da Maria, o que espera para subir, as publicações em produção e os pedidos abertos",
         identificador=(
-            "GitHub, dgd-dprj/maria-langgraph-pp: ramos develop, staging e main; comparação staging...develop e main...staging; "
+            "GitHub, dgd-dprj/maria-langgraph-pp: ramos develop, staging e main, o pedido de cada um e a situação de "
+            f"{', '.join(ROTINA_DO_RAMO.values())}; comparação staging...develop e main...staging; "
             "pedidos de mudança fechados na main (30 dias) e abertos"
         ),
         atraso="minutos",
@@ -1129,6 +1145,8 @@ class FonteDeDados(Protocol):
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]: ...
 
     def versoes(self) -> Leitura[Versoes]: ...
+
+    def publicacoes_da_maria(self, mes: date) -> Leitura[list[PublicacaoNoMes]]: ...
 
     def gasto_da_conta(self) -> Leitura[GastoDaConta]: ...
 
