@@ -144,6 +144,16 @@ CONSULTAS: dict[str, Consulta] = {
     "acessos": Consulta("os 30 dias até agora, por dia", CINCO_MINUTOS),
     "chamadas_da_ia": Consulta("os 30 dias até agora: as chamadas mais novas e a primeira de cada programa", UM_MINUTO),
     "mudancas_nas_aplicacoes": Consulta("os pedidos que entraram na main nos últimos 30 dias", CINCO_MINUTOS),
+    # Acessos e mudanças (04/12). O mês que já passou fecha no fim dele; o CloudTrail é de graça,
+    # mas aceita só 2 pedidos por segundo: o mês corrente é relido a cada 15 minutos.
+    "acessos_com_quem": Consulta("os 30 dias até agora", CINCO_MINUTOS),
+    "pessoas_com_acesso": Consulta("agora", CINCO_MINUTOS),
+    "pedidos_do_mes": Consulta("o mês escolhido", CINCO_MINUTOS, fim_do_mes),
+    "mudancas_na_conta": Consulta("o mês escolhido, dentro dos 90 dias do CloudTrail", QUINZE_MINUTOS, fim_do_mes),
+    "maquina_do_visor": Consulta("agora", UM_MINUTO),
+    "publicacoes_do_visor": Consulta("as publicações dos últimos 30 dias", CINCO_MINUTOS),
+    "leituras_com_falha": Consulta("as últimas 24 horas", CINCO_MINUTOS),
+    "orcamento_do_visor": Consulta("o mês corrente", SEIS_HORAS),
     "grupos_de_log": Consulta("agora", UMA_HORA),
     "gasto_da_conta": Consulta("o mês corrente e o anterior", SEIS_HORAS),
     # A tela Custos: cada leitura do Cost Explorer custa US$ 0,01; relidas a cada 6 horas.

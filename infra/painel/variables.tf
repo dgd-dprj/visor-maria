@@ -121,3 +121,12 @@ variable "hora_de_ligar" {
   default     = "0 8 * * ? *"
 }
 
+variable "emails_da_administracao" {
+  description = "Primeira versão da lista da administração do Visor (quem vê, na tela Acessos e mudanças, as pessoas e os emails recusados; decisão de 04/12: a Nicole e o Ícaro). Depois do primeiro apply, é editada no Parameter Store (/visor-maria/emails-administracao). Fica no *.auto.tfvars local: o repositório é público."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.emails_da_administracao) > 0 && alltrue([for e in var.emails_da_administracao : can(regex("^[^@,\\s]+@[^@,\\s]+\\.[^@,\\s]+$", e))])
+    error_message = "Informe pelo menos um email, sem vírgula nem espaço dentro dele."
+  }
+}

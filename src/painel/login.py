@@ -12,7 +12,12 @@ Parameter Store. A lista é lida de novo a cada minuto e conferida em toda requi
 um e-mail dela fecha o painel para aquela pessoa em até um minuto, sem esperar o login vencer.
 
 Fechado por padrão: se a configuração ou a lista não puderem ser lidas, o painel responde 503
-e não abre. Nada aqui grava o e-mail em log.
+e não abre.
+
+O login vale 8 horas contadas da entrada (`DURACAO_DO_LOGIN`), e não da última tela aberta: depois
+disso a pessoa entra de novo. Desde 04/12, o e-mail vai ao log só na linha `visor_quem` (entrada
+aceita ou recusada, sessão expirada e tela aberta), que só a tela Acessos e mudanças lê, para a
+administração. A linha `visor_acesso` continua sem identificar ninguém.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -49,6 +55,22 @@ def registrar_acesso(evento: str, detalhe: str = "") -> None:
     """Uma linha no log do Visor: `visor_acesso evento=entrada_aceita detalhe=`. Sem identificar ninguém.
     Como aviso, e não informação: o Visor não configura o nível do log, e só aviso chega ao grupo dele."""
     registro.warning("%s evento=%s detalhe=%s", MARCA_DO_ACESSO, evento, detalhe)
+
+
+# Decisão de 04/12 (tela Acessos e mudanças, "como no desenho"): uma segunda linha, separada, com quem foi,
+# que só a administração vê. A linha `visor_acesso` continua igual e anônima, para as contagens das outras telas.
+MARCA_DE_QUEM = "visor_quem"
+# O email só entra no log com o formato de email e sem espaço, para não quebrar os campos da linha.
+_EMAIL_NO_REGISTRO = re.compile(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}")
+_CAMPO_NO_REGISTRO = re.compile(r"[^A-Za-z0-9_/.:-]")
+
+
+def registrar_quem(evento: str, detalhe: str, papel: str, email: str) -> None:
+    """`visor_quem evento=tela_aberta detalhe=/custos papel=gestao email=pessoa@exemplo.org`."""
+    email = email.strip().lower()
+    email = email if _EMAIL_NO_REGISTRO.fullmatch(email) else ""
+    detalhe, papel = _CAMPO_NO_REGISTRO.sub("", detalhe)[:120], _CAMPO_NO_REGISTRO.sub("", papel)[:20]
+    registro.warning("%s evento=%s detalhe=%s papel=%s email=%s", MARCA_DE_QUEM, evento, detalhe, papel, email)
 
 
 PARAMETRO_DA_CONFIGURACAO = "/visor-maria/login"
@@ -406,6 +428,18 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
                 volta = caminho + (f"?{request.query_string.decode('utf-8', 'replace')}" if request.query_string else "")
                 return redirect("/login?" + urllib.parse.urlencode({"volta": volta}))
             return Response("Faça o login de novo: recarregue a página.", status=401, mimetype="text/plain")
+        entrou_em = session.get("entrou_em")
+        if not isinstance(entrou_em, (int, float)):
+            # Sessão de antes desta regra: a conta começa agora.
+            session["entrou_em"] = time.time()
+        elif time.time() - entrou_em > DURACAO_DO_LOGIN.total_seconds():
+            registrar_acesso("sessao_expirada")
+            registrar_quem("sessao_expirada", "", "", email)
+            session.clear()
+            if request.method == "GET" and not caminho.startswith("/_dash"):
+                volta = caminho + (f"?{request.query_string.decode('utf-8', 'replace')}" if request.query_string else "")
+                return redirect("/login?" + urllib.parse.urlencode({"volta": volta}))
+            return Response("O login venceu: recarregue a página para entrar de novo.", status=401, mimetype="text/plain")
         try:
             lista = leitor.emails_com_acesso()
         except FalhaDoLogin as erro:
@@ -472,14 +506,18 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
         verificado = usuario.get("email_verified") in (True, "true", "True")
         if not email or not verificado:
             registrar_acesso("entrada_recusada", "sem_email_confirmado")
+            registrar_quem("entrada_recusada", "sem_email_confirmado", "", email)
             return _pagina("Login não concluído", "A conta do Google não tem um e-mail confirmado.", ("/sair", "Entrar com outra conta"), 403)
         if email not in lista:
             registrar_acesso("entrada_recusada", "fora_da_lista")
+            registrar_quem("entrada_recusada", "fora_da_lista", "", email)
             return _sem_acesso(email)
         registrar_acesso("entrada_aceita")
+        registrar_quem("entrada_aceita", "", "", email)
         session.clear()
         session.permanent = True
         session["email"] = email
+        session["entrou_em"] = time.time()
         return redirect(_caminho_seguro(str(pendente.get("volta", "/"))))
 
     @servidor.route("/sair")

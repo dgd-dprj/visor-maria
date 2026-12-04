@@ -2,6 +2,38 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-04: Acessos e mudanças mostra quem entrou, só para a administração
+
+**Decisão (Nicole), "como no desenho".** O log do Visor passa a guardar quem entrou (o email), as
+telas que cada pessoa abriu e o email inteiro das entradas recusadas. Só a administração vê isso,
+numa lista nova, `/visor-maria/emails-administracao` (a Nicole e o Ícaro). Muda o registro anônimo
+de 30/11 para as telas e as entradas; vale a partir das próximas entradas.
+
+**Como.** Uma linha separada, `visor_quem evento detalhe papel email`, ao lado da `visor_acesso`,
+que continua igual e anônima (as contagens das outras telas não mudam). Só a tela Acessos e
+mudanças lê a linha nova, e só para quem está na lista da administração; quem não está vê os
+cartões, Como o Visor está, O que mudou e as contagens das recusas, sem pessoa nem email. Enquanto
+a lista não existe (antes do apply do Ícaro), ninguém vê as pessoas.
+
+**O login vence 8 horas depois da entrada.** Antes, o cookie de 8 horas se renovava a cada tela,
+e a sessão só acabava com o reinício diário. Agora a sessão guarda a hora da entrada e, depois de 8
+horas, manda entrar de novo e registra "sessão expirada" (um dos três motivos do desenho).
+
+**O que mudou** junta os pedidos que entraram na main (GitHub) e as mudanças de permissão, segredo,
+parâmetro e login na conta, pelo CloudTrail (90 dias, de graça; só o nome do que mudou, nunca o
+valor). As escritas do papel do GitHub Actions aparecem como "rotina automática". Quem fez vira o
+primeiro nome; o email do usuário do IAM não sai da leitura.
+
+**Fora do desenho, e por quê.** O link "Tabela inteira" ficou de fora: a tela dele não foi
+desenhada. A nota "O papel fica junto do e-mail, na lista de acesso do login" e os textos dos papéis
+diziam mais do que o Visor faz; ficaram com o que o papel muda hoje. "Cerca de US$ 0,50 por mês" no
+quadro do Cost Explorer virou o gasto real do Cost Explorer no mês. A Pessoa aparece pelo email: o
+login das telas não pede o nome.
+
+**Custo.** O CloudTrail não cobra a leitura dos eventos de gestão. O Logs Insights varre o grupo do
+Visor, que é pequeno, com cache de 5 minutos. Precisa do apply do Ícaro (`infra/painel/governanca.tf`:
+a lista, a leitura dela, `cloudtrail:LookupEvents` e `ec2:DescribeInstances`).
+
 ## 2026-12-04: a tela Conectores de IA mostra quem chamou
 
 **Decisão (Nicole).** "Quem" nas últimas chamadas e "conectada por" nas IAs conectadas mostram o

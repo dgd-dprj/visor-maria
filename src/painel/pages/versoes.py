@@ -24,13 +24,23 @@ from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_font
 from painel.componentes.cabecalho import cabecalho
 from painel.componentes.formato import numero, sem_hifen
 from painel.dados import obter_fonte
-from painel.dados.fontes import DIAS_DO_REGISTRO
+from painel.dados.fontes import DIAS_DO_REGISTRO, REPOSITORIOS
 from painel.dados.modelo import FUSO, Estado, Leitura, Versoes
 from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path="/versoes", name="Versões e publicações", order=20, title="Versões e publicações · Visor")
 
 TELA = "versoes"
+# De onde vêm os dados de cada quadro, para a seta do pé (pedido de 04/12).
+REPOSITORIO = REPOSITORIOS["Maria"]
+
+
+def _de(*passos: str) -> list[Any]:
+    """O caminho escrito no pé do quadro, depois de GitHub: o repositório e o que foi lido."""
+    return [html.Code(REPOSITORIO), *passos]
+
+
+PEDIDOS_NA_MAIN = "pedidos que entraram na main"
 filtro_de_dia.registrar(TELA, "A lista de publicações passa a ser só daquele dia.", "Os ramos e os pedidos abertos seguem com agora.")
 # Um pedido aberto há mais que isto pede atenção: ficou parado.
 PARADO = timedelta(days=14)
@@ -65,13 +75,13 @@ def _indicadores(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
         return html.Section([html.Div([aviso, nota_de_fonte([leitura], agora)], className="app-numero-caixa")], className="app-numeros")
     ultima = v.publicacoes[0] if v.publicacoes else None
 
-    def cartao(titulo: str, valor: str, nota: Any, tom: str) -> html.Div:
+    def cartao(titulo: str, valor: str, nota: Any, tom: str, origem: str = PEDIDOS_NA_MAIN) -> html.Div:
         return html.Div(
             [
                 html.Span(titulo, className="porapp-medidor-titulo"),
                 html.Span(valor, className=f"app-numero tom-{tom}"),
                 html.Span(nota, className="porapp-nota"),
-                nota_de_fonte([leitura], agora),
+                nota_de_fonte([leitura], agora, _de(origem)),
             ],
             className="app-numero-caixa",
         )
@@ -81,7 +91,8 @@ def _indicadores(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
             cartao(
                 "ÚLTIMA PUBLICAÇÃO EM PRODUÇÃO",
                 f"{ultima.quando:%d/%m}" if ultima else "nenhuma",
-                f"às {ultima.quando:%H:%M}, #{ultima.numero}" if ultima else f"nos últimos {DIAS_DO_REGISTRO} dias",
+                # Qual projeto foi publicado (pedido de 04/12), sem a hora nem o número do pedido.
+                ["da Maria (", html.Code(REPOSITORIO), ")"] if ultima else ["da Maria (", html.Code(REPOSITORIO), f"), nos últimos {DIAS_DO_REGISTRO} dias"],
                 "bom",
             ),
             cartao(
@@ -89,12 +100,14 @@ def _indicadores(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
                 numero(v.para_qa),
                 "mudança na develop" if v.para_qa == 1 else "mudanças na develop",
                 "atencao" if v.para_qa else "bom",
+                "comparação da staging com a develop",
             ),
             cartao(
                 "ESPERANDO PARA IR À PRODUÇÃO",
                 numero(v.para_producao),
                 "QA e produção estão iguais" if not v.para_producao else ("mudança na QA" if v.para_producao == 1 else "mudanças na QA"),
                 "atencao" if v.para_producao else "bom",
+                "comparação da main com a staging",
             ),
             cartao(f"PUBLICAÇÕES EM {DIAS_DO_REGISTRO} DIAS", numero(len(v.publicacoes)), "pedidos que entraram na produção", "azul"),
         ],
@@ -106,7 +119,14 @@ def _indicadores(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
 def _trilha(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
     v = leitura.valor
     if leitura.estado is not Estado.OK or v is None:
-        return quadro("Onde está cada versão", html.P("Sem a leitura do GitHub agora.", className="texto-aviso"), [leitura], agora, classe="porapp-quadro")
+        return quadro(
+            "Onde está cada versão",
+            html.P("Sem a leitura do GitHub agora.", className="texto-aviso"),
+            [leitura],
+            agora,
+            classe="porapp-quadro",
+            origem=_de("último commit de cada ramo"),
+        )
     esperando = {"staging": v.para_qa, "main": v.para_producao}
     pecas: list[Any] = []
     for ambiente in v.ambientes:
@@ -126,7 +146,13 @@ def _trilha(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
             )
         )
     return quadro(
-        "Onde está cada versão", html.Div(pecas, className="versoes-trilha"), [leitura], agora, lateral="do desenvolvimento à produção", classe="porapp-quadro"
+        "Onde está cada versão",
+        html.Div(pecas, className="versoes-trilha"),
+        [leitura],
+        agora,
+        lateral="do desenvolvimento à produção",
+        classe="porapp-quadro",
+        origem=_de("último commit de cada ramo"),
     )
 
 
@@ -172,16 +198,24 @@ def _publicacoes(leitura: Leitura[Versoes], agora: datetime, escolhido: date | N
         html.P("Cada barra é um dia com publicação. Clique num dia para ver só as publicações dele.", className="porapp-nota"),
         html.Ol(itens, className="versoes-publicacoes") if isinstance(itens, list) else itens,
     ]
-    lateral = f"{numero(len(lista))} em {escolhido:%d/%m}" if escolhido else f"{numero(len(publicacoes))} em {DIAS_DO_REGISTRO} dias"
-    return quadro("Publicações em produção", corpo, [leitura], agora, lateral=html.Span(lateral, className="porapp-total"), classe="porapp-quadro")
+    # Sem o total ao lado do título (pedido de 04/12): o cartão de cima já conta as publicações.
+    return quadro("Publicações em produção", corpo, [leitura], agora, classe="porapp-quadro", origem=_de(PEDIDOS_NA_MAIN))
 
 
 def _abertos(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
     v = leitura.valor
     if leitura.estado is not Estado.OK or v is None:
-        return quadro("Pedidos abertos", html.P("Sem a leitura do GitHub agora.", className="texto-aviso"), [leitura], agora, classe="porapp-quadro")
+        return quadro(
+            "Pedidos abertos",
+            html.P("Sem a leitura do GitHub agora.", className="texto-aviso"),
+            [leitura],
+            agora,
+            classe="porapp-quadro",
+            origem=_de("pedidos abertos"),
+        )
     if not v.abertos:
-        return quadro("Pedidos abertos", html.P("Nenhum pedido de mudança aberto.", className="texto-vazio"), [leitura], agora, classe="porapp-quadro")
+        vazio = html.P(["Nenhum pedido de mudança aberto agora em ", html.Code(REPOSITORIO), "."], className="texto-vazio")
+        return quadro("Pedidos abertos", vazio, [leitura], agora, classe="porapp-quadro", origem=_de("pedidos abertos"))
     itens = []
     for p in sorted(v.abertos, key=lambda x: x.aberto_em):
         dias = (agora - p.aberto_em).days
@@ -206,7 +240,13 @@ def _abertos(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
         )
     nota = html.P(f"Em vermelho, aberto há mais de {PARADO.days} dias: parado, pede uma decisão.", className="porapp-nota")
     return quadro(
-        "Pedidos abertos", [html.Ul(itens, className="versoes-abertos"), nota], [leitura], agora, lateral="do mais antigo ao mais novo", classe="porapp-quadro"
+        "Pedidos abertos",
+        [html.Ul(itens, className="versoes-abertos"), nota],
+        [leitura],
+        agora,
+        lateral="do mais antigo ao mais novo",
+        classe="porapp-quadro",
+        origem=_de("pedidos abertos"),
     )
 
 
@@ -215,7 +255,15 @@ def _regras(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
         html.Ol([html.Li(r) for r in REGRAS], className="versoes-regras"),
         html.P("O caminho de toda mudança até a produção, combinado em 06/11 (#427).", className="porapp-nota"),
     ]
-    return quadro("Como uma mudança chega à produção", corpo, [leitura], agora, lateral="develop, QA e produção", classe="porapp-quadro")
+    return quadro(
+        "Como uma mudança chega à produção",
+        corpo,
+        [leitura],
+        agora,
+        lateral="develop, QA e produção",
+        classe="porapp-quadro",
+        origem=_de("ramos develop, staging e main"),
+    )
 
 
 def corpo(leitura: Leitura[Versoes], agora: datetime, escolhido: date | None = None, tema: str | None = None) -> list[Any]:

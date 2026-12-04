@@ -491,7 +491,10 @@ CONECTORES = Tela(
         "As últimas chamadas não mudam com o período: são sempre as mais novas dos últimos 30 dias.",
         "O plugin inteiro ainda não instala pelo marketplace: falta publicar o repositório dele. Só o conector já funciona.",
         "Só aparecem Claude e Claude Code: o login do conector só aceita esses dois.",
-        "O texto da tela diz que ligar, desligar e as chamadas aparecem em Acessos e mudanças, mas essa tela ainda está em breve no menu.",
+        (
+            "Ligar e desligar aparece em Acessos e mudanças, no quadro O que mudou, como uma mudança feita pelo Visor, sem dizer quem clicou. "
+            "As chamadas da IA não aparecem lá: ficam só nesta tela."
+        ),
     ),
     codigo=(
         "src/painel/pages/conectores.py (ler, _servidor, _ferramentas, _padroes, _plugin, _regras_e_ias, _ultimas, mudar_chave). "
@@ -520,7 +523,7 @@ VERSOES = Tela(
         Quadro(
             nome="Indicadores: Última publicação em produção, Esperando para ir à QA, Esperando para ir à produção e Publicações em 30 dias",
             mostra=(
-                "Quatro cartões: a data da última publicação em produção, quantas mudanças esperam para ir ao teste, "
+                "Quatro cartões: a data da última publicação da Maria em produção, com o repositório, quantas mudanças esperam para ir ao teste, "
                 "quantas esperam para ir à produção e quantas publicações houve nos últimos 30 dias."
             ),
             como_ler=(
@@ -561,7 +564,7 @@ VERSOES = Tela(
             ),
             como_ler=(
                 "Clique numa barra para ver só as publicações daquele dia; clicar de novo na mesma barra, ou em Tirar o filtro, volta aos 30 dias. "
-                "O total no canto do quadro acompanha o filtro."
+                "O pé do quadro escreve de onde vêm os dados, com setas: GitHub, o repositório da Maria e os pedidos que entraram na main."
             ),
             de_onde="Do GitHub: os pedidos de mudança fechados com merge na main nos últimos 30 dias. O título aparece sem o código de emoji do começo.",
             por_dentro=(
@@ -574,7 +577,10 @@ VERSOES = Tela(
             nome="Pedidos abertos",
             mostra="Os pedidos de mudança ainda abertos, do mais antigo ao mais novo: há quantos dias, título, número, para qual ramo e quando foi aberto.",
             como_ler=("Em vermelho, aberto há mais de 14 dias: parado, pede uma decisão. Este quadro é sempre de agora e não muda com o filtro de dia."),
-            de_onde="Do GitHub: todos os pedidos abertos no repositório da Maria, para qualquer ramo.",
+            de_onde=(
+                "Do GitHub: todos os pedidos abertos no repositório da Maria, para qualquer ramo. Sem nenhum aberto, o quadro diz isso. "
+                "O pé do quadro escreve o caminho com setas: GitHub, o repositório da Maria e os pedidos abertos."
+            ),
             por_dentro="_abertos(): pulls state=open, até 50, ordenados por aberto_em; PARADO = timedelta(days=14).",
         ),
         Quadro(
@@ -688,7 +694,164 @@ VERSOES = Tela(
     apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos"),
 )
 
-TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES)
+# ── Acessos e mudanças ───────────────────────────────────────────────────────
+
+ACESSOS = Tela(
+    chave="/acessos",
+    nome="Acessos e mudanças",
+    onde_fica="No menu, na visão Técnica, o item Acessos e mudanças. No celular, o menu abre pelo botão Menu.",
+    em_uma_frase="Mostra quem entrou no Visor, quem tentou e não conseguiu, o que mudou nas aplicações no mês e como o próprio Visor está.",
+    para_quem=(
+        "Para a administração do Visor, que libera quem é da equipe e acompanha as mudanças de permissão e de segredo. "
+        "Quem não é da administração vê a tela sem as pessoas e sem os emails."
+    ),
+    quando_usar=(
+        "Quando alguém disser que não consegue entrar, quando quiser saber quem mudou uma permissão ou um segredo, "
+        "ou para conferir se o Visor está no ar, publicado e dentro do orçamento."
+    ),
+    quadros=(
+        Quadro(
+            nome="Cartões: Entraram hoje, Com acesso, Tentativas recusadas em 7 dias e Publicações em produção em 7 dias",
+            mostra=(
+                "Quatro números: quem entrou hoje, quantos emails estão na lista de acesso, quantas entradas foram recusadas "
+                "nos últimos 7 dias e quantas publicações a Maria teve na produção nos últimos 7 dias."
+            ),
+            como_ler=(
+                "Recusas que crescem de repente pedem atenção: pode ser alguém da equipe fora da lista ou alguém de fora tentando. "
+                "Um número em cinza quer dizer que a leitura não respondeu."
+            ),
+            de_onde=(
+                "Entraram hoje e as recusas vêm do log do próprio Visor; Com acesso, da lista de acesso no Parameter Store; "
+                "as publicações, dos pedidos de mudança que entraram na main da Maria, no GitHub."
+            ),
+            por_dentro=(
+                "Para a administração, Entraram hoje conta emails diferentes nas linhas visor_quem de hoje; para os outros, as entradas aceitas "
+                "na linha anônima visor_acesso. As recusas somam entrada_recusada e sessao_expirada. Com acesso só conta: os emails não saem da leitura."
+            ),
+        ),
+        Quadro(
+            nome="Filtro da tela",
+            mostra="A faixa com o papel e a aplicação escolhidos, cada um com um x para tirar, e o botão Limpar.",
+            como_ler="Sem nada escolhido, a tela mostra tudo. O filtro vale para Quem entrou e para O que mudou.",
+        ),
+        Quadro(
+            nome="Como o Visor está",
+            mostra=(
+                "Oito quadros sobre o próprio Visor: a máquina, a última publicação, as leituras com falha nas últimas 24 horas, "
+                "as telas abertas hoje, o custo do Visor no mês, o vencimento do token do GitHub, o Cost Explorer e o login."
+            ),
+            como_ler=(
+                "Ponto verde é o normal. Fundo amarelo pede atenção: máquina fora do ar, publicação que falhou, leituras com falha, "
+                "custo perto do orçamento ou token perto de vencer. Cinza é leitura que não respondeu."
+            ),
+            de_onde=(
+                "A máquina vem do EC2; as publicações e o token, do GitHub; as falhas e as telas, do log do Visor; o custo, do orçamento "
+                "visor-maria no AWS Budgets; o gasto com o Cost Explorer, da própria fatura."
+            ),
+            por_dentro=(
+                "real.maquina_do_visor (DescribeInstances pela etiqueta Name), real.publicacoes_do_visor (execuções de publicar.yml e o cabeçalho "
+                "github-authentication-token-expiration), real.leituras_com_falha (linhas leitura recusada, falhou, sem credencial e com resposta "
+                "inesperada) e real.orcamento_do_visor (DescribeBudget). O horário da máquina vem de fontes.HORA_DE_LIGAR e HORA_DE_DESLIGAR, "
+                "iguais aos de infra/painel/escala.tf."
+            ),
+        ),
+        Quadro(
+            nome="Quem entrou e onde foi",
+            mostra="Para a administração: cada pessoa que entrou, o papel dela, as telas que abriu e a última vez, nos últimos 30 dias.",
+            como_ler=("Clicar no papel filtra a tabela. Quem não é da administração vê no lugar um aviso de que essa parte é só da administração."),
+            de_onde="Do log do Visor, na linha que guarda o email, gravada a cada entrada e a cada tela aberta desde 04/12.",
+            por_dentro=(
+                "login.registrar_quem e app.registrar_a_tela gravam visor_quem evento detalhe papel email; real.acessos_com_quem agrupa por email, "
+                "papel, evento e tela. O papel é o de conector_ia.papel_na_tela: administração, Técnica ou Gestão."
+            ),
+        ),
+        Quadro(
+            nome="Papéis",
+            mostra="Os três papéis, Gestão, Técnica e Administração, com o que cada um muda hoje no Visor.",
+            como_ler="Clicar num papel filtra Quem entrou. O papel vem de listas no Parameter Store, não do login do Google.",
+        ),
+        Quadro(
+            nome="O que mudou, em todas as aplicações",
+            mostra=(
+                "As 8 mudanças mais recentes do mês escolhido: quando, a aplicação, o que mudou, quem fez e onde ficou registrado. "
+                "Em cima, o total do mês e quem fez."
+            ),
+            como_ler=(
+                "Mudança de permissão ou de segredo que ninguém da equipe reconhece pede atenção. A tela nunca mostra o valor de um segredo. "
+                "Clicar na aplicação filtra a tabela."
+            ),
+            de_onde=(
+                "Dos pedidos de mudança que entraram na main da Maria e do Visor (GitHub) e das mudanças de permissão, segredo, parâmetro e login "
+                "na conta da AWS (CloudTrail). As renovações feitas pelas rotinas aparecem com Onde igual a GitHub Actions."
+            ),
+            por_dentro=(
+                "real.pedidos_do_mes e real.mudancas_na_conta, com o mês do calendário. O CloudTrail é lido por LookupEvents, uma chamada por tipo "
+                "de evento (fontes.MUDANCAS_NO_CLOUDTRAIL), em us-east-1 e sa-east-1, só as que deram certo. Quem fez é o primeiro nome; o email "
+                "do usuário do IAM nunca sai da leitura. O CloudTrail guarda 90 dias."
+            ),
+        ),
+        Quadro(
+            nome="Entradas recusadas",
+            mostra=(
+                "A contagem dos últimos 7 dias por motivo: fora da lista, email sem confirmação no Google e sessão expirada. "
+                "Para a administração, também a tabela com o email inteiro, o dia, a hora e o motivo."
+            ),
+            como_ler=("Fora da lista com email da equipe é alguém para incluir na lista de acesso. Sessão expirada é normal: o login vale 8 horas."),
+            de_onde="Do log do Visor: a contagem pela linha sem identificação, e os emails pela linha que só a administração lê.",
+        ),
+    ),
+    tarefas=(
+        Tarefa(
+            "Ver só as mudanças do Visor",
+            ("Em O que mudou, clique em Visor na coluna Aplicação.", "Para voltar, clique de novo em Visor, no x do filtro ou em Limpar."),
+        ),
+        Tarefa(
+            "Ver as mudanças de outro mês",
+            ("Em O que mudou, abra o calendário do mês.", "Escolha o ano e o mês. O filtro da aplicação sai ao trocar o mês."),
+        ),
+        Tarefa(
+            "Liberar alguém que foi recusado",
+            (
+                "Em Entradas recusadas, confira o email e o motivo fora da lista.",
+                "Peça ao Ícaro, ou a quem cuida da lista, para incluir o email na lista de acesso do Visor, no Parameter Store.",
+            ),
+        ),
+    ),
+    perguntas=(
+        Pergunta(
+            "Por que não vejo quem entrou?",
+            "Essa parte é só da administração. Se a lista da administração ainda não existe, a tela avisa que falta o apply do Ícaro.",
+        ),
+        Pergunta(
+            "A tela mostra a senha ou o valor de um segredo?",
+            "Não. Ela mostra só o nome do que mudou e quem mudou. O CloudTrail não guarda o valor, e o Visor não lê.",
+        ),
+        Pergunta(
+            "Por que alguém aparece com sessão expirada?",
+            "O login do Visor vale 8 horas contadas da entrada. Depois disso a pessoa entra de novo, e a tela conta isso como sessão expirada.",
+        ),
+        Pergunta(
+            "Por que o mês antigo mostra poucas mudanças da conta?",
+            "O CloudTrail guarda só os últimos 90 dias. Mudanças de antes disso não aparecem; os pedidos do GitHub continuam aparecendo.",
+        ),
+    ),
+    termos=("cloudtrail", "papel", "github_actions", "orcamento", "cost_explorer", "segredo", "pull_request", "parameter_store", "cinza_sem_leitura"),
+    cuidados=(
+        "Quem entrou e as telas de cada pessoa só existem a partir de 04/12: antes disso o log não guardava quem foi.",
+        "Sem a lista da administração, ninguém vê as pessoas nem os emails, só as contagens.",
+        "A coluna Quem fez mostra o primeiro nome tirado do usuário da AWS ou do GitHub; um nome que o Visor não conhece aparece como está lá.",
+        "Ligar e desligar uma ferramenta do conector de IA aparece como mudança feita pelo Visor, sem dizer quem clicou.",
+    ),
+    codigo=(
+        "src/painel/pages/acessos.py (ler, quem_ve, monitor, mudancas, pessoas, recusas_por_motivo). Leituras: fonte.acessos, acessos_com_quem, "
+        "pessoas_com_acesso, mudancas_nas_aplicacoes, pedidos_do_mes, mudancas_na_conta, maquina_do_visor, publicacoes_do_visor, "
+        "leituras_com_falha, orcamento_do_visor e custos_da_conta. A lista da administração é conector_ia.lista_da_administracao "
+        "(/visor-maria/emails-administracao); a permissão de ler o CloudTrail e o EC2 está em infra/painel/governanca.tf."
+    ),
+    apelidos=("governança", "acessos", "mudanças", "quem entrou", "auditoria"),
+)
+
+TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS)
 
 TERMOS: dict[str, Termo] = {
     "skill": Termo(
@@ -908,6 +1071,11 @@ TERMOS: dict[str, Termo] = {
         nome="Marketplace",
         simples="Uma lista de plugins de onde o Claude instala pacotes. O do Visor depende de o repositório do plugin ser publicado.",
         tecnico="Marketplace de plugins do Claude, adicionado por repositório do GitHub (claude plugin marketplace add).",
+    ),
+    "parameter_store": Termo(
+        nome="Parameter Store",
+        simples="Um lugar da AWS que guarda configurações do Visor, como as listas de quem pode entrar, de quem é da Técnica e da administração.",
+        tecnico="AWS Systems Manager Parameter Store, em sa-east-1: /visor-maria/emails-com-acesso, emails-tecnica e emails-administracao.",
     ),
     "terraform": Termo(
         nome="Terraform",

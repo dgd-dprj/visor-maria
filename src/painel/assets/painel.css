@@ -2866,3 +2866,86 @@ span.sis-zona { cursor: default; }
 .cia-ia-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cia-ia-onde, .cia-ia-quando { font-size: 12px; color: #55605a; }
 .cia-ia-quando { text-align: right; }
+/* ── Acessos e mudanças (Governanca.dc.html, 03/12; tela de 04/12) ───────────── */
+.icone-cadeado { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4'/></svg>"); }
+.gov-tela, .gov-corpo { gap: 20px; }
+.gov-corpo { display: flex; flex-direction: column; }
+.gov-tela, .gov-corpo, .gov-corpo > *, .gov-par > *, .gov-cartoes, .gov-mons { min-width: 0; max-width: 100%; }
+.gov-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.gov-cabecalho-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gov-cabecalho .tela-nome { margin: 0; font-size: 32px; font-weight: 800; color: #114e2f; }
+.gov-cabecalho .tela-pergunta { margin: 0; font-size: 14px; color: #55605a; }
+.gov-selo { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #7a4f00; background: #fdf4e3; border: 1px solid #efd59f; border-radius: 999px; padding: 6px 12px; }
+.gov-selo .icone { width: 14px; height: 14px; }
+.gov-tela .flx-filtro { padding: 10px 12px; }
+.gov-tela .flx-filtro-rotulo { letter-spacing: 1.2px; }
+.gov-falta { color: #8a928c; }
+.gov-mono { font-family: var(--fonte-mono); font-size: 13px; }
+/* Os quatro cartões */
+.gov-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 16px; }
+.gov-cartao { background: #ffffff; border: 1px solid #e6e9e2; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gov-cartao-titulo { font-size: 13px; font-weight: 600; color: #55605a; }
+.gov-cartao-n { font-family: var(--fonte-titulo); font-size: 30px; font-weight: 800; line-height: 1.2; color: #114e2f; }
+.gov-cartao-n.gov-falta { color: #8a928c; }
+.gov-cartao-sub { font-size: 12px; color: #55605a; }
+/* Os quadros */
+.gov-quadro { overflow: visible; min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.gov-quadro-monitor, .gov-quadro-mudancas, .gov-quadro-recusadas { gap: 14px; }
+.gov-quadro-recusadas { border-radius: 20px; padding: 22px; }
+.gov-quadro h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.gov-quadro-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gov-topo-mudancas { align-items: flex-end; gap: 12px; }
+.gov-titulo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gov-sub, .gov-nota, .gov-vazio { font-size: 12px; color: #55605a; }
+.gov-vazio { font-size: 13px; margin: 0; }
+.gov-mes { display: flex; flex-direction: column; gap: 4px; }
+.gov-mes .tela-filtro-rotulo { margin: 0; }
+/* Como o Visor está */
+.gov-mons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.gov-mon { border: 1px solid #e6e9e2; background: #ffffff; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gov-mon-nome { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: #55605a; }
+.gov-ponto { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #c9cec5; }
+.gov-mon-valor { font-family: var(--fonte-mono); font-size: 18px; font-weight: 700; color: #1d2a24; overflow-wrap: anywhere; }
+.gov-mon-nota { font-size: 12px; line-height: 1.4; color: #55605a; }
+.gov-mon-ok .gov-ponto { background: #114e2f; }
+.gov-mon-ok .gov-mon-valor { color: #114e2f; }
+.gov-mon-atencao { background: #fdf4e3; border-color: #efd59f; }
+.gov-mon-atencao .gov-ponto { background: #9b8748; }
+.gov-mon-atencao .gov-mon-valor { color: #7a4f00; }
+/* Quem entrou e os papéis */
+.gov-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.gov-rolagem { overflow-x: auto; }
+.gov-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gov-tabela-quem { min-width: 300px; }
+.gov-tabela-mudancas { min-width: 760px; }
+.gov-tabela-recusadas { min-width: 560px; }
+.gov-tabela th { text-align: left; color: #55605a; font-size: 12px; font-weight: 600; padding: 8px; }
+.gov-tabela td { padding: 10px 8px; border-top: 1px solid #eef0ea; vertical-align: top; }
+.gov-tabela th:first-child, .gov-tabela td:first-child { padding-left: 0; }
+.gov-tabela code { font-family: var(--fonte-mono); font-size: 12px; color: #114e2f; background: none; padding: 0; overflow-wrap: anywhere; }
+.gov-pessoa { font-weight: 700; overflow-wrap: anywhere; }
+.gov-papel, .gov-app { font: inherit; font-size: 13px; font-weight: 600; color: #114e2f; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 999px; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+.gov-app { font-weight: 700; color: #1d2a24; }
+.gov-papel.escolhido { color: #7a6a35; }
+.gov-papel.escolhido, .gov-app.escolhido { background: #f5f4e9; border-color: #9b8748; }
+.gov-papel:focus-visible, .gov-app:focus-visible, .gov-papel-item:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.gov-papeis { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.gov-papel-item { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; font: inherit; font-size: 14px; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 12px; padding: 8px 10px; cursor: pointer; color: #1d2a24; }
+.gov-papel-item.escolhido { background: #f5f4e9; border-color: #9b8748; }
+.gov-papel-texto { color: #55605a; }
+/* O que mudou */
+.gov-quando { color: #55605a; white-space: nowrap; font-size: 12px; }
+.gov-quem { font-weight: 600; white-space: nowrap; }
+.gov-onde { color: #55605a; white-space: nowrap; }
+/* Entradas recusadas */
+.gov-contagens { display: flex; flex-wrap: wrap; gap: 8px; }
+.gov-contagem { font-size: 12px; color: #55605a; border: 1px solid #e6e9e2; border-radius: 999px; padding: 3px 10px; }
+.gov-contagem strong { color: #1d2a24; }
+.gov-contagem strong.gov-falta { color: #8a928c; }
+.gov-motivo { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.gov-motivo-fora { color: #8c1d18; background: #fdeceb; }
+.gov-motivo-email { color: #7a4f00; background: #fdf4e3; }
+.gov-motivo-sessao { color: #4a524d; background: #f1f3ee; }
+/* O pé de um quadro com o caminho de onde os dados vêm, escrito com setas, sem link (04/12). */
+.fonte-seta { font-weight: 700; }
+.fonte-curta code { font-family: var(--fonte-mono); font-size: inherit; color: inherit; background: none; padding: 0; }

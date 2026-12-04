@@ -39,13 +39,18 @@ def icone(nome: str) -> html.Span:
     return html.Span(className=f"icone icone-{nome}", **aria(hidden="true"))
 
 
-def nota_de_fonte(leituras: Sequence[Leitura[Any]], agora: datetime) -> html.P:
-    """ "logs de produção, lido às 11:58", ao lado do número."""
+def nota_de_fonte(leituras: Sequence[Leitura[Any]], agora: datetime, origem: Sequence[Any] | None = None) -> html.P:
+    """ "logs de produção, lido às 11:58", ao lado do número. Com `origem`, o caminho de onde os dados
+    vêm vai escrito depois da fonte, com setas e sem link (pedido de 04/12):
+    "GitHub → dgd-dprj/maria-langgraph-pp → pedidos abertos, lido às 15:11"."""
     # "GitHub e logs de produção" e "logs de produção" viram "GitHub e logs de produção".
     curtos = list(dict.fromkeys(parte for leitura in leituras for parte in re.split(r",\s*|\s+e\s+", leitura.fonte.curto)))
     mais_antiga = min(leituras, key=lambda leitura: leitura.lido_em)
     # O nome técnico fica só na lista do pé da tela, em código: aqui é texto lido.
-    return html.P([lista(curtos), ", ", hora_da_leitura(mais_antiga.lido_em, agora)], className="fonte-curta")
+    caminho: list[Any] = [lista(curtos)]
+    for passo in origem or ():
+        caminho += [html.Span(" → ", className="fonte-seta", **aria(label="vem de")), passo]
+    return html.P([*caminho, ", ", hora_da_leitura(mais_antiga.lido_em, agora)], className="fonte-curta")
 
 
 def _problema(leituras: Sequence[Leitura[Any]]) -> Leitura[Any] | None:
@@ -111,12 +116,13 @@ def quadro(
     agora: datetime,
     lateral: Any = None,
     classe: str = "",
+    origem: Sequence[Any] | None = None,
 ) -> html.Section:
     return html.Section(
         [
             html.Header([html.H2(titulo), html.Div(lateral, className="quadro-lateral")], className="quadro-topo"),
             html.Div(corpo, className="quadro-corpo"),
-            html.Footer(nota_de_fonte(leituras, agora), className="quadro-pe"),
+            html.Footer(nota_de_fonte(leituras, agora, origem), className="quadro-pe"),
         ],
         className=f"quadro {classe}".strip(),
     )

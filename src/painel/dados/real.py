@@ -56,7 +56,9 @@ from painel.dados.modelo import (
     FUSO,
     PREFIXO_DOS_ALARMES,
     QA,
+    AcessoDeQuem,
     AcessoNoDia,
+    AcessosComQuem,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -98,20 +100,26 @@ from painel.dados.modelo import (
     HorarioDaConferencia,
     IncidenteDeCredencial,
     Leitura,
+    MaquinaDoVisor,
     MariaPorHora,
     ModulosDaMaria,
     MudancaNaAplicacao,
+    MudancaNaConta,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
     OrcamentoDaConta,
+    OrcamentoDoVisor,
     Origem,
     OrigemNaoAtendida,
     PedidoAberto,
     ProblemaNoDia,
     Publicacao,
+    PublicacaoDoVisor,
+    PublicacoesDoVisor,
     RecursoDaAplicacao,
     RecursosDoServico,
+    RecusaDeQuem,
     Renovacao,
     RequisicoesPorHora,
     RespostasComErro,
@@ -308,6 +316,7 @@ class GitHub:
     def __init__(self, repositorio: str = REPOSITORIO) -> None:
         self._repositorio = repositorio
         self._token: str | None = None
+        self.token_vence: str | None = None
         self._trava_da_chave = threading.Lock()
         self._abrir = urllib.request.build_opener(_SemAutorizacaoNoDesvio)
         # No máximo 3 pedidos ao mesmo tempo: mais que isso dispara o limite secundário do GitHub.
@@ -336,6 +345,8 @@ class GitHub:
             pedido = urllib.request.Request(endereco, headers={"Authorization": f"Bearer {self._chave()}", "Accept": "application/vnd.github+json"})
             try:
                 with self._vagas, self._abrir.open(pedido, timeout=30) as resposta:
+                    # O token de acesso fino diz quando vence em toda resposta (tela Acessos e mudanças).
+                    self.token_vence = resposta.headers.get("github-authentication-token-expiration") or self.token_vence
                     return resposta.read()  # type: ignore[no-any-return]
             except urllib.error.HTTPError as erro:
                 # 403 e 429 com limite de uso: espera o que o GitHub pedir e tenta de novo.
@@ -393,6 +404,78 @@ LINHA_DO_CONTAINER = re.compile(r"^(\S+)Z \[(prod|release)\] container novo no a
 
 def _hora_do_github(texto: str) -> datetime:
     return datetime.strptime(texto[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=UTC).astimezone(FUSO)
+
+
+# ── Acessos e mudanças: o mês e o CloudTrail ──────────────────────────────
+
+
+def _limites_do_mes(mes: date) -> tuple[datetime, datetime]:
+    """De 0h do dia 1 a 0h do dia 1 do mês seguinte, em Brasília."""
+    primeiro = mes.replace(day=1)
+    seguinte = (primeiro.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return datetime.combine(primeiro, time(), tzinfo=FUSO), datetime.combine(seguinte, time(), tzinfo=FUSO)
+
+
+# O fim do ARN de um segredo: um hífen e seis letras sorteadas pela AWS.
+_FIM_DO_SEGREDO = re.compile(r"-[A-Za-z0-9]{6}$")
+
+
+def _nome_do_recurso(texto: str) -> str:
+    """O nome curto: "arn:aws:secretsmanager:...:secret:maria/app-AbCdEf" vira "maria/app";
+    "arn:aws:iam::...:policy/x" vira "x"."""
+    if ":secret:" in texto:
+        return _FIM_DO_SEGREDO.sub("", texto.split(":secret:", 1)[1])
+    if texto.startswith("arn:"):
+        return texto.rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+    return texto
+
+
+def _quem_no_cloudtrail(identidade: dict[str, Any]) -> tuple[str, bool]:
+    """O primeiro nome de quem fez, ou o nome da rotina; e se foi uma rotina do GitHub Actions.
+    Nunca o email: o usuário do IAM da equipe tem o email como nome."""
+    tipo = identidade.get("type")
+    if tipo == "IAMUser":
+        return fontes.primeiro_nome(str(identidade.get("userName", ""))), False
+    if tipo == "AssumedRole":
+        papel = str(identidade.get("sessionContext", {}).get("sessionIssuer", {}).get("userName", ""))
+        if "github-actions" in papel:
+            return "rotina automática", True
+        if papel.startswith("AWSReservedSSO"):
+            return fontes.primeiro_nome(str(identidade.get("principalId", ""))), False
+        if papel.startswith("visor-maria-painel"):
+            return "Visor", False
+        return papel or "papel da AWS", False
+    if tipo == "Root":
+        return "conta raiz", False
+    return str(identidade.get("invokedBy") or tipo or "AWS"), False
+
+
+def _mudanca_do_cloudtrail(evento: dict[str, Any]) -> MudancaNaConta | None:
+    detalhes = json.loads(evento.get("CloudTrailEvent") or "{}")
+    if detalhes.get("errorCode"):
+        return None
+    pedido = detalhes.get("requestParameters") or {}
+    quem, rotina = _quem_no_cloudtrail(detalhes.get("userIdentity") or {})
+    if pedido.get("userName"):
+        # A política dada a uma pessoa: o nome do usuário do IAM é o email, e vira o primeiro nome.
+        recurso = fontes.primeiro_nome(str(pedido["userName"]))
+    else:
+        bruto = (
+            pedido.get("roleName")
+            or pedido.get("secretId")
+            or pedido.get("name")
+            or pedido.get("clientName")
+            or pedido.get("clientId")
+            or pedido.get("policyArn")
+            or ""
+        )
+        recurso = _nome_do_recurso(str(bruto))
+    detalhe = str(pedido.get("policyName") or "") or (
+        _nome_do_recurso(str(pedido["policyArn"])) if pedido.get("policyArn") and recurso != _nome_do_recurso(str(pedido["policyArn"])) else ""
+    )
+    quando = evento["EventTime"]
+    quando = quando.astimezone(FUSO) if isinstance(quando, datetime) else _hora_do_github(str(quando))
+    return MudancaNaConta(quando, str(evento.get("EventName") or detalhes.get("eventName", "")), recurso, detalhe, quem, rotina)
 
 
 # ── QA: o que cada rodada imprime ─────────────────────────────────────────
@@ -2017,6 +2100,181 @@ class FonteReal:
             return sorted(mudancas, key=lambda m: m.quando, reverse=True) or None
 
         return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    # ── Acessos e mudanças (04/12) ─────────────────────────────────────────
+
+    def acessos_com_quem(self) -> Leitura[AcessosComQuem]:
+        """As linhas `visor_quem` do log do Visor (login.registrar_quem): quantas vezes cada pessoa entrou
+        e abriu cada tela, e a última vez; e as entradas recusadas, uma a uma, com o email. Só a tela da
+        administração chama esta leitura."""
+
+        def gerar(agora: datetime) -> AcessosComQuem | None:
+            inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
+            formato = f'parse @message "{fontes.MARCA_DE_QUEM} evento=* detalhe=* papel=* email=*" as evento, detalhe, papel, email'
+            marca = f"filter @message like /{fontes.MARCA_DE_QUEM} evento="
+            consultas = [
+                f"{marca}(entrada_aceita|tela_aberta) / | {formato} | stats count(*) as n, max(@timestamp) as ultima by email, papel, evento, detalhe",
+                f"{marca}(entrada_recusada|sessao_expirada) / | {formato} | sort @timestamp desc | limit 200 | display @timestamp, evento, detalhe, email",
+            ]
+            feitos, recusados = (self._consultar_em(fontes.REGIAO_DO_PAINEL, [fontes.GRUPO_DO_PAINEL], inicio, agora, c, LIMITE_POR_HORA) for c in consultas)
+            acessos = tuple(
+                AcessoDeQuem(
+                    linha.get("email", "").strip(),
+                    linha.get("papel", "").strip(),
+                    linha.get("evento", "").strip(),
+                    linha.get("detalhe", "").strip(),
+                    _inteiro(linha, "n"),
+                    _instante(linha["ultima"]),
+                )
+                for linha in feitos
+                if linha.get("ultima") and linha.get("email", "").strip()
+            )
+            recusas = tuple(
+                RecusaDeQuem(
+                    _instante(linha["@timestamp"]),
+                    "sessao_expirada" if linha.get("evento", "").strip() == "sessao_expirada" else linha.get("detalhe", "").strip(),
+                    linha.get("email", "").strip(),
+                )
+                for linha in recusados
+                if linha.get("@timestamp")
+            )
+            if not acessos and not recusas:
+                return None
+            return AcessosComQuem(acessos, recusas)
+
+        return self._ler(fontes.fonte_acessos_com_quem(), gerar)
+
+    def pessoas_com_acesso(self) -> Leitura[int]:
+        """Só quantos emails a lista de acesso tem: os emails não saem desta leitura."""
+
+        def gerar(_agora: datetime) -> int | None:
+            bruto = os.environ.get("PAINEL_EMAILS_COM_ACESSO", "")
+            if not bruto.strip():
+                ssm = boto3.Session(region_name=fontes.REGIAO_DO_PAINEL).client("ssm")
+                bruto = ssm.get_parameter(Name="/visor-maria/emails-com-acesso")["Parameter"]["Value"]
+            return len({e.strip().lower() for e in str(bruto).split(",") if e.strip()})
+
+        return self._ler(fontes.fonte_pessoas_com_acesso(), gerar)
+
+    def pedidos_do_mes(self, mes: date) -> Leitura[list[MudancaNaAplicacao]]:
+        """Os pedidos que entraram na main no mês, nos repositórios das aplicações. A lista do GitHub vem
+        pela última atualização, da mais nova: quem entrou no mês foi atualizado nele ou depois, então
+        a leitura para na primeira página que já começa antes do mês."""
+
+        def gerar(_agora: datetime) -> list[MudancaNaAplicacao] | None:
+            inicio, fim = _limites_do_mes(mes)
+            mudancas = []
+            for aplicacao, repositorio in fontes.REPOSITORIOS.items():
+                github = self._github if repositorio == REPOSITORIO else GitHub(repositorio)
+                for pagina in range(1, 6):
+                    fechados = github.json(
+                        "pulls", {"state": "closed", "base": "main", "sort": "updated", "direction": "desc", "per_page": 100, "page": pagina}
+                    )
+                    for p in fechados:
+                        if p.get("merged_at") and inicio <= _hora_do_github(p["merged_at"]) < fim:
+                            mudancas.append(MudancaNaAplicacao(aplicacao, p["number"], p["title"][:160], _hora_do_github(p["merged_at"]), p["user"]["login"]))
+                    if len(fechados) < 100 or _hora_do_github(fechados[-1]["updated_at"]) < inicio:
+                        break
+            return sorted(mudancas, key=lambda m: m.quando, reverse=True) or None
+
+        return self._ler(fontes.fonte_pedidos_do_mes(), gerar)
+
+    def mudancas_na_conta(self, mes: date) -> Leitura[list[MudancaNaConta]]:
+        """As chamadas que mudam permissão, segredo, parâmetro ou login (fontes.MUDANCAS_NO_CLOUDTRAIL), no
+        mês, pelo CloudTrail. Só as que deram certo. Guarda o nome do que mudou e quem fez, nunca o valor."""
+
+        def gerar(agora: datetime) -> list[MudancaNaConta] | None:
+            inicio, fim = _limites_do_mes(mes)
+            inicio = max(inicio, agora - timedelta(days=fontes.DIAS_DO_CLOUDTRAIL) + timedelta(minutes=5))
+            fim = min(fim, agora)
+            if fim <= inicio:
+                return None
+            configuracao = Config(retries={"max_attempts": 8, "mode": "adaptive"})
+
+            def da_regiao(regiao: str) -> list[MudancaNaConta]:
+                trilha = boto3.Session(region_name=regiao).client("cloudtrail", config=configuracao)
+                achadas = []
+                for nome in fontes.MUDANCAS_NO_CLOUDTRAIL[regiao]:
+                    pedido: dict[str, Any] = {
+                        "LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": nome}],
+                        "StartTime": inicio,
+                        "EndTime": fim,
+                        "MaxResults": 50,
+                    }
+                    for _ in range(20):
+                        resposta = trilha.lookup_events(**pedido)
+                        achadas += [m for e in resposta.get("Events", []) if (m := _mudanca_do_cloudtrail(e)) is not None]
+                        if not resposta.get("NextToken"):
+                            break
+                        pedido["NextToken"] = resposta["NextToken"]
+                return achadas
+
+            with ThreadPoolExecutor(max_workers=len(fontes.MUDANCAS_NO_CLOUDTRAIL)) as grupo:
+                todas = [m for parte in grupo.map(da_regiao, fontes.MUDANCAS_NO_CLOUDTRAIL) for m in parte]
+            return sorted(todas, key=lambda m: m.quando, reverse=True) or None
+
+        return self._ler(fontes.fonte_mudancas_na_conta(), gerar)
+
+    def maquina_do_visor(self) -> Leitura[MaquinaDoVisor]:
+        def gerar(_agora: datetime) -> MaquinaDoVisor | None:
+            ec2 = boto3.Session(region_name=fontes.REGIAO_DO_PAINEL).client("ec2")
+            resposta = ec2.describe_instances(Filters=[{"Name": "tag:Name", "Values": [fontes.NOME_DA_MAQUINA]}])
+            maquinas = [i for r in resposta.get("Reservations", []) for i in r.get("Instances", []) if i.get("State", {}).get("Name") != "terminated"]
+            if not maquinas:
+                return None
+            maquina = maquinas[0]
+            return MaquinaDoVisor(maquina["State"]["Name"], maquina.get("InstanceType", ""), fontes.REGIAO_DO_PAINEL)
+
+        return self._ler(fontes.fonte_maquina_do_visor(), gerar)
+
+    def publicacoes_do_visor(self) -> Leitura[PublicacoesDoVisor]:
+        def gerar(agora: datetime) -> PublicacoesDoVisor | None:
+            github = GitHub(fontes.REPOSITORIOS["Visor"])
+            desde = agora.astimezone(FUSO).date() - timedelta(days=fontes.DIAS_DO_REGISTRO)
+            execucoes = []
+            for e in github.execucoes(fontes.ROTINA_DE_PUBLICACAO, desde):
+                if not e.get("created_at"):
+                    continue
+                conclusao = e.get("conclusion")
+                deu_certo = None if e.get("status") != "completed" else conclusao == "success"
+                titulo = str((e.get("head_commit") or {}).get("message") or "").splitlines()[:1]
+                numero = re.search(r"\(#(\d+)\)", titulo[0]) if titulo else None
+                execucoes.append(PublicacaoDoVisor(_hora_do_github(e["created_at"]), deu_certo, int(numero.group(1)) if numero else None))
+            vence = None
+            if github.token_vence:
+                try:
+                    vence = date.fromisoformat(github.token_vence.strip()[:10])
+                except ValueError:
+                    vence = None
+            if not execucoes and vence is None:
+                return None
+            return PublicacoesDoVisor(tuple(sorted(execucoes, key=lambda p: p.quando, reverse=True)), vence)
+
+        return self._ler(fontes.fonte_publicacoes_do_visor(), gerar)
+
+    def leituras_com_falha(self) -> Leitura[int]:
+        def gerar(agora: datetime) -> int | None:
+            linhas = self._consultar_em(
+                fontes.REGIAO_DO_PAINEL,
+                [fontes.GRUPO_DO_PAINEL],
+                agora - timedelta(hours=24),
+                agora,
+                "filter @message like /leitura (recusada|falhou|sem credencial da AWS|com resposta inesperada):/ | stats count(*) as n",
+            )
+            return sum(_inteiro(linha, "n") for linha in linhas)
+
+        return self._ler(fontes.fonte_leituras_com_falha(), gerar)
+
+    def orcamento_do_visor(self) -> Leitura[OrcamentoDoVisor]:
+        def gerar(_agora: datetime) -> OrcamentoDoVisor | None:
+            sessao = boto3.Session(region_name=fontes.REGIAO_GLOBAL)
+            conta = sessao.client("sts").get_caller_identity()["Account"]
+            orcamento = sessao.client("budgets").describe_budget(AccountId=conta, BudgetName=fontes.ORCAMENTO_DO_VISOR)["Budget"]
+            limite = float(orcamento["BudgetLimit"]["Amount"])
+            gasto = float(orcamento.get("CalculatedSpend", {}).get("ActualSpend", {}).get("Amount", 0.0))
+            return OrcamentoDoVisor(orcamento["BudgetName"], limite, gasto)
+
+        return self._ler(fontes.fonte_orcamento_do_visor(), gerar)
 
     def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]:
         def gerar(_agora: datetime) -> list[GrupoDeLog] | None:
