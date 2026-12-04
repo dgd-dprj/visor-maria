@@ -104,7 +104,8 @@ def test_tela_que_nao_existe() -> None:
     assert guia.achar_tela("tela que não existe") is None
     # "ia" (o Observatório) não acha por pedaço de palavra: "dia" não é "ia".
     assert guia.achar_tela("Relatório do dia") is None
-    assert guia.achar_tela("/ia") is not None and guia.achar_tela("/ia").nome == "Observatório da IA"
+    observatorio = guia.achar_tela("/ia")
+    assert observatorio is not None and observatorio.nome == "Observatório da IA"
     with pytest.raises(ferramentas_ia.ArgumentoInvalido, match="Fluxos"):
         ferramentas_ia.guia_do_visor(ferramentas_ia.PedidoDoGuia("tela que não existe", "simples", None))
 
