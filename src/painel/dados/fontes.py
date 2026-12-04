@@ -638,7 +638,7 @@ def fonte_maquina_do_visor() -> Fonte:
     return Fonte(
         curto="EC2",
         nome="A máquina do Visor: se está no ar, o tipo e a região",
-        identificador=f"EC2 DescribeInstances em {REGIAO_DO_PAINEL}, instância com o nome {NOME_DA_MAQUINA}",
+        identificador=f"metadados da própria instância (IMDSv2: instance-type e placement/region); fora dela, EC2 DescribeInstances em {REGIAO_DO_PAINEL}, instância {NOME_DA_MAQUINA}",
         atraso="na hora",
     )
 
