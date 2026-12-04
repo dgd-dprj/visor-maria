@@ -93,6 +93,7 @@ from painel.dados.modelo import (
     ProblemaNoDia,
     Publicacao,
     PublicacaoDoVisor,
+    PublicacaoNoMes,
     PublicacoesDoVisor,
     RecursoDaAplicacao,
     RecursosDoServico,
@@ -1103,9 +1104,30 @@ class FonteSimulada:
                     em(0, 14),
                     "Pessoa presa vai ao atendimento humano quando o processo não é da pessoa do RG",
                     "pessoaum",
+                    situacao="ok",
                 ),
-                VersaoNoAmbiente("QA (homologação)", "staging", "2c1def7", em(4, 12), "Merge da develop na staging", "pessoadois"),
-                VersaoNoAmbiente("Produção", "main", "d05dab6", em(4, 12), "Merge da staging na main", "pessoadois"),
+                VersaoNoAmbiente(
+                    "QA (homologação)",
+                    "staging",
+                    "2c1def7",
+                    em(4, 12),
+                    "Merge pull request #627 from dgd-dprj/develop",
+                    "pessoadois",
+                    627,
+                    "Promove a develop para a staging",
+                    "ok",
+                ),
+                VersaoNoAmbiente(
+                    "Produção",
+                    "main",
+                    "d05dab6",
+                    em(4, 12),
+                    "Merge pull request #628 from dgd-dprj/staging",
+                    "pessoadois",
+                    628,
+                    "Promove a staging para a main",
+                    "ok",
+                ),
             )
             publicacoes = (
                 Publicacao(557, "Versões dos fluxos e atalho de palavras curtas", em(4, 12), "pessoadois"),
@@ -1119,6 +1141,23 @@ class FonteSimulada:
             return Versoes(ambientes, 1, 0, publicacoes, abertos)
 
         return self._ler(fontes.fonte_versoes(), gerar)
+
+    def publicacoes_da_maria(self, mes: date) -> Leitura[list[PublicacaoNoMes]]:
+        def gerar(momento: datetime) -> list[PublicacaoNoMes] | None:
+            ultimo = (
+                momento.date()
+                if (mes.year, mes.month) == (momento.year, momento.month)
+                else (mes.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+            )
+            dias = [d for d in (1, 4, 4, 9, 13, 18, 18, 18, 22, 27) if d <= ultimo.day]
+            return [
+                PublicacaoNoMes(
+                    600 - i, f"Publicação simulada {i + 1}", datetime(mes.year, mes.month, d, 10 + i % 8, 5, tzinfo=momento.tzinfo), "pessoadois", i != 3
+                )
+                for i, d in enumerate(sorted(dias, reverse=True))
+            ] or None
+
+        return self._ler(fontes.fonte_publicacoes_da_maria(), gerar)
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]:
         return self._ler(

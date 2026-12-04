@@ -116,6 +116,7 @@ from painel.dados.modelo import (
     ProblemaNoDia,
     Publicacao,
     PublicacaoDoVisor,
+    PublicacaoNoMes,
     PublicacoesDoVisor,
     RecursoDaAplicacao,
     RecursosDoServico,
@@ -2425,8 +2426,23 @@ class FonteReal:
                 commit = self._github.json(f"branches/{ramo}")["commit"]
                 dados = commit["commit"]
                 quem = (commit.get("author") or {}).get("login") or dados["author"]["name"]
+                mensagem = dados["message"].split("\n")[0][:160]
+                # O pedido que trouxe a versão: "Merge pull request #651 from ..." (os merges são de verdade, 30/11).
+                achado = re.search(r"#(\d+)", mensagem)
+                pedido = int(achado.group(1)) if achado else None
+                titulo = str(self._github.json(f"pulls/{pedido}").get("title") or "")[:160] if pedido else ""
                 ambientes.append(
-                    VersaoNoAmbiente(nome, ramo, commit["sha"][:7], _hora_do_github(dados["committer"]["date"]), dados["message"].split("\n")[0][:160], quem)
+                    VersaoNoAmbiente(
+                        nome,
+                        ramo,
+                        commit["sha"][:7],
+                        _hora_do_github(dados["committer"]["date"]),
+                        mensagem,
+                        quem,
+                        pedido,
+                        titulo,
+                        self._situacao_da_rotina(fontes.ROTINA_DO_RAMO[ramo], commit["sha"]),
+                    )
                 )
             para_qa = int(self._github.json("compare/staging...develop")["ahead_by"])
             para_producao = int(self._github.json("compare/main...staging")["ahead_by"])
@@ -2445,6 +2461,49 @@ class FonteReal:
             return Versoes(tuple(ambientes), para_qa, para_producao, tuple(publicacoes), pedidos)
 
         return self._ler(fontes.fonte_versoes(), gerar)
+
+    def _situacao_da_rotina(self, rotina: str, sha: str) -> str:
+        """A última execução da rotina naquele commit: "ok", "falhou", "rodando", ou "" sem execução."""
+        execucoes = self._github.json(f"actions/workflows/{rotina}/runs", {"head_sha": sha, "per_page": 5}).get("workflow_runs", [])
+        if not execucoes:
+            return ""
+        ultima = max(execucoes, key=lambda e: e.get("created_at") or "")
+        if ultima.get("status") != "completed":
+            return "rodando"
+        return "ok" if ultima.get("conclusion") == "success" else "falhou"
+
+    def publicacoes_da_maria(self, mes: date) -> Leitura[list[PublicacaoNoMes]]:
+        """Os pedidos que entraram na main da Maria no mês e, para cada um, o deploy da produção do commit
+        do merge (deploy-prod.yml). A lista de pedidos vem pela última atualização, e a leitura para na
+        página que já começa antes do mês."""
+
+        def gerar(_agora: datetime) -> list[PublicacaoNoMes] | None:
+            inicio, fim = _limites_do_mes(mes)
+            pedidos: list[dict[str, Any]] = []
+            for pagina in range(1, 6):
+                fechados = self._github.json(
+                    "pulls", {"state": "closed", "base": "main", "sort": "updated", "direction": "desc", "per_page": 100, "page": pagina}
+                )
+                pedidos += [p for p in fechados if p.get("merged_at") and inicio <= _hora_do_github(p["merged_at"]) < fim]
+                if len(fechados) < 100 or _hora_do_github(fechados[-1]["updated_at"]) < inicio:
+                    break
+            if not pedidos:
+                return None
+            deploys: dict[str, bool | None] = {}
+            for e in sorted(self._github.execucoes(fontes.ROTINA_DO_RAMO["main"], inicio.date()), key=lambda e: e.get("created_at") or ""):
+                deploys[str(e.get("head_sha"))] = None if e.get("status") != "completed" else e.get("conclusion") == "success"
+            return sorted(
+                (
+                    PublicacaoNoMes(
+                        p["number"], p["title"][:160], _hora_do_github(p["merged_at"]), p["user"]["login"], deploys.get(str(p.get("merge_commit_sha")))
+                    )
+                    for p in pedidos
+                ),
+                key=lambda p: p.quando,
+                reverse=True,
+            )
+
+        return self._ler(fontes.fonte_publicacoes_da_maria(), gerar)
 
     def mudancas_na_ia(self) -> Leitura[list[MudancaNaIA]]:
         def gerar(_: datetime) -> list[MudancaNaIA] | None:

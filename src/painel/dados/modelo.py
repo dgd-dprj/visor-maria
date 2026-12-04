@@ -328,6 +328,11 @@ class VersaoNoAmbiente:
     quando: datetime
     mensagem: str
     quem: str
+    # Desenho de 04/12: o pedido que trouxe a versão (o número e o título), e a situação da rotina do
+    # ramo naquele commit: "ok" (testes ok, ou no ar), "falhou", "rodando", ou "" sem leitura.
+    pedido: int | None = None
+    titulo: str = ""
+    situacao: str = ""
 
 
 @dataclass(frozen=True)
@@ -338,6 +343,18 @@ class Publicacao:
     titulo: str
     quando: datetime
     quem: str
+
+
+@dataclass(frozen=True)
+class PublicacaoNoMes:
+    """Um pedido que entrou na main da Maria no mês escolhido, e como foi o deploy da produção
+    daquele commit (Deploy, produção): True deu certo, False falhou, None sem execução lida."""
+
+    numero: int
+    titulo: str
+    quando: datetime
+    quem: str
+    deu_certo: bool | None
 
 
 @dataclass(frozen=True)

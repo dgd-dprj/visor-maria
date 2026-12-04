@@ -1,57 +1,98 @@
-"""Tela Versões e publicações da Técnica (canvas, Publicacoes, 30/11).
+"""Tela Versões e publicações da Técnica, como no desenho (Publicacoes.dc.html, 04/12).
 
-Onde está cada versão da Maria (GitLab Flow: develop é o desenvolvimento, staging a QA,
-main a produção), o que espera para subir, o que foi publicado em produção nos últimos 30
-dias e os pedidos de mudança abertos. Tudo pelo GitHub (dados.versoes).
+De cima para baixo: o filtro dos gráficos (só com um dia escolhido), quatro cartões, onde está cada
+versão (develop, staging e main em fila, com o que espera entre elas), as publicações em produção
+do mês (um gráfico de colunas, dia a dia, e a lista), os pedidos abertos, como as branches funcionam
+e as aplicações que ganham a mesma tela quando o repositório for ligado. Tudo pelo GitHub.
 
-O clique num dia do gráfico de publicações é o filtro de dia de todas as telas: a lista
-mostra só as publicações daquele dia.
+Pedidos da Nicole em 04/12 que ficam por cima do desenho: o pé de cada quadro escreve, com setas e
+sem link, de onde vêm os dados (GitHub → repositório → o que foi lido); a última publicação diz o
+projeto, sem a hora nem o número do pedido. O link "Histórico completo" ficou de fora: a tela dele
+não foi desenhada.
+
+O que se clica (`Escolha`): um dia do gráfico mostra só as publicações dele. Clicar de novo, ou no
+x do filtro, volta ao mês. Trocar o mês tira o dia.
 """
 
 from __future__ import annotations
 
+import calendar
 import re
-from collections import Counter
-from datetime import date, datetime, time, timedelta
-from typing import Any
+from collections.abc import Sequence
+from concurrent.futures import Future
+from datetime import date, datetime, timedelta
+from functools import partial
+from typing import Any, NamedTuple
 
 import dash
-import plotly.graph_objects as go
-from dash import Input, Output, callback, html
+from dash import ALL, Input, Output, State, callback, dcc, html
+from dash.exceptions import PreventUpdate
 
-from painel.componentes import filtro_de_dia, graficos
-from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro
-from painel.componentes.cabecalho import cabecalho
-from painel.componentes.formato import numero, sem_hifen
+from painel.componentes.blocos import aria, lista_de_fontes, nota_de_fonte
+from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
+from painel.componentes.formato import MESES, data_curta, hora_curta, numero, sem_hifen
 from painel.dados import obter_fonte
-from painel.dados.fontes import DIAS_DO_REGISTRO, REPOSITORIOS
-from painel.dados.modelo import FUSO, Estado, Leitura, Versoes
+from painel.dados.fontes import DIAS_DO_REGISTRO, NOMES_NO_GITHUB, REPOSITORIOS
+from painel.dados.modelo import (
+    FUSO,
+    Ambiente,
+    Estado,
+    IncidenteDeCredencial,
+    Leitura,
+    PedidoAberto,
+    PublicacaoNoMes,
+    VersaoNoAmbiente,
+    Versoes,
+)
 from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path="/versoes", name="Versões e publicações", order=20, title="Versões e publicações · Visor")
 
-TELA = "versoes"
-# De onde vêm os dados de cada quadro, para a seta do pé (pedido de 04/12).
+ID_DO_MES = "ver-mes"
+registrar_calendario(ID_DO_MES)
+CLIQUE = "ver-clique"
 REPOSITORIO = REPOSITORIOS["Maria"]
 
-
-def _de(*passos: str) -> list[Any]:
-    """O caminho escrito no pé do quadro, depois de GitHub: o repositório e o que foi lido."""
-    return [html.Code(REPOSITORIO), *passos]
-
-
-PEDIDOS_NA_MAIN = "pedidos que entraram na main"
-filtro_de_dia.registrar(TELA, "A lista de publicações passa a ser só daquele dia.", "Os ramos e os pedidos abertos seguem com agora.")
-# Um pedido aberto há mais que isto pede atenção: ficou parado.
+# Um pedido aberto há mais que isto fica em alerta (o desenho: "acima de 14 dias").
 PARADO = timedelta(days=14)
+# As publicações que a lista mostra, sem dia escolhido.
+NA_LISTA = 5
 # O código de emoji do GitHub no começo do título (":rocket:", ":sparkles: feat:").
 GITMOJI = re.compile(r"^(:[a-z_]+:\s*)+")
-REGRAS = (
-    "Entrou na develop por pedido de mudança, com os testes passando",
-    "develop para a QA (staging) por pedido de mudança",
-    "O teste de ponta a ponta passou na staging",
-    "QA para a produção (main) por pedido de mudança, com o merge do Ícaro",
+
+# O texto do desenho, como está: o dourado da caixa escura e os três passos.
+BRANCHES = (
+    (
+        "1",
+        "develop",
+        "Desenvolvimento",
+        "Cada mudança entra aqui por um pedido (PR), depois que os testes e a revisão de segurança passam. É onde as mudanças se juntam.",
+        "quem fez a mudança abre o pedido; qualquer pessoa da equipe revisa",
+    ),
+    (
+        "2",
+        "staging",
+        "QA, a homologação",
+        "Um pedido leva a develop para cá e sobe o ambiente de release. Lá a equipe testa como a pessoa atendida vai usar, "
+        "e o teste de ponta a ponta precisa passar.",
+        "a promoção é feita por pedido, depois do teste",
+    ),
+    (
+        "3",
+        "main",
+        "Produção",
+        "Um último pedido leva a staging para a main, e a versão vai para o ar para as pessoas atendidas. "
+        "Cada publicação avisa no Telegram se deu certo ou falhou.",
+        "o merge na main é do Ícaro",
+    ),
 )
+OUTRAS = ("Email NUDECON", "Autoriza Maria", "Painéis Analíticos", "CoiLab Web", "Visor", "Painel do defensor", "Guias")
+# O selo de cada ramo, pela rotina dele: os testes na develop, o deploy na staging e na main.
+SELOS = {
+    "develop": {"ok": "testes ok", "falhou": "testes falharam", "rodando": "testes rodando"},
+    "staging": {"ok": "no ar", "falhou": "deploy falhou", "rodando": "publicando"},
+    "main": {"ok": "no ar", "falhou": "deploy falhou", "rodando": "publicando"},
+}
 
 
 def limpar(titulo: str) -> str:
@@ -59,249 +100,654 @@ def limpar(titulo: str) -> str:
     return sem_hifen(GITMOJI.sub("", titulo)).strip()
 
 
-def ler() -> Leitura[Versoes]:
-    return ler_ja(obter_fonte().versoes).result()
+def _de(*passos: str) -> list[Any]:
+    """O caminho escrito no pé do quadro, depois de GitHub: o repositório e o que foi lido (pedido de 04/12)."""
+    return [html.Code(REPOSITORIO), *passos]
 
 
-def _dias(agora: datetime) -> list[date]:
-    hoje = agora.date()
-    return [hoje - timedelta(days=n) for n in range(DIAS_DO_REGISTRO - 1, -1, -1)]
+def _nome(login: str) -> str:
+    return NOMES_NO_GITHUB.get(login, login)
 
 
-def _indicadores(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
-    v = leitura.valor
-    if leitura.estado is not Estado.OK or v is None:
-        aviso = html.P(["Não deu para ler o GitHub agora. ", leitura.motivo or ""], className="texto-aviso")
-        return html.Section([html.Div([aviso, nota_de_fonte([leitura], agora)], className="app-numero-caixa")], className="app-numeros")
-    ultima = v.publicacoes[0] if v.publicacoes else None
+# ── O que se escolheu ────────────────────────────────────────────────────────
 
-    def cartao(titulo: str, valor: str, nota: Any, tom: str, origem: str = PEDIDOS_NA_MAIN) -> html.Div:
-        return html.Div(
-            [
-                html.Span(titulo, className="porapp-medidor-titulo"),
-                html.Span(valor, className=f"app-numero tom-{tom}"),
-                html.Span(nota, className="porapp-nota"),
-                nota_de_fonte([leitura], agora, _de(origem)),
-            ],
-            className="app-numero-caixa",
-        )
 
+class Escolha(NamedTuple):
+    dia: str | None = None  # "2026-11-30"
+
+    @staticmethod
+    def de(guardado: Any) -> Escolha:
+        dia = guardado.get("dia") if isinstance(guardado, dict) else None
+        try:
+            return Escolha(date.fromisoformat(dia).isoformat()) if isinstance(dia, str) else Escolha()
+        except ValueError:
+            return Escolha()
+
+    @property
+    def data(self) -> date | None:
+        return date.fromisoformat(self.dia) if self.dia else None
+
+
+def proxima(atual: Escolha, gatilho: Any) -> Escolha:
+    """O mesmo dia de novo, ou o x do filtro, volta ao mês."""
+    if not isinstance(gatilho, dict):
+        return atual
+    if gatilho.get("o") == "dia":
+        v = str(gatilho.get("v", ""))
+        return Escolha() if atual.dia == v else Escolha.de({"dia": v})
+    if gatilho.get("o") == "tirar":
+        return Escolha()
+    return atual
+
+
+# ── As leituras ──────────────────────────────────────────────────────────────
+
+
+class Leituras(NamedTuple):
+    agora: datetime
+    mes: date
+    versoes: Leitura[Versoes]
+    do_mes: Leitura[list[PublicacaoNoMes]]
+    # As publicações dos 30 dias do cartão: o mês corrente e o anterior.
+    recentes: tuple[Leitura[list[PublicacaoNoMes]], ...]
+    incidentes: Leitura[list[IncidenteDeCredencial]]
+
+    def todas(self) -> list[Leitura[Any]]:
+        return [self.versoes, self.do_mes, *self.recentes, self.incidentes]
+
+    @property
+    def hoje(self) -> date:
+        return self.agora.astimezone(FUSO).date()
+
+
+def mes_de(texto: Any, agora: datetime) -> date:
+    """O mês do calendário ("2026-11"); sem ele, ou fora do formato, o mês corrente."""
+    hoje = agora.astimezone(FUSO).date()
+    if isinstance(texto, str):
+        try:
+            escolhido = date.fromisoformat(f"{texto[:7]}-01")
+        except ValueError:
+            escolhido = None
+        if escolhido is not None and escolhido <= hoje:
+            return escolhido
+    return hoje.replace(day=1)
+
+
+def ler(mes: Any = None) -> Leituras:
+    agora = datetime.now(FUSO)
+    escolhido = mes_de(mes, agora)
+    este = agora.astimezone(FUSO).date().replace(day=1)
+    anterior = (este - timedelta(days=1)).replace(day=1)
+    fonte = obter_fonte()
+    pedidos: list[Future[Any]] = [
+        ler_ja(fonte.versoes),
+        ler_ja(partial(fonte.publicacoes_da_maria, escolhido)),
+        ler_ja(partial(fonte.publicacoes_da_maria, este)),
+        ler_ja(partial(fonte.publicacoes_da_maria, anterior)),
+        ler_ja(fonte.incidentes_de_credencial),
+    ]
+    versoes, do_mes, deste, do_anterior, incidentes = (f.result() for f in pedidos)
+    return Leituras(agora, escolhido, versoes, do_mes, (deste, do_anterior), incidentes)
+
+
+def _ok[T](leitura: Leitura[T]) -> T | None:
+    return leitura.valor if leitura.estado is Estado.OK else None
+
+
+def _lida(leitura: Leitura[Any]) -> bool:
+    return leitura.estado is not Estado.INDISPONIVEL
+
+
+# ── As contas ────────────────────────────────────────────────────────────────
+
+
+def publicacoes_em_30_dias(dados: Leituras) -> list[PublicacaoNoMes] | None:
+    """As publicações dos últimos 30 dias, pelos dois meses lidos; None se algum não foi lido."""
+    if not all(_lida(r) for r in dados.recentes):
+        return None
+    desde = dados.agora - timedelta(days=DIAS_DO_REGISTRO)
+    vistas: dict[int, PublicacaoNoMes] = {}
+    for leitura in dados.recentes:
+        for p in leitura.valor or []:
+            if p.quando >= desde:
+                vistas[p.numero] = p
+    return sorted(vistas.values(), key=lambda p: p.quando, reverse=True)
+
+
+def dias_com_incidente(dados: Leituras) -> set[date]:
+    """Os dias do mês com erro em produção: a credencial do Verde recusada (401 ou 403) na produção."""
+    dias: set[date] = set()
+    for i in _ok(dados.incidentes) or []:
+        if i.ambiente is not Ambiente.PRODUCAO:
+            continue
+        d, fim = i.inicio.astimezone(FUSO).date(), (i.fim or dados.agora).astimezone(FUSO).date()
+        while d <= fim:
+            if (d.year, d.month) == (dados.mes.year, dados.mes.month):
+                dias.add(d)
+            d += timedelta(days=1)
+    return dias
+
+
+def incidentes_do_mes(dados: Leituras) -> list[IncidenteDeCredencial]:
+    dias = dias_com_incidente(dados)
+    return [
+        i
+        for i in _ok(dados.incidentes) or []
+        if i.ambiente is Ambiente.PRODUCAO and any(i.inicio.astimezone(FUSO).date() <= d <= (i.fim or dados.agora).astimezone(FUSO).date() for d in dias)
+    ]
+
+
+def resumo_do_mes(dados: Leituras) -> str:
+    nome = f"{MESES[dados.mes.month - 1]} de {dados.mes.year}"
+    if not _lida(dados.do_mes):
+        return f"{nome}: [n] publicações"
+    lista = dados.do_mes.valor or []
+    if not lista:
+        return f"{nome}: nenhuma publicação"
+    falhas = sum(1 for p in lista if p.deu_certo is False)
+    total = f"{numero(len(lista))} {'publicação' if len(lista) == 1 else 'publicações'}"
+    return f"{nome}: {total}, " + (f"{numero(falhas)} com falha" if falhas else "nenhuma falhou")
+
+
+# ── Pedaços ──────────────────────────────────────────────────────────────────
+
+
+def _pe(leituras: Sequence[Leitura[Any]], agora: datetime, *caminho: str) -> html.Footer:
+    """O pé de um quadro, com o caminho de onde os dados vêm escrito com setas (pedido de 04/12)."""
+    return html.Footer(nota_de_fonte(leituras, agora, _de(*caminho)), className="ver-pe")
+
+
+def _filtro(escolha: Escolha) -> html.Section | None:
+    if escolha.data is None:
+        return None
     return html.Section(
         [
-            cartao(
-                "ÚLTIMA PUBLICAÇÃO EM PRODUÇÃO",
-                f"{ultima.quando:%d/%m}" if ultima else "nenhuma",
-                # Qual projeto foi publicado (pedido de 04/12), sem a hora nem o número do pedido.
-                ["da Maria (", html.Code(REPOSITORIO), ")"] if ultima else ["da Maria (", html.Code(REPOSITORIO), f"), nos últimos {DIAS_DO_REGISTRO} dias"],
-                "bom",
+            html.Span("FILTRO DOS GRÁFICOS", className="flx-filtro-rotulo"),
+            html.Button(
+                [f"Dia {escolha.data:%d/%m}", html.Span("×", className="flx-chip-x", **aria(hidden="true"))],
+                id={"tipo": CLIQUE, "o": "tirar", "v": "dia"},
+                n_clicks=0,
+                className="flx-chip",
+                **aria(label="Tirar o filtro do dia"),
             ),
-            cartao(
-                "ESPERANDO PARA IR À QA",
-                numero(v.para_qa),
-                "mudança na develop" if v.para_qa == 1 else "mudanças na develop",
-                "atencao" if v.para_qa else "bom",
-                "comparação da staging com a develop",
-            ),
-            cartao(
-                "ESPERANDO PARA IR À PRODUÇÃO",
-                numero(v.para_producao),
-                "QA e produção estão iguais" if not v.para_producao else ("mudança na QA" if v.para_producao == 1 else "mudanças na QA"),
-                "atencao" if v.para_producao else "bom",
-                "comparação da main com a staging",
-            ),
-            cartao(f"PUBLICAÇÕES EM {DIAS_DO_REGISTRO} DIAS", numero(len(v.publicacoes)), "pedidos que entraram na produção", "azul"),
+            html.Span("clique de novo no dia do gráfico para tirar", className="flx-filtro-dica"),
         ],
-        className="app-numeros",
-        **aria(label="Indicadores das versões"),
+        className="flx-filtro",
+        **aria(label="Filtro dos gráficos"),
     )
 
 
-def _trilha(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
-    v = leitura.valor
-    if leitura.estado is not Estado.OK or v is None:
-        return quadro(
-            "Onde está cada versão",
-            html.P("Sem a leitura do GitHub agora.", className="texto-aviso"),
-            [leitura],
-            agora,
-            classe="porapp-quadro",
-            origem=_de("último commit de cada ramo"),
+# ── Os cartões ───────────────────────────────────────────────────────────────
+
+VERDE, DOURADO, AZUL, VERMELHO = "verde", "dourado", "azul", "vermelho"
+
+
+def _cartao(nome: str, valor: str, sub: Any, cor: str, tom_sub: str, pe: html.Footer) -> html.Div:
+    return html.Div(
+        [
+            html.Span(nome, className="ver-kpi-nome"),
+            html.Span(valor, className="ver-kpi-valor" + (" ver-falta" if valor == "[n]" else "")),
+            html.Span(sub, className=f"ver-kpi-sub ver-tom-{tom_sub}"),
+            pe,
+        ],
+        className=f"ver-kpi ver-borda-{cor}",
+    )
+
+
+def _cartoes(dados: Leituras) -> html.Section:
+    v = _ok(dados.versoes)
+    recentes = publicacoes_em_30_dias(dados)
+    ultima = recentes[0] if recentes else None
+    resultado = {True: "deu certo", False: "falhou", None: ""}[ultima.deu_certo] if ultima else ""
+    # Pedido de 04/12: o projeto no lugar da hora e do número do pedido.
+    projeto: list[Any] = ["Maria (", html.Code(REPOSITORIO), ")"] + ([f" · {resultado}"] if resultado else [])
+    cartoes = [
+        _cartao(
+            "Última publicação em produção",
+            data_curta(ultima.quando) if ultima else ("[n]" if recentes is None else "nenhuma"),
+            projeto if ultima else ["Maria (", html.Code(REPOSITORIO), f"), nos últimos {DIAS_DO_REGISTRO} dias"],
+            VERMELHO if ultima and ultima.deu_certo is False else VERDE,
+            VERMELHO if ultima and ultima.deu_certo is False else VERDE,
+            _pe([dados.recentes[0]], dados.agora, "pedidos que entraram na main e o deploy da produção"),
         )
+    ]
+    if v is None:
+        cartoes += [
+            _cartao(n, "[n]", "sem a leitura do GitHub agora", VERDE, "suave", _pe([dados.versoes], dados.agora, c))
+            for n, c in (
+                ("Esperando para ir à QA", "comparação da staging com a develop"),
+                ("Esperando para ir à produção", "comparação da main com a staging"),
+            )
+        ]
+    else:
+        for nome, n, iguais, onde, caminho in (
+            ("Esperando para ir à QA", v.para_qa, "develop e staging estão iguais", "na develop", "comparação da staging com a develop"),
+            ("Esperando para ir à produção", v.para_producao, "staging e main estão iguais", "na QA", "comparação da main com a staging"),
+        ):
+            sub = iguais if not n else f"{'mudança' if n == 1 else 'mudanças'} {onde}"
+            cartoes.append(_cartao(nome, numero(n), sub, DOURADO if n else VERDE, DOURADO if n else VERDE, _pe([dados.versoes], dados.agora, caminho)))
+    if recentes is None:
+        valor, sub, tom = "[n]", "sem a leitura do GitHub agora", "suave"
+    else:
+        falhas = sum(1 for p in recentes if p.deu_certo is False)
+        valor, sub, tom = numero(len(recentes)), ("nenhuma falhou" if not falhas else f"{numero(falhas)} com falha"), (VERMELHO if falhas else "suave")
+    cartoes.append(
+        _cartao(f"Publicações em {DIAS_DO_REGISTRO} dias", valor, sub, AZUL, tom, _pe(list(dados.recentes), dados.agora, "pedidos que entraram na main"))
+    )
+    return html.Section(cartoes, className="ver-kpis", **aria(label="Indicadores das versões"))
+
+
+# ── Onde está cada versão ────────────────────────────────────────────────────
+
+
+def _selo(ambiente: VersaoNoAmbiente) -> html.Span:
+    texto = SELOS.get(ambiente.ramo, {}).get(ambiente.situacao)
+    if texto is None:
+        return html.Span("[n]", className="ver-selo ver-selo-falta", title="Sem a execução da rotina deste commit")
+    return html.Span(texto, className=f"ver-selo ver-selo-{ambiente.situacao}")
+
+
+def _quando(ambiente: VersaoNoAmbiente) -> str:
+    momento = f"{data_curta(ambiente.quando)}, {hora_curta(ambiente.quando)}"
+    if ambiente.ramo == "develop":
+        return f"última mudança {momento}"
+    verbo = "promovida" if ambiente.ramo == "staging" else "publicada"
+    pedido = f" (#{ambiente.pedido})" if ambiente.pedido else ""
+    return f"{verbo} {momento} · {_nome(ambiente.quem)}{pedido}"
+
+
+def _o_que(ambiente: VersaoNoAmbiente, v: Versoes) -> str:
+    if ambiente.ramo == "staging" and not v.para_qa:
+        return "Igual à develop"
+    if ambiente.ramo == "main" and not v.para_producao:
+        return "Igual à QA"
+    return limpar(ambiente.titulo or ambiente.mensagem)
+
+
+def _seta(n: int) -> html.Div:
+    texto = "nada esperando" if not n else f"{numero(n)} {'mudança esperando' if n == 1 else 'mudanças esperando'}"
+    return html.Div(
+        [
+            html.Span(numero(n), className="ver-seta-n"),
+            html.Span(className="ver-seta-linha", **aria(hidden="true")),
+            html.Span(texto, className="ver-seta-texto"),
+        ],
+        className="ver-seta" + (" ver-seta-espera" if n else ""),
+    )
+
+
+def _trilha(dados: Leituras) -> html.Section:
+    titulo = html.H2("Onde está cada versão")
+    v = _ok(dados.versoes)
+    pe = _pe([dados.versoes], dados.agora, "último commit de cada ramo e a rotina dele")
+    if v is None:
+        return html.Section([titulo, html.P("Sem a leitura do GitHub agora.", className="ver-vazio"), pe], className="quadro ver-quadro")
     esperando = {"staging": v.para_qa, "main": v.para_producao}
     pecas: list[Any] = []
     for ambiente in v.ambientes:
         if ambiente.ramo in esperando:
-            n = esperando[ambiente.ramo]
-            texto = "nada esperando" if not n else f"{n} {'mudança esperando' if n == 1 else 'mudanças esperando'} a promoção"
-            pecas.append(html.Div([icone("seta-baixo"), html.Strong(texto)], className="versoes-seta" + (" tom-atencao" if n else " tom-bom")))
+            pecas.append(_seta(esperando[ambiente.ramo]))
         pecas.append(
-            html.Article(
+            html.Div(
                 [
-                    html.Div([html.Strong(ambiente.nome), html.Code(ambiente.ramo), html.Code(ambiente.sha)], className="versoes-ambiente-topo"),
-                    html.Span(f"última mudança {ambiente.quando:%d/%m, %H:%M} · ", className="tom-suave"),
-                    html.Code(ambiente.quem),
-                    html.P(limpar(ambiente.mensagem), className="versoes-mensagem"),
-                ],
-                className="versoes-ambiente" + (" versoes-producao" if ambiente.ramo == "main" else ""),
-            )
-        )
-    return quadro(
-        "Onde está cada versão",
-        html.Div(pecas, className="versoes-trilha"),
-        [leitura],
-        agora,
-        lateral="do desenvolvimento à produção",
-        classe="porapp-quadro",
-        origem=_de("último commit de cada ramo"),
-    )
-
-
-def _figura(dias: list[date], por_dia: Counter[date], escolhido: date | None, tema: str | None) -> go.Figure:
-    c = graficos.cores(tema)
-    x = [datetime.combine(d, time(12), tzinfo=FUSO) for d in dias]
-    figura = go.Figure(go.Bar(x=x, y=[por_dia[d] for d in dias], marker_color=c["bom"], hovertemplate="%{x|%d/%m}: %{y} publicações<extra></extra>"))
-    figura.update_layout(
-        **graficos.layout_base(tema),
-        height=130,
-        barcornerradius=2,
-        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m"},
-        yaxis={"visible": False, "fixedrange": True},
-    )
-    return filtro_de_dia.destacar(figura, escolhido, tema)
-
-
-def _publicacoes(leitura: Leitura[Versoes], agora: datetime, escolhido: date | None, tema: str | None) -> html.Section:
-    v = leitura.valor
-    publicacoes = list(v.publicacoes) if v else []
-    dias = _dias(agora)
-    por_dia: Counter[date] = Counter(p.quando.astimezone(FUSO).date() for p in publicacoes)
-    lista = [p for p in publicacoes if escolhido is None or p.quando.astimezone(FUSO).date() == escolhido]
-    itens: Any = [
-        html.Li(
-            [
-                html.Span(f"{p.quando:%d/%m, %H:%M}", className="versoes-quando"),
-                html.Div([html.Strong(limpar(p.titulo)), html.Span([f"#{p.numero} · ", html.Code(p.quem)], className="tom-suave")], className="versoes-texto"),
-            ],
-            className="versoes-publicacao",
-        )
-        for p in lista
-    ]
-    if leitura.estado is Estado.INDISPONIVEL:
-        itens = html.P(["Não deu para ler o GitHub agora. ", leitura.motivo or ""], className="texto-aviso")
-    elif not lista:
-        itens = html.P(
-            f"Nenhuma publicação em produção em {escolhido:%d/%m}." if escolhido else f"Nenhuma publicação em produção nos últimos {DIAS_DO_REGISTRO} dias.",
-            className="texto-vazio",
-        )
-    corpo = [
-        filtro_de_dia.grafico(TELA, "publicacoes", _figura(dias, por_dia, escolhido, tema)),
-        html.P("Cada barra é um dia com publicação. Clique num dia para ver só as publicações dele.", className="porapp-nota"),
-        html.Ol(itens, className="versoes-publicacoes") if isinstance(itens, list) else itens,
-    ]
-    # Sem o total ao lado do título (pedido de 04/12): o cartão de cima já conta as publicações.
-    return quadro("Publicações em produção", corpo, [leitura], agora, classe="porapp-quadro", origem=_de(PEDIDOS_NA_MAIN))
-
-
-def _abertos(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
-    v = leitura.valor
-    if leitura.estado is not Estado.OK or v is None:
-        return quadro(
-            "Pedidos abertos",
-            html.P("Sem a leitura do GitHub agora.", className="texto-aviso"),
-            [leitura],
-            agora,
-            classe="porapp-quadro",
-            origem=_de("pedidos abertos"),
-        )
-    if not v.abertos:
-        vazio = html.P(["Nenhum pedido de mudança aberto agora em ", html.Code(REPOSITORIO), "."], className="texto-vazio")
-        return quadro("Pedidos abertos", vazio, [leitura], agora, classe="porapp-quadro", origem=_de("pedidos abertos"))
-    itens = []
-    for p in sorted(v.abertos, key=lambda x: x.aberto_em):
-        dias = (agora - p.aberto_em).days
-        parado = agora - p.aberto_em > PARADO
-        itens.append(
-            html.Li(
-                [
-                    html.Span(
-                        [html.Strong(numero(dias)), html.Span("dia" if dias == 1 else "dias")],
-                        className="versoes-idade" + (" versoes-parado" if parado else ""),
-                    ),
                     html.Div(
                         [
-                            html.Strong(limpar(p.titulo)),
-                            html.Span([f"#{p.numero} · para a ", html.Code(p.ramo), f" · aberto em {p.aberto_em:%d/%m}"], className="tom-suave"),
+                            html.Span(
+                                [html.Span(ambiente.nome, className="ver-amb-nome"), html.Span(f"{ambiente.ramo} · {ambiente.sha}", className="ver-amb-ramo")],
+                                className="ver-amb-titulo",
+                            ),
+                            _selo(ambiente),
                         ],
-                        className="versoes-texto",
+                        className="ver-amb-topo",
+                    ),
+                    html.Div(
+                        [html.Span(_quando(ambiente), className="ver-amb-quando"), html.Span(_o_que(ambiente, v), className="ver-amb-oque")],
+                        className="ver-amb-texto",
                     ),
                 ],
-                className="versoes-aberto",
+                className="ver-amb" + (" ver-amb-producao" if ambiente.ramo == "main" else ""),
             )
         )
-    nota = html.P(f"Em vermelho, aberto há mais de {PARADO.days} dias: parado, pede uma decisão.", className="porapp-nota")
-    return quadro(
-        "Pedidos abertos",
-        [html.Ul(itens, className="versoes-abertos"), nota],
-        [leitura],
-        agora,
-        lateral="do mais antigo ao mais novo",
-        classe="porapp-quadro",
-        origem=_de("pedidos abertos"),
+    return html.Section([titulo, html.Div(pecas, className="ver-trilha"), pe], className="quadro ver-quadro", **aria(label="Onde está cada versão"))
+
+
+# ── Publicações em produção ──────────────────────────────────────────────────
+
+
+def _colunas(dados: Leituras, escolha: Escolha) -> html.Div:
+    lista = dados.do_mes.valor or []
+    n_dias = calendar.monthrange(dados.mes.year, dados.mes.month)[1]
+    por_dia: dict[int, list[PublicacaoNoMes]] = {}
+    for p in lista:
+        por_dia.setdefault(p.quando.astimezone(FUSO).day, []).append(p)
+    maior = max([1, *(len(x) for x in por_dia.values())])
+    incidente = {d.day for d in dias_com_incidente(dados)}
+    colunas, rotulos = [], []
+    for d in range(1, n_dias + 1):
+        do_dia = por_dia.get(d, [])
+        falhas = sum(1 for p in do_dia if p.deu_certo is False)
+        ok = len(do_dia) - falhas
+        dia = date(dados.mes.year, dados.mes.month, d)
+        escolhido = escolha.data == dia
+        h_ok, h_falha = ok / maior * 85, falhas / maior * 85
+        partes = (
+            f"{len(do_dia)} {'publicação' if len(do_dia) == 1 else 'publicações'}"
+            + (f", {falhas} {'falhou' if falhas == 1 else 'falharam'}" if falhas else ", todas deram certo")
+            if do_dia
+            else "nenhuma publicação"
+        )
+        rotulo = f"{dia:%d/%m}: {partes}" + ("; erro em produção" if d in incidente else "")
+        colunas.append(
+            html.Button(
+                [
+                    html.Span(className="ver-col-falha", style={"bottom": f"{h_ok:.1f}%", "height": f"{h_falha:.1f}%"}),
+                    html.Span(className="ver-col-ok" + (" ver-col-ok-base" if falhas else ""), style={"height": f"{h_ok:.1f}%"}),
+                    html.Span(str(len(do_dia)) if do_dia else "", className="ver-col-n", style={"bottom": f"calc({h_ok + h_falha:.1f}% + 3px)"}),
+                ],
+                id={"tipo": CLIQUE, "o": "dia", "v": dia.isoformat()},
+                n_clicks=0,
+                disabled=not do_dia,
+                title=rotulo,
+                className="ver-col" + (" escolhido" if escolhido else "") + (" ver-col-incidente" if d in incidente else ""),
+                **aria(label=rotulo, pressed="true" if escolhido else "false"),
+            )
+        )
+        rotulos.append(
+            html.Span(
+                f"{d:02d}",
+                className="ver-col-dia"
+                + (" ver-col-dia-incidente" if d in incidente else (" ver-col-dia-com" if do_dia else ""))
+                # No celular, só os marcos: 1, 5, 10, 15, 20, 25 e 30.
+                + (" ver-col-dia-marco" if d == 1 or d % 5 == 0 else ""),
+            )
+        )
+    estilo = {"gridTemplateColumns": f"repeat({n_dias}, minmax(0, 1fr))"}
+    falhas_mes = sum(1 for p in lista if p.deu_certo is False)
+    descricao = f"Publicações em produção por dia em {MESES[dados.mes.month - 1]}: {len(lista)} no mês, {falhas_mes} falharam"
+    return html.Div(
+        [html.Div(colunas, className="ver-colunas", style=estilo), html.Div(rotulos, className="ver-dias", style=estilo, **aria(hidden="true"))],
+        className="ver-grafico",
+        role="group",
+        **aria(label=descricao),
     )
 
 
-def _regras(leitura: Leitura[Versoes], agora: datetime) -> html.Section:
-    corpo = [
-        html.Ol([html.Li(r) for r in REGRAS], className="versoes-regras"),
-        html.P("O caminho de toda mudança até a produção, combinado em 06/11 (#427).", className="porapp-nota"),
-    ]
-    return quadro(
-        "Como uma mudança chega à produção",
-        corpo,
-        [leitura],
-        agora,
-        lateral="develop, QA e produção",
-        classe="porapp-quadro",
-        origem=_de("ramos develop, staging e main"),
+def _incidente(dados: Leituras) -> html.Div | None:
+    incidentes = incidentes_do_mes(dados)
+    if not incidentes:
+        return None
+    textos = []
+    for i in incidentes:
+        fim = i.fim.astimezone(FUSO).date() if i.fim else None
+        quando = f"de {i.inicio:%d/%m} a {fim:%d/%m}" if fim and fim != i.inicio.astimezone(FUSO).date() else f"em {i.inicio:%d/%m}"
+        if i.fim is None:
+            quando = f"desde {i.inicio:%d/%m}, ainda aberto"
+        conversas = f", e {numero(i.atendimentos)} {'conversa bateu' if i.atendimentos == 1 else 'conversas bateram'} na recusa" if i.atendimentos else ""
+        textos.append(
+            html.Span(
+                [
+                    html.Strong(f"Erro em produção {quando}:"),
+                    f" o Verde recusou a credencial (401 ou 403) {numero(i.recusadas)} {'vez' if i.recusadas == 1 else 'vezes'}{conversas}.",
+                ],
+                className="ver-incidente-texto",
+            )
+        )
+    return html.Div(
+        [html.Span(className="ver-incidente-ponto", **aria(hidden="true")), html.Div(textos, className="ver-incidente-textos")], className="ver-incidente"
     )
 
 
-def corpo(leitura: Leitura[Versoes], agora: datetime, escolhido: date | None = None, tema: str | None = None) -> list[Any]:
-    return [
-        _indicadores(leitura, agora),
-        _trilha(leitura, agora),
+def _resultado(p: PublicacaoNoMes) -> html.Span:
+    texto, classe = {True: ("deu certo", "ok"), False: ("falhou", "falhou"), None: ("sem o deploy lido", "falta")}[p.deu_certo]
+    return html.Span(texto, className=f"ver-res ver-res-{classe}")
+
+
+def publicacoes(dados: Leituras, escolha: Escolha) -> list[Any]:
+    """O corpo do quadro: a legenda, o gráfico, o erro em produção, a lista e a nota."""
+    if dados.do_mes.estado is Estado.INDISPONIVEL:
+        return [
+            html.P(["Não deu para ler o GitHub agora. ", dados.do_mes.motivo or ""], className="ver-vazio"),
+            _pe([dados.do_mes], dados.agora, "pedidos que entraram na main e o deploy da produção"),
+        ]
+    lista = dados.do_mes.valor or []
+    legenda = html.Div(
+        [
+            html.Span([html.Span(className="ver-leg ver-leg-ok"), "deu certo"]),
+            html.Span([html.Span(className="ver-leg ver-leg-falhou"), "falhou"]),
+            html.Span([html.Span(className="ver-leg ver-leg-incidente"), "erro em produção"]),
+        ],
+        className="ver-legenda",
+    )
+    dia = escolha.data if escolha.data and (escolha.data.year, escolha.data.month) == (dados.mes.year, dados.mes.month) else None
+    mostrar = [p for p in lista if p.quando.astimezone(FUSO).date() == dia] if dia else lista[:NA_LISTA]
+    itens = [
         html.Div(
-            [_publicacoes(leitura, agora, escolhido, tema), html.Div([_abertos(leitura, agora), _regras(leitura, agora)], className="versoes-coluna")],
-            className="porapp-par",
-        ),
+            [
+                html.Span(
+                    [html.Span(data_curta(p.quando), className="ver-pub-data"), html.Span(hora_curta(p.quando), className="ver-pub-hora")],
+                    className="ver-pub-quando",
+                ),
+                html.Span([html.Span(limpar(p.titulo), className="ver-pub-oque"), _resultado(p)], className="ver-pub-meio"),
+                html.Span([html.Span(f"#{p.numero}", className="ver-pub-pr"), html.Span(_nome(p.quem), className="ver-pub-quem")], className="ver-pub-lado"),
+            ],
+            className="ver-pub",
+        )
+        for p in mostrar
+    ]
+    if dia:
+        nota = f"Só o dia {dia:%d/%m}. Clique de novo no dia para ver o mês."
+    elif len(lista) > NA_LISTA:
+        nota = f"As {NA_LISTA} mais recentes do mês, de {numero(len(lista))}."
+    elif lista:
+        nota = "Clique num dia do gráfico para ver só ele."
+    else:
+        nota = "Nenhuma publicação em produção neste mês."
+    return [
+        legenda,
+        _colunas(dados, escolha),
+        _incidente(dados),
+        html.Div([*itens, html.Span(nota, className="ver-nota")], className="ver-pubs"),
+        _pe([dados.do_mes], dados.agora, "pedidos que entraram na main e o deploy da produção"),
     ]
 
 
-def layout(dia: str | None = None, **_: str) -> html.Div:
-    agora = datetime.now(FUSO)
-    escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
-    leitura = ler()
+# ── A coluna da direita ──────────────────────────────────────────────────────
+
+
+def _aberto(p: PedidoAberto, agora: datetime) -> html.Div:
+    dias = (agora - p.aberto_em).days
+    alerta = agora - p.aberto_em > PARADO
     return html.Div(
         [
-            html.P("TÉCNICA · MARIA · VERSÕES E PUBLICAÇÕES", className="tela-sobretitulo"),
-            cabecalho("Versões e publicações", "Onde está cada versão da Maria, o que espera para subir e o que mudou em produção."),
-            filtro_de_dia.armazem(TELA, escolhido),
-            filtro_de_dia.faixa(TELA, escolhido),
-            html.Div(corpo(leitura, agora, escolhido), id="versoes-corpo", className="tela-corpo"),
-            html.Div(lista_de_fontes([leitura], agora), id="versoes-fontes"),
+            html.Span(
+                [html.Span(numero(dias), className="ver-aberto-n"), html.Span("dia" if dias == 1 else "dias", className="ver-aberto-d")],
+                className="ver-aberto-idade",
+            ),
+            html.Span(
+                [
+                    html.Span(limpar(p.titulo), className="ver-aberto-titulo"),
+                    html.Span(f"#{p.numero} · aberto em {p.aberto_em:%d/%m}", className="ver-aberto-pr"),
+                ],
+                className="ver-aberto-texto",
+            ),
         ],
-        className="tela tela-larga",
+        className="ver-aberto" + (" ver-aberto-alerta" if alerta else ""),
+    )
+
+
+def direita(dados: Leituras) -> list[Any]:
+    v = _ok(dados.versoes)
+    abertos = [p for p in v.abertos if p.ramo == "develop"] if v else []
+    if v is None:
+        corpo: list[Any] = [html.P("Sem a leitura do GitHub agora.", className="ver-vazio")]
+    elif not abertos:
+        corpo = [html.P(["Nenhum pedido aberto para a develop agora em ", html.Code(REPOSITORIO), "."], className="ver-vazio")]
+    else:
+        corpo = [_aberto(p, dados.agora) for p in sorted(abertos, key=lambda p: p.aberto_em)]
+    pedidos = html.Section(
+        [
+            html.H2("Abertos, ainda fora da develop"),
+            *corpo,
+            html.Span(f"acima de {PARADO.days} dias fica em alerta", className="ver-nota"),
+            _pe([dados.versoes], dados.agora, "pedidos abertos para a develop"),
+        ],
+        className="quadro ver-quadro ver-abertos",
+        **aria(label="Pedidos abertos"),
+    )
+    passos = [
+        html.Li(
+            [
+                html.Span([html.Span(n, className="ver-passo-n"), html.Span(className="ver-passo-linha") if n != "3" else None], className="ver-passo-marca"),
+                html.Span(
+                    [
+                        html.Span([html.Code(ramo), html.Span(nome, className="ver-passo-nome")], className="ver-passo-topo"),
+                        html.Span(texto, className="ver-passo-texto"),
+                        html.Span(quem, className="ver-passo-quem"),
+                    ],
+                    className="ver-passo-corpo",
+                ),
+            ],
+            className="ver-passo",
+        )
+        for n, ramo, nome, texto, quem in BRANCHES
+    ]
+    branches = html.Section(
+        [
+            html.Div(
+                [
+                    html.Span("COMO AS BRANCHES FUNCIONAM", className="ver-escuro-rotulo"),
+                    html.Span(
+                        "Toda mudança passa pelas três, nesta ordem, sempre por pedido (PR). Ninguém escreve direto na staging nem na main.",
+                        className="ver-escuro-sub",
+                    ),
+                ],
+                className="ver-escuro-topo",
+            ),
+            html.Ol(passos, className="ver-passos"),
+        ],
+        className="ver-escuro",
+        **aria(label="Como as branches funcionam"),
+    )
+    return [pedidos, branches]
+
+
+# ── A tela ───────────────────────────────────────────────────────────────────
+
+
+def acima(dados: Leituras, escolha: Escolha) -> list[Any]:
+    return [_filtro(escolha), _cartoes(dados), _trilha(dados)]
+
+
+def _lido_em(dados: Leituras) -> str:
+    return f"lido em {data_curta(dados.versoes.lido_em)}"
+
+
+def layout(**_: str) -> html.Div:
+    dados = ler()
+    escolha = Escolha()
+    trilha: list[Any] = [
+        "Maria",
+        " ",
+        html.Span("›", **aria(hidden="true")),
+        " ",
+        "Técnica",
+        " ",
+        html.Span("›", **aria(hidden="true")),
+        " ",
+        "Versões e publicações",
+    ]
+    topo_das_publicacoes = html.Div(
+        [
+            html.Div([html.H2("Publicações em produção"), html.Span(resumo_do_mes(dados), id="ver-resumo", className="ver-sub")], className="ver-titulo"),
+            html.Div([html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, dados.mes)], className="ver-mes"),
+        ],
+        className="ver-quadro-topo",
+    )
+    return html.Div(
+        [
+            html.Div(html.P(trilha, className="flx-trilha"), className="flx-topo"),
+            html.Header(
+                [
+                    html.Div(
+                        [
+                            html.H1("Versões e publicações", className="tela-nome"),
+                            html.P(
+                                "O que está em cada ambiente, o que espera para subir e como foi cada publicação · lido do GitHub", className="tela-pergunta"
+                            ),
+                        ],
+                        className="ver-cabecalho-texto",
+                    ),
+                    html.Span(_lido_em(dados), id="ver-lido", className="ver-lido"),
+                ],
+                className="ver-cabecalho",
+            ),
+            dcc.Store(id="ver-escolha", data=escolha._asdict()),
+            html.Div(acima(dados, escolha), id="ver-acima", className="ver-corpo"),
+            html.Div(
+                [
+                    html.Section(
+                        [topo_das_publicacoes, html.Div(publicacoes(dados, escolha), id="ver-publicacoes", className="ver-publicacoes")],
+                        className="quadro ver-quadro ver-quadro-publicacoes",
+                        **aria(label="Publicações em produção"),
+                    ),
+                    html.Div(direita(dados), id="ver-direita", className="ver-direita"),
+                ],
+                className="ver-par",
+            ),
+            html.Section(
+                [
+                    html.Span("Mesma tela, quando o repositório for ligado:", className="ver-outras-rotulo"),
+                    *(html.Span(o, className="ver-outra") for o in OUTRAS),
+                ],
+                className="ver-outras",
+            ),
+            html.Div(lista_de_fontes(dados.todas(), dados.agora), id="ver-fontes"),
+        ],
+        className="tela tela-larga flx-tela ver-tela",
     )
 
 
 @callback(
-    Output("versoes-corpo", "children"),
-    Output("versoes-fontes", "children"),
+    Output("ver-acima", "children"),
+    Output("ver-lido", "children"),
+    Output("ver-resumo", "children"),
+    Output("ver-publicacoes", "children"),
+    Output("ver-direita", "children"),
+    Output("ver-fontes", "children"),
     Input("relogio", "n_intervals"),
-    Input("tema", "data"),
-    filtro_de_dia.entrada(TELA),
+    Input(f"{ID_DO_MES}-mes", "value"),
+    Input("ver-escolha", "data"),
 )
-def atualizar(_: int | None, tema: str | None, guardado: Any) -> tuple[Any, ...]:
-    agora = datetime.now(FUSO)
-    leitura = ler()
-    return corpo(leitura, agora, filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando), tema), lista_de_fontes([leitura], agora)
+def atualizar(_: int | None, mes: str | None, guardado: Any) -> tuple[Any, ...]:
+    dados = ler(mes)
+    escolha = Escolha.de(guardado)
+    return (
+        acima(dados, escolha),
+        _lido_em(dados),
+        resumo_do_mes(dados),
+        publicacoes(dados, escolha),
+        direita(dados),
+        lista_de_fontes(dados.todas(), dados.agora),
+    )
+
+
+@callback(
+    Output("ver-escolha", "data"),
+    Input({"tipo": CLIQUE, "o": ALL, "v": ALL}, "n_clicks"),
+    Input(f"{ID_DO_MES}-mes", "value"),
+    State("ver-escolha", "data"),
+    prevent_initial_call=True,
+)
+def escolher(_cliques: list[Any], _mes: Any, guardado: Any) -> Any:
+    gatilho = dash.ctx.triggered_id
+    atual = Escolha.de(guardado)
+    # Trocar o mês tira o dia, como no desenho.
+    if gatilho == f"{ID_DO_MES}-mes":
+        if atual.dia is None:
+            raise PreventUpdate
+        return Escolha()._asdict()
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    return proxima(atual, gatilho)._asdict()

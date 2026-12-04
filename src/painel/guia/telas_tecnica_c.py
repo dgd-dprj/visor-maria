@@ -514,84 +514,93 @@ VERSOES = Tela(
         "No menu, na visão Técnica, o item Versões e publicações. Também se chega pela aba Versões dos fluxos, na tela Fluxos. "
         "No celular, o menu abre pelo botão Menu."
     ),
-    em_uma_frase="Mostra onde está cada versão da Maria, o que espera para subir e o que mudou em produção nos últimos 30 dias.",
+    em_uma_frase="Mostra o que está em cada ambiente da Maria, o que espera para subir e como foi cada publicação em produção.",
     para_quem=("Para a equipe técnica, que leva as mudanças até a produção, e para quem quer saber se uma correção já chegou a quem procura a Defensoria."),
     quando_usar=(
-        "Quando quiser saber se uma mudança já está em produção, o que está esperando o teste, ou se algum pedido de mudança está parado há muito tempo."
+        "Quando quiser saber se uma mudança já está em produção, se uma publicação deu certo, o que está esperando o teste, "
+        "ou se algum pedido de mudança está parado há muito tempo."
     ),
     quadros=(
         Quadro(
-            nome="Indicadores: Última publicação em produção, Esperando para ir à QA, Esperando para ir à produção e Publicações em 30 dias",
+            nome="Filtro dos gráficos",
+            mostra="Aparece só com um dia escolhido no gráfico das publicações: o dia, com um x para tirar.",
+            como_ler="Com o dia escolhido, só a lista das publicações muda. Clicar de novo no mesmo dia, ou no x, volta ao mês.",
+        ),
+        Quadro(
+            nome="Cartões: Última publicação em produção, Esperando para ir à QA, Esperando para ir à produção e Publicações em 30 dias",
             mostra=(
-                "Quatro cartões: a data da última publicação da Maria em produção, com o repositório, quantas mudanças esperam para ir ao teste, "
-                "quantas esperam para ir à produção e quantas publicações houve nos últimos 30 dias."
+                "Quatro cartões: o dia da última publicação, com o projeto (a Maria e o repositório dela) e se deu certo; quantas mudanças "
+                "esperam para ir ao teste; quantas esperam para ir à produção; e quantas publicações houve nos últimos 30 dias."
             ),
             como_ler=(
-                "Zero nos dois cartões do meio é o bom: QA e produção estão iguais ao que veio antes. "
-                "Número maior que zero, em dourado, quer dizer que há mudança esperando a próxima promoção."
+                "Zero nos dois cartões do meio é o bom: os ambientes estão iguais. Número maior que zero, em dourado, quer dizer mudança "
+                "esperando a próxima promoção. Uma publicação que falhou deixa o cartão em vermelho."
             ),
             de_onde=(
-                "Do GitHub, repositório da Maria. Esperando para ir à QA compara staging com develop; esperando para ir à produção compara main com staging. "
-                "As publicações são os pedidos de mudança que entraram na main."
+                "Do GitHub, repositório da Maria. Esperando para ir à QA compara staging com develop; esperando para ir à produção compara "
+                "main com staging. Se a publicação deu certo vem da rotina de deploy da produção daquele commit. O pé de cada cartão escreve, "
+                "com setas, o caminho de onde o número vem."
             ),
             por_dentro=(
-                "real.versoes: para_qa = compare/staging...develop ahead_by e para_producao = compare/main...staging ahead_by. ahead_by conta commits, "
-                "não pedidos. Publicações: pulls state=closed base=main com merged_at nos últimos 30 dias (fontes.DIAS_DO_REGISTRO), "
-                "dos 50 atualizados mais recentes. Os cartões não mudam com o filtro de dia."
+                "real.versoes: compare/staging...develop e compare/main...staging, ahead_by (conta commits, não pedidos). "
+                "real.publicacoes_da_maria(mês) para o mês corrente e o anterior, recortados nos últimos 30 dias; deu_certo é a conclusão "
+                "de deploy-prod.yml no merge_commit_sha do pedido. Os cartões não mudam com o dia escolhido."
             ),
         ),
         Quadro(
             nome="Onde está cada versão",
             mostra=(
-                "Os três ramos em fila, do desenvolvimento à produção: Desenvolvimento (develop), QA (homologação) (staging) e Produção (main). "
-                "Cada um com o código curto da versão, a data da última mudança, quem fez e a primeira linha da mensagem."
+                "Os três ambientes em fila, do desenvolvimento à produção, com o ramo, o código curto da versão e um selo: testes ok na "
+                "develop, no ar na staging e na main. Entre eles, quantas mudanças esperam a promoção."
             ),
             como_ler=(
-                "Entre um ramo e o seguinte, uma seta diz nada esperando, em verde, ou quantas mudanças esperam a promoção, em dourado. "
-                "A Produção vem destacada. Este quadro é sempre de agora."
+                "Selo verde é o normal; vermelho diz que os testes ou o deploy daquele commit falharam; dourado, que ainda estão rodando. "
+                "Quando nada espera, a QA diz Igual à develop e a produção, Igual à QA. Em tela estreita, a fila vira coluna."
             ),
-            de_onde="Do GitHub: o commit mais novo de cada ramo. O código curto são os 7 primeiros caracteres do commit.",
+            de_onde="Do GitHub: o commit mais novo de cada ramo, o pedido que o trouxe e a última execução da rotina do ramo naquele commit.",
             por_dentro=(
-                "_trilha(): VersaoNoAmbiente de branches/{ramo}; quem é o login do autor no GitHub ou o nome no commit. "
-                "Os merges na staging e na main são merges de verdade (30/11), então a comparação dos ramos conta o que falta subir."
+                "real.versoes: branches/{ramo}; o pedido sai de 'Merge pull request #N' e o título de pulls/N; a situação vem de "
+                "actions/workflows/{rotina}/runs?head_sha, com fontes.ROTINA_DO_RAMO (ci.yml, deploy-release.yml e deploy-prod.yml)."
             ),
         ),
         Quadro(
             nome="Publicações em produção",
             mostra=(
-                "Um gráfico de barras dos últimos 30 dias, uma barra por dia com publicação, e a lista das publicações: data e hora, título, "
-                "número do pedido e quem abriu."
+                "O mês escolhido no calendário: uma coluna por dia, com quantas publicações deram certo e quantas falharam, os dias com erro "
+                "em produção marcados, e a lista das 5 mais recentes, com o dia, a hora, o título, se deu certo, o número do pedido e quem fez."
             ),
             como_ler=(
-                "Clique numa barra para ver só as publicações daquele dia; clicar de novo na mesma barra, ou em Tirar o filtro, volta aos 30 dias. "
-                "O pé do quadro escreve de onde vêm os dados, com setas: GitHub, o repositório da Maria e os pedidos que entraram na main."
+                "Clique numa coluna para ver só aquele dia. Erro em produção é quando o Verde recusou a credencial da Maria: aparece em rosa "
+                "nos dias e numa caixa com o período. Trocar o mês tira o dia escolhido."
             ),
-            de_onde="Do GitHub: os pedidos de mudança fechados com merge na main nos últimos 30 dias. O título aparece sem o código de emoji do começo.",
-            por_dentro=(
-                "_publicacoes() com filtro_de_dia.grafico(TELA, 'publicacoes'); filtro_de_dia.registrar diz o que muda (a lista) e o que segue de agora "
-                "(os ramos e os pedidos abertos). Um link com ?dia=AAAA-MM-DD abre a tela já filtrada. limpar() tira o gitmoji (GITMOJI) e o hífen. "
-                "Conta o merge na main, não confere o fim da subida em produção."
-            ),
-        ),
-        Quadro(
-            nome="Pedidos abertos",
-            mostra="Os pedidos de mudança ainda abertos, do mais antigo ao mais novo: há quantos dias, título, número, para qual ramo e quando foi aberto.",
-            como_ler=("Em vermelho, aberto há mais de 14 dias: parado, pede uma decisão. Este quadro é sempre de agora e não muda com o filtro de dia."),
             de_onde=(
-                "Do GitHub: todos os pedidos abertos no repositório da Maria, para qualquer ramo. Sem nenhum aberto, o quadro diz isso. "
-                "O pé do quadro escreve o caminho com setas: GitHub, o repositório da Maria e os pedidos abertos."
+                "Do GitHub: os pedidos que entraram na main da Maria no mês e a rotina de deploy da produção de cada um. O erro em produção "
+                "vem dos logs da Maria, pelos blocos de recusa da credencial."
             ),
-            por_dentro="_abertos(): pulls state=open, até 50, ordenados por aberto_em; PARADO = timedelta(days=14).",
+            por_dentro=(
+                "real.publicacoes_da_maria(mês) pagina pulls fechados na main pela atualização e para antes do mês; execuções de "
+                "deploy-prod.yml desde o dia 1. incidentes_de_credencial só da produção. NA_LISTA = 5. O link Histórico completo do "
+                "desenho ficou de fora: a tela dele não foi desenhada."
+            ),
         ),
         Quadro(
-            nome="Como uma mudança chega à produção",
-            mostra="As quatro regras do caminho de toda mudança, da develop à produção.",
-            como_ler=(
-                "Primeiro a mudança entra na develop por pedido, com os testes passando. Depois sobe para a QA (staging) por pedido. "
-                "Lá o teste de ponta a ponta precisa passar. Por fim, sobe da QA para a produção (main) por pedido, com o merge do Ícaro."
-            ),
-            de_onde="Texto fixo da tela: o caminho combinado em 06/11.",
-            por_dentro="REGRAS em pages/versoes.py; decisão de 06/11 na issue #427 (GitLab Flow: develop, staging e main, promoção só por pull request).",
+            nome="Abertos, ainda fora da develop",
+            mostra="Os pedidos abertos para a develop, do mais antigo ao mais novo: há quantos dias, o título, o número e quando foi aberto.",
+            como_ler="Acima de 14 dias, o pedido fica em vermelho: parado, pede uma decisão. Sem nenhum aberto, o quadro diz isso.",
+            de_onde="Do GitHub: os pedidos abertos no repositório da Maria com destino à develop.",
+            por_dentro="direita(): v.abertos filtrados por ramo develop; PARADO = timedelta(days=14).",
+        ),
+        Quadro(
+            nome="Como as branches funcionam",
+            mostra="Os três passos de toda mudança: develop, staging (a QA) e main (a produção), sempre por pedido, e quem faz cada um.",
+            como_ler="É o caminho combinado em 06/11: ninguém escreve direto na staging nem na main, e o merge na main é do Ícaro.",
+            de_onde="Texto fixo da tela, do desenho de 04/12.",
+            por_dentro="BRANCHES em pages/versoes.py; decisão de 06/11 na issue #427 (develop, staging e main, promoção só por pull request).",
+        ),
+        Quadro(
+            nome="Mesma tela, quando o repositório for ligado",
+            mostra="As outras aplicações que ganham esta tela quando o repositório delas for ligado ao Visor.",
+            como_ler="É só uma lista: as aplicações ainda não aparecem aqui.",
         ),
     ),
     tarefas=(
@@ -599,24 +608,23 @@ VERSOES = Tela(
             titulo="Saber se uma correção já está em produção",
             passos=(
                 "Abra Versões e publicações, na visão Técnica do menu.",
-                "Procure o título ou o número do pedido na lista Publicações em produção.",
-                "Se não estiver lá, veja em Pedidos abertos para qual ramo ele vai.",
-                "Se já entrou na develop ou na staging, a seta em Onde está cada versão mostra que há mudança esperando a promoção.",
+                "Procure o título ou o número do pedido na lista Publicações em produção; troque o mês no calendário se precisar.",
+                "Se não estiver lá, veja em Abertos, ainda fora da develop, ou a seta em Onde está cada versão.",
             ),
         ),
         Tarefa(
             titulo="Ver o que foi publicado num dia",
             passos=(
-                "No gráfico de Publicações em produção, clique na barra do dia.",
-                "A lista passa a mostrar só aquele dia, e a faixa no topo diz que a tela está filtrada.",
-                "Para voltar aos 30 dias, clique de novo na mesma barra ou em Tirar o filtro.",
+                "No gráfico de Publicações em produção, clique na coluna do dia.",
+                "A lista mostra só aquele dia, e a faixa Filtro dos gráficos aparece no topo.",
+                "Para voltar ao mês, clique de novo na mesma coluna ou no x do filtro.",
             ),
         ),
         Tarefa(
             titulo="Achar pedidos parados",
             passos=(
-                "Olhe o quadro Pedidos abertos.",
-                "Os números em vermelho estão abertos há mais de 14 dias.",
+                "Olhe o quadro Abertos, ainda fora da develop.",
+                "Os pedidos em vermelho estão abertos há mais de 14 dias.",
                 "Leve o pedido para a próxima conversa da equipe: fechar, terminar ou decidir quem cuida.",
             ),
         ),
@@ -631,6 +639,13 @@ VERSOES = Tela(
             ),
         ),
         Pergunta(
+            pergunta="Publicação em produção quer dizer que já está no ar?",
+            resposta=(
+                "Quer dizer que o pedido entrou na main. O selo deu certo diz que a rotina de deploy da produção terminou bem; falhou diz "
+                "que ela não terminou, e a versão nova pode não estar no ar."
+            ),
+        ),
+        Pergunta(
             pergunta="Esperando para ir à QA está com número. É problema?",
             resposta=(
                 "Não necessariamente. Quer dizer que há mudanças prontas na develop que ainda não subiram para o teste. "
@@ -639,20 +654,13 @@ VERSOES = Tela(
         ),
         Pergunta(
             pergunta="Por que o número de mudanças esperando não bate com o número de pedidos?",
-            resposta=(
-                "Os cartões e as setas contam cada registro de mudança no código, e um pedido pode ter vários. "
-                "Por isso o número costuma ser maior que o de pedidos."
-            ),
+            resposta="Os cartões e as setas contam cada registro de mudança no código, e um pedido pode ter vários.",
         ),
         Pergunta(
-            pergunta="Cliquei num dia e os cartões não mudaram. Está certo?",
-            resposta=("Está. O filtro de dia muda só a lista de publicações. Os cartões, os ramos e os pedidos abertos continuam mostrando o agora."),
-        ),
-        Pergunta(
-            pergunta="Publicação em produção quer dizer que já está no ar?",
+            pergunta="O que é o erro em produção no gráfico?",
             resposta=(
-                "Quer dizer que o pedido entrou na main. A subida em si é feita logo depois, por uma rotina automática; "
-                "esta tela não confere se ela terminou. Para isso, veja a tela Sistema."
+                "São os dias em que o Verde recusou a credencial da Maria na produção, e as conversas que precisavam dele não andaram. "
+                "Não quer dizer que uma publicação causou o erro."
             ),
         ),
         Pergunta(
@@ -676,20 +684,21 @@ VERSOES = Tela(
         "release",
         "ambiente",
         "repositorio",
-        "filtro_de_dia",
+        "github_actions",
+        "incidente_do_verde",
         "leitura",
     ),
     cuidados=(
-        "A tela é só da Maria: não mostra as versões das outras aplicações da DGD.",
-        "Publicação em produção é o pedido que entrou na main; a tela não confere se a subida terminou.",
+        "A tela é só da Maria: as outras aplicações aparecem como uma lista no fim, até o repositório delas ser ligado.",
         "Os números esperando contam registros de mudança no código, não pedidos.",
+        "Selo em cinza quer dizer que a rotina daquele commit não foi encontrada, não que algo deu errado.",
         "Quando o GitHub não responde, os quadros avisam que não deu para ler agora; não há número estimado.",
-        "Só os últimos 30 dias de publicações aparecem.",
+        "O erro em produção só aparece nos 30 dias que os logs guardam.",
     ),
     codigo=(
-        "src/painel/pages/versoes.py (_indicadores, _trilha, _publicacoes, _abertos, _regras). Uma leitura só: fonte.versoes() "
-        "(real.py, API do GitHub em dgd-dprj/maria-langgraph-pp: branches/{ramo}, compare staging...develop e main...staging, "
-        "pulls fechados na main e abertos), com cache em disco. Filtro de dia por componentes/filtro_de_dia.py, TELA = 'versoes'."
+        "src/painel/pages/versoes.py (ler, _cartoes, _trilha, publicacoes, direita, Escolha). Leituras: fonte.versoes(), "
+        "fonte.publicacoes_da_maria(mês) para o mês escolhido, o corrente e o anterior, e fonte.incidentes_de_credencial(); "
+        "API do GitHub em dgd-dprj/maria-langgraph-pp, com cache em disco. O mês vem do calendário (cabecalho.filtro_de_mes)."
     ),
     apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos"),
 )
