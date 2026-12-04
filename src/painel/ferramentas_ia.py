@@ -1,4 +1,5 @@
-"""As 14 ferramentas que uma IA pode chamar pelo conector do Visor (Conectores de IA, 03/12).
+"""As 15 ferramentas que uma IA pode chamar pelo conector do Visor (Conectores de IA, 03/12): 14 de dados
+e o guia do Visor (04/12), que ensina a usar as telas (painel/guia).
 
 Cada ferramenta devolve os mesmos números agregados da tela que mostra o assunto, com as mesmas
 contas (componentes/conversas.py, aplicacoes.py, pages/custos.py, pages/alertas.py,
@@ -22,7 +23,7 @@ from typing import Any
 
 import dash
 
-from painel import periodo
+from painel import guia, periodo
 from painel.componentes import conversas
 from painel.dados import obter_fonte
 from painel.dados.modelo import (
@@ -71,14 +72,23 @@ class Ferramenta:
     descricao: str
     papel: str  # o papel mínimo: gestão ou técnica
     periodo_padrao: str
-    executar: Callable[[Pedido], dict[str, Any]]
+    executar: Callable[[Any], dict[str, Any]]
+    # Os argumentos: os das ferramentas de dados (aplicação, ambiente e período), salvo as que têm os seus (o guia).
+    esquema: Callable[[str], dict[str, Any]] | None = None
+    ler_argumentos: Callable[[Any, str], Any] | None = None
+
+    def esquema_dos_argumentos(self) -> dict[str, Any]:
+        return (self.esquema or esquema)(self.periodo_padrao)
+
+    def pedido(self, argumentos: Any) -> Any:
+        return (self.ler_argumentos or pedido)(argumentos, self.periodo_padrao)
 
 
 # ── Os argumentos ────────────────────────────────────────────────────────────
 
 
 def esquema(periodo_padrao: str) -> dict[str, Any]:
-    """O JSON Schema dos argumentos: os mesmos para as 14 ferramentas."""
+    """O JSON Schema dos argumentos: os mesmos para as 14 ferramentas de dados (o guia tem os seus)."""
     return {
         "type": "object",
         "properties": {
@@ -565,6 +575,71 @@ def prazos(p: Pedido) -> dict[str, Any]:
     )
 
 
+# ── O guia do Visor (04/12): como usar cada tela, em três níveis ─────────────
+
+
+@dataclass(frozen=True)
+class PedidoDoGuia:
+    tela: str | None
+    nivel: str
+    termo: str | None
+
+
+def esquema_do_guia(_periodo_padrao: str) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "tela": {
+                "type": "string",
+                "description": "A tela do Visor, pelo nome (Fluxos, Custos, Credenciais e prazos...) ou pelo endereço (/fluxos). "
+                "Sem tela: o mapa do Visor, onde fica cada tela, e como navegar.",
+            },
+            "nivel": {
+                "type": "string",
+                "enum": list(guia.NIVEIS),
+                "default": "simples",
+                "description": "; ".join(f"{n}: {o}" for n, o in guia.O_QUE_E_CADA_NIVEL.items()),
+            },
+            "termo": {"type": "string", "description": "Um termo do Visor para explicar: atendimento humano, Verde, release, p90..."},
+        },
+        "additionalProperties": False,
+    }
+
+
+def pedido_do_guia(argumentos: Any, _periodo_padrao: str) -> PedidoDoGuia:
+    if argumentos is None:
+        argumentos = {}
+    if not isinstance(argumentos, dict):
+        raise ArgumentoInvalido("os argumentos precisam ser um objeto")
+    sobra = set(argumentos) - {"tela", "nivel", "termo"}
+    if sobra:
+        raise ArgumentoInvalido(f"argumento desconhecido: {', '.join(sorted(sobra))}")
+    nivel = argumentos.get("nivel", "simples")
+    if nivel not in guia.NIVEIS:
+        raise ArgumentoInvalido(f"nivel: use {', '.join(guia.NIVEIS)}")
+    tela, termo = argumentos.get("tela"), argumentos.get("termo")
+    if tela is not None and not isinstance(tela, str) or termo is not None and not isinstance(termo, str):
+        raise ArgumentoInvalido("tela e termo são texto")
+    return PedidoDoGuia(tela or None, nivel, termo or None)
+
+
+def guia_do_visor(p: PedidoDoGuia) -> dict[str, Any]:
+    saida: dict[str, Any] = {"nivel": p.nivel, "como_explicar": guia.COMO_EXPLICAR}
+    if p.tela:
+        tela = guia.achar_tela(p.tela)
+        if tela is None:
+            raise ArgumentoInvalido(f"tela {p.tela!r} não existe no Visor; as telas são: {', '.join(guia.nomes_das_telas())}")
+        saida.update(guia.tela_no_nivel(tela, p.nivel))
+    if p.termo:
+        achados = guia.achar_termos(p.termo)
+        saida["glossario"] = [guia.termo_no_nivel(k, t, p.nivel) for k, t in achados] or (
+            f"O termo {p.termo!r} não está no glossário do Visor. Explique só se souber pelo que as telas mostram, sem inventar."
+        )
+    if not p.tela and not p.termo:
+        saida.update(guia.mapa())
+    return saida
+
+
 FERRAMENTAS = {
     f.nome: f
     for f in (
@@ -621,6 +696,17 @@ FERRAMENTAS = {
             "avisos_enviados", "Avisos enviados", "Os alertas por tipo e por onde cada um avisou: Visor, email e Telegram.", TECNICA, "7dias", avisos_enviados
         ),
         Ferramenta("prazos", "Prazos", "Credenciais, chaves e segredos que vencem ou venceram, sem nunca o valor.", TECNICA, "hoje", prazos),
+        Ferramenta(
+            "guia_do_visor",
+            "Guia do Visor",
+            "Como usar o Visor: para que serve cada tela, como ler cada quadro, passo a passo, dúvidas comuns e o glossário, "
+            "em três níveis (simples, estagiário e sênior). Use para qualquer dúvida sobre o próprio Visor.",
+            GESTAO,
+            "hoje",
+            guia_do_visor,
+            esquema_do_guia,
+            pedido_do_guia,
+        ),
     )
 }
 
@@ -631,4 +717,5 @@ def pode(papel: str, ferramenta: Ferramenta) -> bool:
 
 
 def descricao_completa(f: Ferramenta) -> str:
-    return f"{f.descricao} Só lê números agregados. Papel mínimo: {NOME_DO_PAPEL[f.papel]}."
+    so_le = "Só lê o texto do guia, sem número." if f.nome == "guia_do_visor" else "Só lê números agregados."
+    return f"{f.descricao} {so_le} Papel mínimo: {NOME_DO_PAPEL[f.papel]}."

@@ -1,0 +1,922 @@
+"""O guia das telas Skills, Conectores de IA e Versões e publicações (visão Técnica do menu)."""
+
+from __future__ import annotations
+
+from painel.guia.modelo import Pergunta, Quadro, Tarefa, Tela, Termo
+
+# ── Skills ───────────────────────────────────────────────────────────────────
+
+SKILLS = Tela(
+    chave="/skills",
+    nome="Skills",
+    onde_fica="No menu, na visão Técnica, o item Skills. No celular, o menu abre pelo botão Menu.",
+    em_uma_frase="Mostra o que a Maria sabe fazer no ar, quanto cada parte foi usada e as instruções que a IA de desenvolvimento da equipe segue.",
+    para_quem=(
+        "Para a equipe técnica e os estagiários, que precisam saber o que está no ar, o que falhou e quais instruções estão velhas. "
+        "A gestão pode usar para ver, numa lista só, o que a Maria já sabe fazer."
+    ),
+    quando_usar=(
+        "Quando quiser saber se um fluxo novo já está no ar, se um envio pelo WhatsApp ou por email está falhando, "
+        "ou se alguma instrução da equipe está há muito tempo sem revisão."
+    ),
+    quadros=(
+        Quadro(
+            nome="Ambiente e período",
+            mostra="No topo, à direita: o ambiente (Produção ou Release) e o período (Hoje, 7, 15 ou 30 dias, ou um mês no calendário).",
+            como_ler=(
+                "O ambiente troca a lista do que está no ar e de onde vem o uso. O período muda só os números de uso; "
+                "as listas são sempre as de agora. A tela abre em Produção e 30 dias."
+            ),
+            de_onde="Produção lê o ramo main do repositório da Maria; Release lê o ramo staging. O uso vem dos logs do ambiente escolhido, no CloudWatch.",
+            por_dentro=(
+                "abas_dos_fluxos.topo com filtro_de_ambiente e filtro_de_periodo (padrão periodo.Escolha.TRINTA_DIAS, sem data específica). "
+                "O callback atualizar refaz o corpo a cada minuto (dcc.Interval relogio) e a cada troca de filtro. "
+                "A tabela das skills de desenvolvimento não muda com o ambiente: lê sempre a develop (fontes.RAMO_DAS_FERRAMENTAS)."
+            ),
+        ),
+        Quadro(
+            nome="Filtro dos gráficos",
+            mostra="Uma faixa com o que está filtrado na tela, com um x em cada filtro e o botão Limpar.",
+            como_ler=(
+                "Sem filtro, ela só diz que dá para clicar num quadro, num grupo, num tipo ou numa situação. "
+                "Clicar de novo no mesmo item, ou no x, tira aquele filtro; Limpar tira todos."
+            ),
+            por_dentro=(
+                "Escolha(grupo, tipo, sit) no dcc.Store skl-escolha; proxima() alterna: o mesmo ponto de novo volta a None, "
+                "o=tirar tira um campo e v=tudo zera. É um filtro só desta tela: não usa o filtro_de_dia das outras. "
+                "O grupo filtra o quadro do que a Maria sabe fazer; tipo e situação filtram a tabela das skills."
+            ),
+        ),
+        Quadro(
+            nome="Cartões: Fluxos de atendimento, Funções de IA, Integrações e Skills de desenvolvimento",
+            mostra="Quatro cartões: quantos fluxos, funções de IA e integrações a Maria tem no ar, e quantas skills de desenvolvimento a equipe usa.",
+            como_ler=(
+                "Embaixo de cada número: quantos fluxos foram usados no período, o modelo de IA e a região, os nomes das integrações "
+                "e quantas skills estão sem revisão há mais de 60 dias, que fica em dourado quando há alguma. "
+                "Clicar num dos três primeiros mostra só aquele grupo; clicar no das skills mostra só as que precisam de revisão."
+            ),
+            de_onde=(
+                "Os números saem do GitHub: as pastas e os arquivos de src/maria no ramo do ambiente, e a pasta .claude da develop. "
+                "O modelo e a região são os que o Visor tem configurados para o ambiente."
+            ),
+            por_dentro=(
+                "_cartoes(): o cartão dos fluxos conta todos os lidos, inclusive o padrao; o das integrações tira o cliente_http (BASES). "
+                "'usados' conta os fluxos com conversas_do_fluxo > 0. O modelo é fontes.MODELO_DO[ambiente] (hoje um Qwen) e a região, "
+                "fontes.REGIAO (sa-east-1, São Paulo). O cartão das skills clica em sit=revisar (DIAS_PARA_REVISAR = 60)."
+            ),
+        ),
+        Quadro(
+            nome="O que a Maria sabe fazer em produção",
+            mostra=(
+                "A lista do que está no ar, em quatro grupos: Fluxos, Subgrafos, Funções de IA e Integrações. "
+                "Cada item tem o nome técnico, uma frase do que faz e o uso no período. No Release, o título diz no release."
+            ),
+            como_ler=(
+                "Em verde, uso normal. Em dourado, pede atenção: uma integração com envio que falhou, ou o Verde com mais de 10% das consultas recusadas. "
+                "Em cinza, sem uso no período, sem uso próprio (as bases dos outros módulos) ou o que o Visor ainda não conta, marcado com [n]."
+            ),
+            de_onde=(
+                "A lista vem da árvore do repositório da Maria no GitHub. O uso dos fluxos é a contagem de conversas que começaram em cada fluxo, "
+                "nos logs do CloudWatch, a mesma conta das telas da Gestão. O do Verde é a parte das consultas aceitas sobre o total. "
+                "O do WhatsApp e do email ao NUDECON são os eventos de envio que deram certo e os que falharam."
+            ),
+            por_dentro=(
+                "real.modulos_da_arvore: fluxo e subgrafo são pastas com graph.py; função de IA e integração são .py que não começam por '_'. "
+                "Uso: conversas.somar(conversas.por_dia(maria_por_hora, fluxo)); consultas_ao_verde com RECUSA_QUE_MARCA = 0.1; "
+                "envios() com ENVIOS_DA_INTEGRACAO (whatsapp_envio_ok contra whatsapp_envio_falhou, whatsapp_envio_erro e whatsapp_bridge_erro; "
+                "email_nudecon_enviado contra email_nudecon_falha). Subgrafos e funções de IA não gravam evento de uso: '[n] usos'. "
+                "Descrição em DESCRICAO_DO_MODULO; um módulo novo aparece com 'sem descrição ainda', e um fluxo novo fica com '[n] conversas' "
+                "até entrar em FLUXO_DO_MODULO."
+            ),
+        ),
+        Quadro(
+            nome="Skills de desenvolvimento",
+            mostra=(
+                "Uma tabela com as instruções que o Claude Code da equipe segue ao mexer no código da Maria: Nome, Tipo, Para quê, Última mudança e Situação."
+            ),
+            como_ler=(
+                "Os tipos são Skill, Agente, Comando e Gancho. A situação é Em dia, ou Revisar quando a última mudança tem mais de 60 dias. "
+                "Clicar num tipo ou numa situação mostra só aqueles; clicar de novo tira o filtro."
+            ),
+            de_onde=(
+                "Do GitHub, ramo develop do repositório da Maria, pasta .claude: as skills, os agentes, os comandos e os ganchos. "
+                "A data é a do commit mais novo de cada arquivo; a descrição é a primeira frase do campo description de cada um."
+            ),
+            por_dentro=(
+                "real.ferramenta_do_caminho (.claude/skills/*/SKILL.md, agents/*.md, commands/*.md, hooks/*) e descricao_da_ferramenta; "
+                "um pedido de commits por arquivo, 3 em paralelo. O texto de DESCRICAO_DA_FERRAMENTA (o do canvas) vence a descrição lida. "
+                "ordenar(): por tipo, as do canvas na ordem dele, as novas depois, da mais recente. situacao(): agora menos mudou_em maior que 60 dias."
+            ),
+        ),
+        Quadro(
+            nome="Por que isso importa e Para outras aplicações",
+            mostra="Dois quadros de texto no pé da tela: para que a tela serve e como ela valeria para as outras aplicações da DGD.",
+            como_ler="São texto fixo, sem número. O segundo diz que uma aplicação sem skills mostraria só o que sabe fazer em produção.",
+            por_dentro=(
+                "_rodape(), texto do canvas. Hoje as leituras são só de dgd-dprj/maria-langgraph-pp (fontes.fonte_modulos_da_maria e "
+                "fonte_ferramentas_de_desenvolvimento); o visor.yaml citado no texto não é lido por esta tela."
+            ),
+        ),
+    ),
+    tarefas=(
+        Tarefa(
+            titulo="Ver se um fluxo novo já está no ar",
+            passos=(
+                "Abra Skills, na visão Técnica do menu.",
+                "No topo, deixe o ambiente em Produção.",
+                "Clique no cartão Fluxos de atendimento para ver só os fluxos.",
+                "Procure o nome do fluxo na lista. Se ele só aparece quando você troca para Release, ainda está no teste.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver se um envio está falhando",
+            passos=(
+                "Clique no cartão Integrações.",
+                "Olhe o uso do WhatsApp e do email ao NUDECON. Em dourado, algum envio falhou no período.",
+                "Troque o período para Hoje ou 7 dias para ver se a falha é recente.",
+                "Para o detalhe dia a dia, siga para a tela Fluxos ou Sistema.",
+            ),
+        ),
+        Tarefa(
+            titulo="Achar as instruções que precisam de revisão",
+            passos=(
+                "Clique no cartão Skills de desenvolvimento, ou em Revisar na coluna Situação da tabela.",
+                "A tabela mostra só as que não mudam há mais de 60 dias.",
+                "Para tirar o filtro, clique de novo no mesmo lugar, no x da faixa do filtro ou em Limpar.",
+            ),
+        ),
+    ),
+    perguntas=(
+        Pergunta(
+            pergunta="Por que os subgrafos e as funções de IA mostram [n]?",
+            resposta="Porque a Maria ainda não grava um registro de uso para essas partes. O Visor sabe que elas existem, mas não sabe quantas vezes foram usadas.",
+        ),
+        Pergunta(
+            pergunta="O que quer dizer sem uso próprio?",
+            resposta="É uma parte que serve de base para as outras, como a base comum dos fluxos. Ela é usada por dentro dos outros módulos, então não tem conta própria.",
+        ),
+        Pergunta(
+            pergunta="Por que o Verde está em dourado?",
+            resposta=(
+                "Porque mais de 10% das consultas ao Verde no período foram recusadas. É a mesma régua das telas da Gestão. "
+                "Vale olhar a tela Credenciais e prazos."
+            ),
+        ),
+        Pergunta(
+            pergunta="Mudei uma skill e ela ainda aparece como Revisar. Por quê?",
+            resposta=(
+                "A tabela lê a develop. Se a mudança ainda não entrou na develop, a data não muda. "
+                "Depois que entra, a tela pode levar alguns minutos para ler de novo."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que a lista do Release é diferente da de Produção?",
+            resposta=(
+                "Cada ambiente roda uma versão do código. O Release mostra o que está em teste (a staging); "
+                "a Produção mostra o que atende quem procura a Defensoria (a main)."
+            ),
+        ),
+        Pergunta(
+            pergunta="Escolhi um mês antigo e tudo ficou sem uso. Está certo?",
+            resposta=(
+                "Os registros de uso guardam só os últimos 30 dias. Um período mais antigo que isso não tem o que contar, "
+                "e a tela mostra sem uso em vez de [n]. Use um período dentro dos 30 dias."
+            ),
+        ),
+    ),
+    termos=(
+        "skill",
+        "agente",
+        "comando_do_claude",
+        "gancho",
+        "fluxo",
+        "subgrafo",
+        "funcao_de_ia",
+        "integracao",
+        "conversa",
+        "verde",
+        "atendimento_humano",
+        "ambiente",
+        "producao",
+        "release",
+        "develop",
+        "staging",
+        "main",
+        "repositorio",
+        "periodo",
+        "modelo_de_ia",
+        "sao_paulo_e_virginia",
+        "log",
+        "cloudwatch",
+        "leitura",
+        "cinza_sem_leitura",
+        "claude_code",
+        "aplicacao_da_dgd",
+    ),
+    cuidados=(
+        "Subgrafos e funções de IA ficam com [n] usos: a Maria ainda não registra quando cada um é usado.",
+        "Os números de uso valem só para os últimos 30 dias, que é o que os registros guardam.",
+        "A tabela das skills é sempre a da develop, em qualquer ambiente: mostra as instruções de agora, não as de quando a produção subiu.",
+        "Uma parte nova aparece com sem descrição ainda até alguém escrever a frase dela no Visor.",
+        "O texto do pé fala em outras aplicações, mas hoje a tela lê só o repositório da Maria.",
+        "Quando a leitura do GitHub falha, os cartões ficam com [n] e o quadro avisa que não deu para ler.",
+    ),
+    codigo=(
+        "src/painel/pages/skills.py (ler, uso, _cartoes, _producao, _desenvolvimento, Escolha/proxima). Leituras: "
+        "fonte.modulos_da_maria(ambiente) e ferramentas_de_desenvolvimento() no GitHub (real.py, _arvore com git/trees?recursive=1); "
+        "maria_por_hora(ambiente) e integracoes_por_dia(ambiente) no Logs Insights. Contas de conversa e Verde em componentes/conversas.py, "
+        "as mesmas da Gestão. Tudo passa pelo cache em disco (dados/cache.py)."
+    ),
+    apelidos=("habilidades", "o que a Maria sabe fazer", "skills de desenvolvimento", "módulos da Maria", "pasta .claude"),
+)
+
+# ── Conectores de IA ─────────────────────────────────────────────────────────
+
+CONECTORES = Tela(
+    chave="/conectores",
+    nome="Conectores de IA",
+    onde_fica="No menu, na visão Técnica, o item Conectores de IA. No celular, o menu abre pelo botão Menu.",
+    em_uma_frase="Ensina a ligar o Claude aos números do Visor, mostra o que a IA pode consultar e registra cada consulta feita.",
+    para_quem=(
+        "Para qualquer pessoa da equipe que queira perguntar ao Claude sobre a Maria. A equipe técnica também usa para ligar e desligar "
+        "o que a IA pode consultar e para ver quem consultou."
+    ),
+    quando_usar=(
+        "Quando for instalar o conector no Claude pela primeira vez, quando uma pergunta ao Claude for recusada, "
+        "ou quando quiser saber quem usou a IA e para quê."
+    ),
+    quadros=(
+        Quadro(
+            nome="Período",
+            mostra="No topo, à direita: o período (Hoje, 7, 15 ou 30 dias, ou um mês no calendário). A tela abre em 7 dias.",
+            como_ler="O período muda só a coluna de chamadas da tabela de ferramentas. O resto da tela é de agora.",
+            por_dentro="abas_dos_fluxos.topo sem id_do_ambiente (esta tela não tem filtro de ambiente), padrão periodo.Escolha.SETE_DIAS.",
+        ),
+        Quadro(
+            nome="Servidor MCP do Visor",
+            mostra=(
+                "O cartão escuro do topo: se o conector está ligado, como se entra, o endereço para colar no Claude (com o botão Copiar) "
+                "e o que a IA pode fazer."
+            ),
+            como_ler=(
+                "Ligado e Login Google é o bom. A IA só lê: nenhuma ferramenta muda, apaga ou publica nada. "
+                "Sem login nesta máquina quer dizer que o Visor está rodando no computador de alguém, para teste."
+            ),
+            de_onde=(
+                "O endereço é o do Visor publicado, com /mcp no fim. A entrada usa o mesmo login do Visor: a conta Google, "
+                "conferida no Cognito, e a lista de emails com acesso."
+            ),
+            por_dentro=(
+                "conector_ia.endereco_do_conector: com PAINEL_LOGIN=cognito, o endereço da configuração do login mais /mcp; sem login, o da máquina. "
+                "None quando a configuração do login não responde: o selo vira [situação] e o endereço [endereço do Visor]/mcp. "
+                "O MCP vai por HTTP sem sessão (JSON-RPC por POST em /mcp); o token é conferido no /oauth2/userInfo do Cognito e guardado 60 s."
+            ),
+        ),
+        Quadro(
+            nome="Ferramentas que a IA pode chamar",
+            mostra=(
+                "Uma tabela com cada ferramenta que a IA pode chamar: o que devolve, o papel mínimo para usar, "
+                "quantas chamadas teve no período e a chave Ligada."
+            ),
+            como_ler=(
+                "Em cima, quantas estão ligadas do total. Os botões Todas, Gestão e Técnica mostram só as ferramentas daquele papel; "
+                "para voltar, clique em Todas. Linha apagada é ferramenta desligada. A ferramenta guia_do_visor, que explica as telas, "
+                "tem papel Gestão: todo mundo pode usar."
+            ),
+            de_onde=(
+                "A lista vem do código do Visor. As chamadas são contadas no log do próprio Visor, no CloudWatch, "
+                "pelas linhas de chamada da IA, por dia. Quais estão desligadas fica num parâmetro da AWS."
+            ),
+            por_dentro=(
+                "ferramentas_ia.FERRAMENTAS na ordem de NA_TELA (as que faltarem lá vão para o fim, com Ferramenta.descricao). "
+                "chamadas_por_ferramenta conta AcessoNoDia com evento ia_chamada (detalhe ferramenta:...) nos dias do período que o log guarda; "
+                "período todo fora dos 30 dias dá [n]. A chave chama mudar_chave: só a Técnica (conector_ia.papel_de, lista /visor-maria/emails-tecnica) "
+                "grava em /visor-maria/ferramentas-ia-desligadas; o outro processo do gunicorn vê em até 15 s (RELER_AS_DESLIGADAS_S). "
+                "Ligar e desligar vai para o log (ferramenta_ligada, ferramenta_desligada). Falha ao gravar mostra o aviso NAO_GRAVOU."
+            ),
+        ),
+        Quadro(
+            nome="Padrões da equipe para IA",
+            mostra=(
+                "O que o Claude segue quando mexe no código da Maria, em grupos: Skills, Agentes, Comandos, Proteções automáticas "
+                "e Documentos e modelos. Embaixo, como usar na sua máquina e o que falta nas outras aplicações."
+            ),
+            como_ler=(
+                "É uma lista para conhecer, sem número de uso. O aviso Falta nas outras aplicações diz que só a Maria tem esses padrões hoje; "
+                "o Visor e as outras aplicações recebem os mesmos pelo plugin."
+            ),
+            de_onde="Texto fixo da tela, igual à pasta .claude e aos documentos da raiz do repositório da Maria.",
+            por_dentro=(
+                "PADROES em pages/conectores.py, texto do canvas: não é lido do GitHub. A lista lida do repositório, com datas, "
+                "é a tabela Skills de desenvolvimento da tela Skills."
+            ),
+        ),
+        Quadro(
+            nome="Plugin do Visor: O jeito da equipe, no Claude",
+            mostra=(
+                "O que o plugin leva para o Claude (Memória, Design, Estrutura, Padrões de código e Conexão) e o passo a passo para instalar, "
+                "com a escolha de onde: Claude no site, Claude no aplicativo ou Claude Code (terminal)."
+            ),
+            como_ler=(
+                "Há dois caminhos. Só o conector já funciona hoje: no site e no aplicativo, pelo Adicionar conector personalizado com o endereço https do Visor; "
+                "no Claude Code, pelo comando para colar no terminal. O plugin inteiro está pronto, mas depende de publicar o repositório dele: "
+                "por isso o selo Pronto, falta publicar o repositório."
+            ),
+            de_onde=(
+                "Os passos imitam os menus do Claude como aparecem, com a opção certa marcada. O endereço para colar é sempre o do Visor publicado, "
+                "porque o Claude no site e no aplicativo se conecta pelos servidores da Anthropic e só aceita https."
+            ),
+            por_dentro=(
+                "_plugin, _conector_no_claude, _plugin_no_claude e _no_claude_code. endereco_no_claude usa conector_ia.ENDERECO_PUBLICADO "
+                "quando o endereço não é https. Claude Code: claude mcp add --transport http --callback-port 47821 --scope user visor <endereço> "
+                "(a porta é a que o Cognito aceita, var.porta_do_claude_code em infra/painel/conector_ia.tf). Plugin inteiro: repositório "
+                "dgd-dprj/visor-plugin (marketplace visor-marketplace, plugin visor) ou install.ps1/install.sh, que pedem gh auth login "
+                "porque o repositório é privado. Onde e Sistema são escolhas da tela (Escolha.onde, Escolha.so), sem filtro de dados."
+            ),
+        ),
+        Quadro(
+            nome="Regras de segurança",
+            mostra="As quatro regras do conector: só números agregados, o papel de quem pergunta vale para a IA, toda chamada fica registrada e há um limite de chamadas por minuto.",
+            como_ler=(
+                "Nenhuma ferramenta devolve texto de conversa, telefone, nome ou documento. Quem é da Gestão não chama ferramenta técnica. "
+                "O limite é de 30 chamadas por minuto por pessoa."
+            ),
+            por_dentro=(
+                "REGRAS, com conector_ia.LIMITE_POR_MINUTO = 30, contado em cada processo do gunicorn. "
+                "ferramentas_ia.pode: a Técnica chama tudo; a Gestão, só as de papel Gestão."
+            ),
+        ),
+        Quadro(
+            nome="IAs conectadas",
+            mostra="Cada programa de IA que já usou o conector (Claude Code, ou Claude no site e no aplicativo), por onde entra, quem conectou e quando foi a primeira chamada.",
+            como_ler=(
+                "Serve para saber quem já está usando. Data em cinza ([dd/mm] às [hh:mm]) quer dizer que a primeira chamada pode ser anterior "
+                "ao que o registro guarda. [nome] em cinza quer dizer que o registro não tem quem conectou."
+            ),
+            de_onde="Do log do Visor no CloudWatch: a primeira chamada de cada programa nos últimos 30 dias, com o nome ou o email de quem chamou.",
+            por_dentro=(
+                "_ias(): ChamadasDaIA.primeira_de e quem_conectou (Logs Insights, stats min(@timestamp) by programa, só linhas com email, desde 04/12). "
+                "Sem nenhuma, usa as chamadas antigas com quem_sem_nome(papel), como alguém da Gestão. O programa é o clientInfo.name do initialize; "
+                "as de antes de 03/12 aparecem como Claude (fontes.PROGRAMA_DAS_ANTIGAS)."
+            ),
+        ),
+        Quadro(
+            nome="Últimas chamadas",
+            mostra="Uma tabela com as chamadas mais novas da IA: Data, Hora, Quem, IA, Ferramenta e Resultado.",
+            como_ler=(
+                "Respondida, em verde, é o normal. Sem leitura e argumento inválido pedem atenção. Recusada por papel, por ferramenta desligada "
+                "ou por limite por minuto, e erro ao ler, são problemas. Esta lista não muda com o período."
+            ),
+            de_onde="Do log do Visor no CloudWatch: as 20 chamadas mais novas dos últimos 30 dias.",
+            por_dentro=(
+                "fonte.chamadas_da_ia (real.py): detalhe ferramenta:como:papel:programa:email:nome; fontes.CHAMADAS_DA_IA_NA_TELA = 20. "
+                "chamadas_na_tela: havendo alguma com quem chamou, só essas; sem nenhuma, as antigas com o papel e a nota SO_ANTIGAS (04/12). "
+                "Resultados em RESULTADOS (ok, sem_leitura, argumento, recusada_papel, desligada, limite, erro)."
+            ),
+        ),
+    ),
+    tarefas=(
+        Tarefa(
+            titulo="Ligar o Visor ao Claude no site ou no aplicativo",
+            passos=(
+                "Na tela Conectores de IA, no quadro do plugin, escolha Claude no site ou Claude no aplicativo.",
+                "Copie o endereço do conector com o botão Copiar.",
+                "No Claude, abra Personalizar, aba Conectores, clique em Adicionar e escolha Adicionar conector personalizado.",
+                "Cole o endereço em URL do servidor, dê o nome Visor Maria e clique em Adicionar.",
+                "Clique em Conectar e entre com a conta Google que está na lista do Visor.",
+                "Numa conversa, clique no botão +, vá em Conectores e ligue o Visor Maria. Na primeira vez, clique em Permitir sempre.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ligar o Visor ao Claude Code",
+            passos=(
+                "No quadro do plugin, escolha Claude Code (terminal).",
+                "Copie o comando de Só o conector e cole no terminal.",
+                "No Claude Code, digite /mcp, escolha visor e entre com a conta Google.",
+            ),
+        ),
+        Tarefa(
+            titulo="Desligar uma ferramenta",
+            passos=(
+                "Você precisa ser da equipe técnica. Quem é da Gestão vê o aviso de que só a equipe técnica liga e desliga.",
+                "Na tabela Ferramentas que a IA pode chamar, clique na chave Ligada da ferramenta.",
+                "A linha fica apagada e vale na hora para todas as IAs conectadas. Para religar, clique de novo.",
+            ),
+        ),
+        Tarefa(
+            titulo="Descobrir por que o Claude recusou uma pergunta",
+            passos=(
+                "Vá ao quadro Últimas chamadas e ache a chamada pela data e hora.",
+                "Leia a coluna Resultado: papel de gestão, ferramenta desligada ou limite por minuto.",
+                "Se foi o papel, peça a alguém da equipe técnica. Se foi a ferramenta, veja a chave dela na tabela. Se foi o limite, espere um minuto.",
+            ),
+        ),
+    ),
+    perguntas=(
+        Pergunta(
+            pergunta="O que é um conector de IA?",
+            resposta=(
+                "É uma ligação entre o Claude e o Visor. Com ela, você pergunta ao Claude, por exemplo, quantas conversas a Maria teve hoje, "
+                "e ele busca a resposta nos números do Visor, com o seu login."
+            ),
+        ),
+        Pergunta(
+            pergunta="Posso perguntar ao Claude como usar uma tela?",
+            resposta=(
+                "Pode. A ferramenta guia_do_visor explica cada tela do Visor, em linguagem simples ou com mais detalhe técnico. "
+                "Pergunte, por exemplo: como leio a tela Custos? Ela está liberada para a Gestão e para a Técnica."
+            ),
+        ),
+        Pergunta(
+            pergunta="A IA vê as conversas de quem procura a Defensoria?",
+            resposta=(
+                "Não. As ferramentas só devolvem números somados, como quantas conversas houve. Nenhuma devolve texto de conversa, telefone, nome ou documento."
+            ),
+        ),
+        Pergunta(
+            pergunta="O Claude consegue ler o GitLab pelo Visor?",
+            resposta=(
+                "Não. O conector do Visor só traz o que o Visor lê, e o Visor ainda não lê o GitLab. O próprio GitLab tem um conector, "
+                "que entra no Claude do mesmo jeito que o do Visor, em Adicionar conector personalizado, e cada pessoa entra com a conta "
+                "dela no GitLab. Dois cuidados: ele também tem ferramentas que mudam coisas no código, então vale ligar só as de leitura; "
+                "e, se o GitLab for da instituição e ficar atrás de VPN, ele só funciona no Claude Code, no seu computador."
+            ),
+        ),
+        Pergunta(
+            pergunta="Qual a diferença entre só o conector e o plugin inteiro?",
+            resposta=(
+                "Só o conector liga o Claude aos números do Visor, e já funciona hoje. O plugin inteiro leva também a memória, o design "
+                "e os padrões de código da equipe, mas só funciona depois que o repositório dele for publicado."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que a coluna de chamadas mostra [n]?",
+            resposta=("O Visor não conseguiu ler o registro de chamadas agora, ou o período escolhido é mais antigo que os 30 dias que o registro guarda."),
+        ),
+        Pergunta(
+            pergunta="Por que Quem mostra alguém da Gestão em vez de um nome?",
+            resposta=(
+                "São chamadas de antes de 04/12, quando o registro guardava só o papel de quem chamou. Elas só aparecem enquanto não houver "
+                "nenhuma chamada com nome; a próxima já vem com o nome."
+            ),
+        ),
+    ),
+    termos=(
+        "conector",
+        "mcp",
+        "plugin",
+        "skill",
+        "agente",
+        "comando_do_claude",
+        "gancho",
+        "claude_code",
+        "ferramenta_de_ia",
+        "papel",
+        "numero_agregado",
+        "marketplace",
+        "repositorio",
+        "gitlab",
+        "log",
+        "cloudwatch",
+        "logs_insights",
+        "periodo",
+        "leitura",
+        "cinza_sem_leitura",
+        "terraform",
+        "aplicacao_da_dgd",
+    ),
+    cuidados=(
+        "A coluna de chamadas fica com [n] quando o registro não foi lido ou quando o período é mais antigo que 30 dias.",
+        "Em IAs conectadas, data e nome em cinza querem dizer que o registro não tem essa informação, não que algo deu errado.",
+        "As últimas chamadas não mudam com o período: são sempre as mais novas dos últimos 30 dias.",
+        "O plugin inteiro ainda não instala pelo marketplace: falta publicar o repositório dele. Só o conector já funciona.",
+        "Só aparecem Claude e Claude Code: o login do conector só aceita esses dois.",
+        "O texto da tela diz que ligar, desligar e as chamadas aparecem em Acessos e mudanças, mas essa tela ainda está em breve no menu.",
+    ),
+    codigo=(
+        "src/painel/pages/conectores.py (ler, _servidor, _ferramentas, _padroes, _plugin, _regras_e_ias, _ultimas, mudar_chave). "
+        "O servidor MCP é src/painel/conector_ia.py (rotas /mcp, metadados OAuth, /mcp/registrar, Desligadas, limite); as ferramentas, "
+        "src/painel/ferramentas_ia.py; o guia, src/painel/guia. Leituras: fonte.acessos e fonte.chamadas_da_ia, no grupo de logs do Visor "
+        "(Logs Insights, sa-east-1). Os botões Copiar rodam no navegador (clientside_callback)."
+    ),
+    apelidos=("conector de IA", "conectar o Claude", "servidor MCP", "plugin do Visor", "ferramentas da IA"),
+)
+
+# ── Versões e publicações ────────────────────────────────────────────────────
+
+VERSOES = Tela(
+    chave="/versoes",
+    nome="Versões e publicações",
+    onde_fica=(
+        "No menu, na visão Técnica, o item Versões e publicações. Também se chega pela aba Versões dos fluxos, na tela Fluxos. "
+        "No celular, o menu abre pelo botão Menu."
+    ),
+    em_uma_frase="Mostra onde está cada versão da Maria, o que espera para subir e o que mudou em produção nos últimos 30 dias.",
+    para_quem=("Para a equipe técnica, que leva as mudanças até a produção, e para quem quer saber se uma correção já chegou a quem procura a Defensoria."),
+    quando_usar=(
+        "Quando quiser saber se uma mudança já está em produção, o que está esperando o teste, ou se algum pedido de mudança está parado há muito tempo."
+    ),
+    quadros=(
+        Quadro(
+            nome="Indicadores: Última publicação em produção, Esperando para ir à QA, Esperando para ir à produção e Publicações em 30 dias",
+            mostra=(
+                "Quatro cartões: a data da última publicação em produção, quantas mudanças esperam para ir ao teste, "
+                "quantas esperam para ir à produção e quantas publicações houve nos últimos 30 dias."
+            ),
+            como_ler=(
+                "Zero nos dois cartões do meio é o bom: QA e produção estão iguais ao que veio antes. "
+                "Número maior que zero, em dourado, quer dizer que há mudança esperando a próxima promoção."
+            ),
+            de_onde=(
+                "Do GitHub, repositório da Maria. Esperando para ir à QA compara staging com develop; esperando para ir à produção compara main com staging. "
+                "As publicações são os pedidos de mudança que entraram na main."
+            ),
+            por_dentro=(
+                "real.versoes: para_qa = compare/staging...develop ahead_by e para_producao = compare/main...staging ahead_by. ahead_by conta commits, "
+                "não pedidos. Publicações: pulls state=closed base=main com merged_at nos últimos 30 dias (fontes.DIAS_DO_REGISTRO), "
+                "dos 50 atualizados mais recentes. Os cartões não mudam com o filtro de dia."
+            ),
+        ),
+        Quadro(
+            nome="Onde está cada versão",
+            mostra=(
+                "Os três ramos em fila, do desenvolvimento à produção: Desenvolvimento (develop), QA (homologação) (staging) e Produção (main). "
+                "Cada um com o código curto da versão, a data da última mudança, quem fez e a primeira linha da mensagem."
+            ),
+            como_ler=(
+                "Entre um ramo e o seguinte, uma seta diz nada esperando, em verde, ou quantas mudanças esperam a promoção, em dourado. "
+                "A Produção vem destacada. Este quadro é sempre de agora."
+            ),
+            de_onde="Do GitHub: o commit mais novo de cada ramo. O código curto são os 7 primeiros caracteres do commit.",
+            por_dentro=(
+                "_trilha(): VersaoNoAmbiente de branches/{ramo}; quem é o login do autor no GitHub ou o nome no commit. "
+                "Os merges na staging e na main são merges de verdade (30/11), então a comparação dos ramos conta o que falta subir."
+            ),
+        ),
+        Quadro(
+            nome="Publicações em produção",
+            mostra=(
+                "Um gráfico de barras dos últimos 30 dias, uma barra por dia com publicação, e a lista das publicações: data e hora, título, "
+                "número do pedido e quem abriu."
+            ),
+            como_ler=(
+                "Clique numa barra para ver só as publicações daquele dia; clicar de novo na mesma barra, ou em Tirar o filtro, volta aos 30 dias. "
+                "O total no canto do quadro acompanha o filtro."
+            ),
+            de_onde="Do GitHub: os pedidos de mudança fechados com merge na main nos últimos 30 dias. O título aparece sem o código de emoji do começo.",
+            por_dentro=(
+                "_publicacoes() com filtro_de_dia.grafico(TELA, 'publicacoes'); filtro_de_dia.registrar diz o que muda (a lista) e o que segue de agora "
+                "(os ramos e os pedidos abertos). Um link com ?dia=AAAA-MM-DD abre a tela já filtrada. limpar() tira o gitmoji (GITMOJI) e o hífen. "
+                "Conta o merge na main, não confere o fim da subida em produção."
+            ),
+        ),
+        Quadro(
+            nome="Pedidos abertos",
+            mostra="Os pedidos de mudança ainda abertos, do mais antigo ao mais novo: há quantos dias, título, número, para qual ramo e quando foi aberto.",
+            como_ler=("Em vermelho, aberto há mais de 14 dias: parado, pede uma decisão. Este quadro é sempre de agora e não muda com o filtro de dia."),
+            de_onde="Do GitHub: todos os pedidos abertos no repositório da Maria, para qualquer ramo.",
+            por_dentro="_abertos(): pulls state=open, até 50, ordenados por aberto_em; PARADO = timedelta(days=14).",
+        ),
+        Quadro(
+            nome="Como uma mudança chega à produção",
+            mostra="As quatro regras do caminho de toda mudança, da develop à produção.",
+            como_ler=(
+                "Primeiro a mudança entra na develop por pedido, com os testes passando. Depois sobe para a QA (staging) por pedido. "
+                "Lá o teste de ponta a ponta precisa passar. Por fim, sobe da QA para a produção (main) por pedido, com o merge do Ícaro."
+            ),
+            de_onde="Texto fixo da tela: o caminho combinado em 06/11.",
+            por_dentro="REGRAS em pages/versoes.py; decisão de 06/11 na issue #427 (GitLab Flow: develop, staging e main, promoção só por pull request).",
+        ),
+    ),
+    tarefas=(
+        Tarefa(
+            titulo="Saber se uma correção já está em produção",
+            passos=(
+                "Abra Versões e publicações, na visão Técnica do menu.",
+                "Procure o título ou o número do pedido na lista Publicações em produção.",
+                "Se não estiver lá, veja em Pedidos abertos para qual ramo ele vai.",
+                "Se já entrou na develop ou na staging, a seta em Onde está cada versão mostra que há mudança esperando a promoção.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver o que foi publicado num dia",
+            passos=(
+                "No gráfico de Publicações em produção, clique na barra do dia.",
+                "A lista passa a mostrar só aquele dia, e a faixa no topo diz que a tela está filtrada.",
+                "Para voltar aos 30 dias, clique de novo na mesma barra ou em Tirar o filtro.",
+            ),
+        ),
+        Tarefa(
+            titulo="Achar pedidos parados",
+            passos=(
+                "Olhe o quadro Pedidos abertos.",
+                "Os números em vermelho estão abertos há mais de 14 dias.",
+                "Leve o pedido para a próxima conversa da equipe: fechar, terminar ou decidir quem cuida.",
+            ),
+        ),
+    ),
+    perguntas=(
+        Pergunta(
+            pergunta="O que são develop, staging e main?",
+            resposta=(
+                "São as três versões do código da Maria, como três degraus. A develop é onde a equipe junta as mudanças. "
+                "A staging é a versão de teste. A main é a produção, a que atende quem procura a Defensoria. "
+                "Toda mudança sobe um degrau de cada vez."
+            ),
+        ),
+        Pergunta(
+            pergunta="Esperando para ir à QA está com número. É problema?",
+            resposta=(
+                "Não necessariamente. Quer dizer que há mudanças prontas na develop que ainda não subiram para o teste. "
+                "Vira atenção se o número fica alto por muitos dias."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que o número de mudanças esperando não bate com o número de pedidos?",
+            resposta=(
+                "Os cartões e as setas contam cada registro de mudança no código, e um pedido pode ter vários. "
+                "Por isso o número costuma ser maior que o de pedidos."
+            ),
+        ),
+        Pergunta(
+            pergunta="Cliquei num dia e os cartões não mudaram. Está certo?",
+            resposta=("Está. O filtro de dia muda só a lista de publicações. Os cartões, os ramos e os pedidos abertos continuam mostrando o agora."),
+        ),
+        Pergunta(
+            pergunta="Publicação em produção quer dizer que já está no ar?",
+            resposta=(
+                "Quer dizer que o pedido entrou na main. A subida em si é feita logo depois, por uma rotina automática; "
+                "esta tela não confere se ela terminou. Para isso, veja a tela Sistema."
+            ),
+        ),
+        Pergunta(
+            pergunta="Quem pode mandar uma mudança para a produção?",
+            resposta="Pela regra combinada, a mudança chega à produção por pedido, depois do teste de ponta a ponta na staging, com o merge do Ícaro.",
+        ),
+    ),
+    termos=(
+        "develop",
+        "staging",
+        "main",
+        "ramo",
+        "commit",
+        "merge",
+        "pull_request",
+        "publicacao",
+        "ci",
+        "qa",
+        "teste_de_ponta_a_ponta",
+        "producao",
+        "release",
+        "ambiente",
+        "repositorio",
+        "filtro_de_dia",
+        "leitura",
+    ),
+    cuidados=(
+        "A tela é só da Maria: não mostra as versões das outras aplicações da DGD.",
+        "Publicação em produção é o pedido que entrou na main; a tela não confere se a subida terminou.",
+        "Os números esperando contam registros de mudança no código, não pedidos.",
+        "Quando o GitHub não responde, os quadros avisam que não deu para ler agora; não há número estimado.",
+        "Só os últimos 30 dias de publicações aparecem.",
+    ),
+    codigo=(
+        "src/painel/pages/versoes.py (_indicadores, _trilha, _publicacoes, _abertos, _regras). Uma leitura só: fonte.versoes() "
+        "(real.py, API do GitHub em dgd-dprj/maria-langgraph-pp: branches/{ramo}, compare staging...develop e main...staging, "
+        "pulls fechados na main e abertos), com cache em disco. Filtro de dia por componentes/filtro_de_dia.py, TELA = 'versoes'."
+    ),
+    apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos"),
+)
+
+TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES)
+
+TERMOS: dict[str, Termo] = {
+    "skill": Termo(
+        nome="Skill",
+        simples="Uma instrução escrita que a IA de desenvolvimento segue numa tarefa, como abrir um pedido de mudança. É como um manual de procedimento para o Claude.",
+        tecnico="Arquivo .claude/skills/<nome>/SKILL.md, com nome e description no cabeçalho; o Claude Code carrega quando a tarefa pede.",
+    ),
+    "agente": Termo(
+        nome="Agente",
+        simples="Um ajudante de IA com uma tarefa só, como revisar o código antes de um pedido de mudança.",
+        tecnico="Arquivo .claude/agents/<nome>.md: um subagente do Claude Code, com instruções e ferramentas próprias.",
+    ),
+    "comando_do_claude": Termo(
+        nome="Comando",
+        simples="Um atalho que a equipe digita no Claude Code para disparar uma tarefa inteira, como preparar a promoção para a produção.",
+        tecnico="Arquivo .claude/commands/<nome>.md, chamado com /<nome> (no plugin, /visor:release).",
+    ),
+    "gancho": Termo(
+        nome="Gancho",
+        simples="Uma proteção automática que roda sozinha em certos momentos, por exemplo para impedir que uma senha vá para o código.",
+        tecnico="Script em .claude/hooks, ligado a um evento do Claude Code (como PreToolUse ou PostToolUse) no settings.json.",
+    ),
+    "fluxo": Termo(
+        nome="Fluxo",
+        simples="Um caminho de atendimento da Maria para um assunto, como pessoa presa ou plano de saúde.",
+        tecnico="Pasta src/maria/fluxos/<nome> com um graph.py (um grafo do LangGraph), identificada nos logs pelo fluxoId.",
+    ),
+    "subgrafo": Termo(
+        nome="Subgrafo",
+        simples="Um pedaço de atendimento que vários fluxos usam, como achar a pessoa pelo RG ou pedir o endereço.",
+        tecnico="Pasta src/maria/subgrafos/<nome> com um graph.py, chamada de dentro dos fluxos. Não grava evento de uso próprio.",
+    ),
+    "funcao_de_ia": Termo(
+        nome="Função de IA",
+        simples="Uma tarefa pequena que a Maria entrega ao modelo de IA, como resumir o caso para o atendimento humano ou deixar a linguagem simples.",
+        tecnico="Arquivo src/maria/ia/<nome>.py que chama o modelo de conversa no Bedrock.",
+    ),
+    "integracao": Termo(
+        nome="Integração",
+        simples="Uma ligação da Maria com outro sistema, como o Verde, o WhatsApp ou o email ao NUDECON.",
+        tecnico="Arquivo src/maria/integracoes/<nome>.py; cliente_http é a base comum das chamadas de fora.",
+    ),
+    "conversa": Termo(
+        nome="Conversa",
+        simples="Um atendimento da Maria, do primeiro oi até o fim. Conta no dia em que começou.",
+        tecnico="Evento atendimento_criado nos logs, agrupado pelo chatId só para contar.",
+    ),
+    "verde": Termo(
+        nome="Verde",
+        simples="O sistema da Defensoria onde estão os cadastros e processos. A Maria consulta o Verde para achar a pessoa.",
+        tecnico="API do Verde; cada consulta grava o evento verde_chamada com o resultado e o status.",
+    ),
+    "atendimento_humano": Termo(
+        nome="Atendimento humano",
+        simples="Quando a Maria não resolve sozinha, a conversa vai para o atendimento humano da Defensoria.",
+        tecnico="Evento atendimento_finalizado com motivoHandoff preenchido.",
+    ),
+    "ambiente": Termo(
+        nome="Ambiente",
+        simples="Um lugar onde a Maria roda. A Produção atende de verdade; o Release é para testar antes.",
+        tecnico="Cada ambiente tem o seu serviço no ECS e o seu grupo de logs no CloudWatch.",
+    ),
+    "producao": Termo(
+        nome="Produção",
+        simples="A Maria de verdade, que atende quem procura a Defensoria. Roda a versão da main.",
+        tecnico="Ambiente que publica o ramo main.",
+    ),
+    "release": Termo(
+        nome="Release",
+        simples="A Maria de teste, onde a equipe confere uma versão antes de ela ir para a produção. Roda a versão da staging.",
+        tecnico="Ambiente de homologação que publica o ramo staging; o QA roda nele a cada subida.",
+    ),
+    "develop": Termo(
+        nome="develop",
+        simples="O primeiro degrau: a versão onde a equipe junta as mudanças prontas. Ela não atende ninguém; só passa pelos testes automáticos.",
+        tecnico="Ramo padrão do repositório; recebe pull requests com o CI verde. Não tem ambiente próprio no ar.",
+    ),
+    "staging": Termo(
+        nome="staging",
+        simples="O segundo degrau: a versão em teste, que roda no Release. Tudo que sobe para ela é testado antes de ir para a produção.",
+        tecnico="Ramo de QA, publicado no ambiente release; recebe a develop por pull request com merge commit. O teste de ponta a ponta é obrigatório nela.",
+    ),
+    "main": Termo(
+        nome="main",
+        simples="O último degrau: a versão que está em produção, atendendo quem procura a Defensoria.",
+        tecnico="Ramo de produção; recebe a staging por pull request com merge commit, que o Ícaro faz.",
+    ),
+    "ramo": Termo(
+        nome="Ramo",
+        simples="Uma versão do código guardada lado a lado com as outras. A Maria tem três principais: develop, staging e main.",
+        tecnico="Branch do git no GitHub.",
+    ),
+    "commit": Termo(
+        nome="Commit",
+        simples="Um registro de mudança no código, com data, autor e uma mensagem do que mudou.",
+        tecnico="Commit do git; a tela mostra os 7 primeiros caracteres do identificador (sha).",
+    ),
+    "merge": Termo(
+        nome="Merge",
+        simples="O momento em que uma mudança aprovada entra de vez numa versão do código.",
+        tecnico="Merge de um pull request; na staging e na main, sempre merge commit.",
+    ),
+    "pull_request": Termo(
+        nome="Pedido de mudança",
+        simples="O pedido para levar uma mudança de uma versão do código para a seguinte. Fica aberto até ser aceito ou fechado.",
+        tecnico="Pull request (PR) no GitHub, com número (#N), ramo de destino e testes do CI.",
+    ),
+    "publicacao": Termo(
+        nome="Publicação",
+        simples="Uma mudança que entrou na produção. Na tela Versões e publicações, é cada pedido aceito na main.",
+        tecnico="Pull request com merged_at e base main; a subida no ar é feita depois pela rotina de deploy.",
+    ),
+    "ci": Termo(
+        nome="Testes automáticos",
+        simples="Os testes que rodam sozinhos a cada mudança. Uma mudança só entra na develop com eles passando.",
+        tecnico="CI (integração contínua) no GitHub Actions, workflow ci.yml.",
+    ),
+    "qa": Termo(
+        nome="QA",
+        simples="A etapa de teste antes da produção: a versão staging é testada no Release antes de subir.",
+        tecnico="Quality assurance; roteiro qa_staging.py rodado no release depois de cada merge na staging.",
+    ),
+    "teste_de_ponta_a_ponta": Termo(
+        nome="Teste de ponta a ponta",
+        simples="Um teste que faz uma conversa inteira com a Maria, do começo ao fim, para ver se tudo funciona junto.",
+        tecnico="Teste ponta_a_ponta, obrigatório na staging antes da promoção para a main.",
+    ),
+    "repositorio": Termo(
+        nome="Repositório",
+        simples="O lugar onde fica guardado todo o código de uma aplicação, com o histórico de cada mudança.",
+        tecnico="Repositório no GitHub; o da Maria é dgd-dprj/maria-langgraph-pp.",
+    ),
+    "periodo": Termo(
+        nome="Período",
+        simples="Os dias que a tela considera nos números: hoje, os últimos 7, 15 ou 30 dias, ou um mês.",
+        tecnico="periodo.Periodo, montado por periodo.montar a partir do filtro de período do topo da tela.",
+    ),
+    "modelo_de_ia": Termo(
+        nome="Modelo de IA",
+        simples="O programa de inteligência artificial que escreve e entende os textos da Maria.",
+        tecnico="Modelo de conversa no Amazon Bedrock, definido em fontes.MODELO_DO por ambiente.",
+    ),
+    "sao_paulo_e_virginia": Termo(
+        nome="São Paulo e Virgínia",
+        simples="As duas regiões da nuvem da Amazon que aparecem no Visor: São Paulo, no Brasil, e Virgínia, nos Estados Unidos.",
+        tecnico="Regiões AWS sa-east-1 (São Paulo) e us-east-1 (Virgínia).",
+    ),
+    "log": Termo(
+        nome="Log",
+        simples="O diário que um sistema escreve sozinho, linha a linha, contando o que aconteceu. O Visor conta essas linhas.",
+        tecnico="Linhas de log estruturadas (evento=...) gravadas pela aplicação e lidas no CloudWatch.",
+    ),
+    "cloudwatch": Termo(
+        nome="CloudWatch",
+        simples="O serviço da Amazon que guarda os diários e as medições dos sistemas. É de onde vem boa parte dos números do Visor.",
+        tecnico="Amazon CloudWatch: grupos de logs e métricas; os logs são guardados por 30 dias.",
+    ),
+    "logs_insights": Termo(
+        nome="Logs Insights",
+        simples="A busca do CloudWatch que conta linhas do diário dos sistemas. Cada busca custa um pouco.",
+        tecnico="CloudWatch Logs Insights, cobrado pelo volume varrido; o Visor junta as leituras de cada tela e guarda em cache.",
+    ),
+    "leitura": Termo(
+        nome="Leitura",
+        simples="Cada vez que o Visor busca um número numa fonte. O pé de cada quadro diz de onde veio e quando.",
+        tecnico="dados.modelo.Leitura: valor, estado (OK, vazio ou indisponível), fonte, momento e motivo.",
+    ),
+    "cinza_sem_leitura": Termo(
+        nome="Em cinza ([n])",
+        simples="Um número em cinza, como [n], é o que o Visor ainda não lê ou não conseguiu ler agora. Não é zero.",
+        tecnico="Leitura indisponível ou dado que a aplicação não registra: a tela mostra o marcador do canvas em vez de inventar valor.",
+    ),
+    "claude_code": Termo(
+        nome="Claude Code",
+        simples="O Claude que roda no terminal do computador, usado pela equipe para escrever código.",
+        tecnico="CLI da Anthropic; lê a pasta .claude do projeto e aceita servidores MCP com claude mcp add.",
+    ),
+    "aplicacao_da_dgd": Termo(
+        nome="Aplicação da DGD",
+        simples="Cada sistema que a DGD da Defensoria acompanha no Visor. A Maria é uma delas.",
+        tecnico="Aplicações listadas em fontes.REPOSITORIOS; a tela Skills e a Versões e publicações leem só a Maria.",
+    ),
+    "conector": Termo(
+        nome="Conector de IA",
+        simples=(
+            "Uma ligação entre uma IA, como o Claude, e um sistema, como o Visor. Com ela, você pergunta ao Claude e ele busca a resposta "
+            "nos números do Visor, com o seu login."
+        ),
+        tecnico="Servidor MCP do Visor em /mcp, com login OAuth pelo Cognito; no Claude, entra como conector personalizado.",
+    ),
+    "mcp": Termo(
+        nome="MCP",
+        simples="O padrão aberto que o Claude usa para se ligar a outros sistemas. É como uma tomada comum entre a IA e o Visor.",
+        tecnico="Model Context Protocol: JSON-RPC (initialize, tools/list, tools/call) por HTTP; o Visor fala sem sessão.",
+    ),
+    "plugin": Termo(
+        nome="Plugin do Visor",
+        simples="Um pacote que leva para o Claude, de uma vez, o conector e os padrões de trabalho da equipe.",
+        tecnico="Repositório dgd-dprj/visor-plugin, marketplace visor-marketplace, plugin visor: skills, agentes, comando, ganchos e o MCP do Visor.",
+    ),
+    "ferramenta_de_ia": Termo(
+        nome="Ferramenta da IA",
+        simples="Cada consulta pronta que o Claude pode fazer ao Visor, como o resumo do dia ou os custos.",
+        tecnico="Ferramenta MCP definida em ferramentas_ia.FERRAMENTAS, com papel mínimo e período padrão.",
+    ),
+    "papel": Termo(
+        nome="Papel",
+        simples="O tipo de acesso de quem usa: Gestão ou Técnica. Quem é da Gestão não usa as ferramentas técnicas.",
+        tecnico="Técnica é quem está em /visor-maria/emails-tecnica; o resto da lista de acesso é Gestão.",
+    ),
+    "numero_agregado": Termo(
+        nome="Número agregado",
+        simples="Um número somado, como quantas conversas houve no dia, sem mostrar nenhuma conversa nem pessoa.",
+        tecnico="Contagens e totais por dia ou por categoria; nenhuma ferramenta devolve texto de conversa nem identificador.",
+    ),
+    "marketplace": Termo(
+        nome="Marketplace",
+        simples="Uma lista de plugins de onde o Claude instala pacotes. O do Visor depende de o repositório do plugin ser publicado.",
+        tecnico="Marketplace de plugins do Claude, adicionado por repositório do GitHub (claude plugin marketplace add).",
+    ),
+    "terraform": Termo(
+        nome="Terraform",
+        simples="A ferramenta que cria e configura a estrutura do Visor na nuvem, como as permissões. Quem aplica é o Ícaro.",
+        tecnico="Infraestrutura como código em infra/; as permissões do Visor e o cliente do conector ficam em infra/painel.",
+    ),
+    "filtro_de_dia": Termo(
+        nome="Filtro de dia",
+        simples="Clicar numa barra de um gráfico mostra só aquele dia. Clicar de novo, ou em Tirar o filtro, volta ao normal.",
+        tecnico="componentes/filtro_de_dia.py: dcc.Store por tela; um link com ?dia=AAAA-MM-DD abre a tela já filtrada.",
+    ),
+}

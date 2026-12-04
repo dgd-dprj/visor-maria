@@ -3,7 +3,7 @@ Visor, as ferramentas que a IA pode chamar, os padrões da equipe para IA, o plu
 regras de segurança, as IAs conectadas e as últimas chamadas.
 
 O que vem dos dados: o endereço do conector (o do Visor publicado; na máquina, o dela), as
-ferramentas (ferramentas_ia.py, 14), quais estão desligadas (conector_ia.Desligadas), as chamadas
+ferramentas (ferramentas_ia.py, 15), quais estão desligadas (conector_ia.Desligadas), as chamadas
 de cada uma no período e as últimas chamadas (o log do Visor, `ia_chamada`), e as IAs conectadas (a
 primeira chamada de cada programa que o log ainda guarda). O resto é o texto do desenho.
 
@@ -11,10 +11,16 @@ Decisões: a coluna IA mostra o programa (Claude Code, Claude), porque o Visor n
 chamadas de antes de o log guardar o programa aparecem como Claude, porque só o Claude entrava. Só a
 Técnica liga e desliga uma ferramenta; a mudança vale na hora para todas as IAs e vai para o log
 (03/12). "Quem" e "conectada por" mostram o nome de quem chamou, ou o email quando o login da IA
-ainda não trazia o nome; o log guarda os dois desde 04/12, e nas chamadas de antes fica [nome] em cinza.
+ainda não trazia o nome; o log guarda os dois desde 04/12. As chamadas de antes, sem pessoa, só
+aparecem enquanto não há nenhuma com pessoa, com o papel ("alguém da Gestão"), para a lista não
+ficar vazia com chamada real (04/12). O quadro do plugin ensina, para o Claude no site, no
+aplicativo e no Claude Code (terminal), os dois caminhos: só o conector (com o endereço para copiar)
+e o plugin inteiro (pelo marketplace ou pelo terminal), com os menus do Claude como aparecem
+(pedidos de 04/12). Só o Claude aparece: o login do conector só aceita a volta do Claude e do Claude
+Code, e o Codex e o Gemini nunca foram testados (04/12).
 
-O que se clica, só nesta tela: o papel da tabela, a IA e o sistema do plugin (servidor), a chave de
-cada ferramenta (servidor, grava o parâmetro) e os botões Copiar (no navegador).
+O que se clica, só nesta tela: o papel da tabela, onde instalar e o sistema do plugin (servidor), a
+chave de cada ferramenta (servidor, grava o parâmetro) e os botões Copiar (no navegador).
 """
 
 from __future__ import annotations
@@ -33,7 +39,7 @@ from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_font
 from painel.componentes.cabecalho import registrar_calendario
 from painel.componentes.formato import MESES, numero, sem_hifen
 from painel.dados import fontes, obter_fonte
-from painel.dados.modelo import FUSO, AcessoNoDia, ChamadasDaIA, Estado, Leitura
+from painel.dados.modelo import FUSO, AcessoNoDia, ChamadaDaIA, ChamadasDaIA, Estado, Leitura
 from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path="/conectores", name="Conectores de IA", order=8, title="Conectores de IA · Visor Maria")
@@ -45,7 +51,7 @@ CHAVE = "cia-chave"
 COPIAR = "cia-copiar"
 
 APRESENTACAO = (
-    "Ligue o Claude ou outra IA aos dados do Visor, decida quais ferramentas ela pode chamar e use os mesmos padrões da equipe "
+    "Ligue o Claude aos dados do Visor, decida quais ferramentas ele pode chamar e use os mesmos padrões da equipe "
     "em qualquer máquina. A IA só lê números agregados, com o mesmo login e o mesmo papel de quem pergunta."
 )
 
@@ -65,6 +71,7 @@ NA_TELA = {
     "alarmes_da_infra": "alarmes da AWS e o histórico de cada um",
     "avisos_enviados": "os avisos do Telegram e do email, por tipo",
     "prazos": "credenciais, tokens e segredos que vencem ou venceram",
+    "guia_do_visor": "como usar cada tela, em três níveis: simples, estagiário e sênior",
 }
 PAPEIS = (("todas", "Todas"), (ferramentas_ia.GESTAO, "Gestão"), (ferramentas_ia.TECNICA, "Técnica"))
 
@@ -120,16 +127,25 @@ PLUGIN = (
     ("Conexão", "o servidor MCP do Visor, para a IA ler os números com o login de quem usa"),
 )
 REPO = "https://github.com/dgd-dprj/visor-plugin"
-IAS_DO_PLUGIN = (("claude", "Claude"), ("gpt", "GPT"), ("gemini", "Gemini"))
+PORTA_DO_CLAUDE_CODE = 47821  # var.porta_do_claude_code em infra/painel/conector_ia.tf
 SISTEMAS = (("windows", "Windows"), ("mac", "Mac"), ("linux", "Linux"))
-NO_PROGRAMA = {"claude": "no Claude Code", "gpt": "no Codex (o GPT no terminal)", "gemini": "no Gemini, no terminal"}
-DIRETO = {
-    "claude": (
-        "Ou direto no Claude Code, igual nos três sistemas:",
-        "claude plugin marketplace add dgd-dprj/visor-plugin\nclaude plugin install visor@visor-marketplace",
-    ),
-    "gemini": ("Ou direto no Gemini, igual nos três sistemas:", f"gemini extensions install {REPO}"),
-}
+DIRETO = "claude plugin marketplace add dgd-dprj/visor-plugin\nclaude plugin install visor@visor-marketplace"
+# O menu Adicionar da aba Conectores do Claude, como aparece (04/12); a opção certa fica marcada.
+MENU_DO_CLAUDE = (
+    "Fazer upload de plugin",
+    "Adicionar conector personalizado",
+    "Criar um plugin",
+    "Criar com o Claude",
+    "Adicionar marketplace",
+)
+OPCAO_DO_CONECTOR = "Adicionar conector personalizado"
+OPCAO_DO_MARKETPLACE = "Adicionar marketplace"
+# A janela Adicionar marketplace do Claude, como aparece (04/12).
+JANELA_DO_MARKETPLACE = ("Explorar fontes da Anthropic", "Adicionar de um repositório")
+OPCAO_DO_REPOSITORIO = "Adicionar de um repositório"
+REPO_CURTO = "dgd-dprj/visor-plugin"
+# Onde instalar o plugin: o Claude no site e no aplicativo têm o mesmo menu; o Claude Code é pelo terminal.
+ONDE_INSTALAR = (("site", "Claude no site"), ("aplicativo", "Claude no aplicativo"), ("terminal", "Claude Code (terminal)"))
 SKILLS_DO_PLUGIN = ("memoria-da-equipe", "visor-design", "padroes-branch", "padroes-commits", "padroes-issues", "padroes-pull-request")
 TUDO_DO_PLUGIN = (
     *(("SKILL", s) for s in SKILLS_DO_PLUGIN),
@@ -147,6 +163,16 @@ REGRAS = (
 )
 
 SO_A_TECNICA = "Só a equipe técnica liga e desliga as ferramentas."
+SO_NESTA_MAQUINA = (
+    "Este é o endereço do Visor publicado. O desta máquina (no quadro do servidor) não serve no Claude, "
+    "que se conecta pelos servidores da Anthropic e só aceita https."
+)
+SEM_CHAMADA = f"Nenhuma chamada da IA nos últimos {fontes.DIAS_DO_REGISTRO} dias."
+# Só chamadas de antes de 04/12, quando o log guardava o papel e não a pessoa: aparecem com o papel.
+SO_ANTIGAS = (
+    "Ainda não há chamada com o nome de quem chamou: estas são de antes de 04/12, quando o registro guardava só o papel. "
+    "A próxima chamada já aparece com o nome."
+)
 NAO_GRAVOU = "Não deu para gravar a mudança agora, e nada mudou. Se continuar, falta a permissão do Visor no Terraform."
 
 
@@ -155,18 +181,18 @@ NAO_GRAVOU = "Não deu para gravar a mudança agora, e nada mudou. Se continuar,
 
 class Escolha(NamedTuple):
     papel: str = "todas"
-    ia: str = "claude"
     so: str = "windows"
+    onde: str = "site"
 
     @staticmethod
     def de(guardado: Any) -> Escolha:
         if not isinstance(guardado, dict):
             return Escolha()
-        papel, ia, so = guardado.get("papel"), guardado.get("ia"), guardado.get("so")
+        papel, so, onde = guardado.get("papel"), guardado.get("so"), guardado.get("onde")
         return Escolha(
             papel if papel in dict(PAPEIS) else "todas",
-            ia if ia in dict(IAS_DO_PLUGIN) else "claude",
             so if so in dict(SISTEMAS) else "windows",
+            onde if onde in dict(ONDE_INSTALAR) else "site",
         )
 
 
@@ -176,10 +202,10 @@ def proxima(atual: Escolha, gatilho: Any) -> Escolha:
     o, v = gatilho.get("o"), str(gatilho.get("v", ""))
     if o == "papel" and v in dict(PAPEIS):
         return atual._replace(papel=v)
-    if o == "ia" and v in dict(IAS_DO_PLUGIN):
-        return atual._replace(ia=v)
     if o == "so" and v in dict(SISTEMAS):
         return atual._replace(so=v)
+    if o == "onde" and v in dict(ONDE_INSTALAR):
+        return atual._replace(onde=v)
     return atual
 
 
@@ -286,6 +312,44 @@ def _copiar(chave: str, texto: str, classe: str, rotulo: str) -> html.Button:
 # ── O servidor e como conectar ───────────────────────────────────────────────
 
 
+def _no_claude_code(endereco: str | None) -> html.Div:
+    """Só o conector, direto no Claude Code, no quadro do plugin: o comando com o endereço e o login pelo /mcp."""
+    pecas: list[Any] = [html.Span("SÓ O CONECTOR: JÁ FUNCIONA HOJE", className="cia-rotulo cia-rotulo-claro")]
+    if endereco:
+        pecas += [
+            html.Span(
+                "Cole no terminal. Depois, no Claude Code, digite /mcp, escolha visor e entre com a conta Google.",
+                className="cia-onde",
+            ),
+            _comando("claude-code", comando_do_claude_code(endereco), "cia-copiar-ouro", "Copiar o comando do Claude Code"),
+        ]
+    else:
+        pecas.append(html.Code(_falta("[comando com o endereço do Visor]"), className="cia-comando"))
+    return html.Div(pecas, className="cia-bloco cia-so-o-conector")
+
+
+def _figura_do_menu(opcoes: tuple[str, ...], certa: str, rotulo: str) -> html.Ul:
+    """A figura de um menu do Claude, como aparece lá, com a opção certa marcada. Não se clica: só mostra onde ir."""
+    return html.Ul(
+        [
+            html.Li(
+                [o, html.Span("← esta", className="cia-menu-seta")] if o == certa else o,
+                className="cia-menu-item" + (" cia-menu-certo" if o == certa else ""),
+            )
+            for o in opcoes
+        ],
+        className="cia-menu",
+        **aria(label=rotulo),
+    )
+
+
+def _passos(passos: tuple[list[Any], ...], classe: str = "") -> html.Ol:
+    return html.Ol(
+        [html.Li([html.Span(str(i), className="cia-passo-n"), html.Div(t)], className="cia-passo") for i, t in enumerate(passos, 1)],
+        className=f"cia-passos {classe}".strip(),
+    )
+
+
 def _servidor(dados: Leituras) -> html.Section:
     selos = [html.Span("Ligado", className="cia-selo cia-selo-ligado") if dados.endereco else _falta("[situação]")]
     selos.append(html.Span("Login Google" if dados.com_login else "Sem login nesta máquina", className="cia-selo cia-selo-login"))
@@ -303,7 +367,7 @@ def _servidor(dados: Leituras) -> html.Section:
                             html.Div(
                                 [
                                     html.Strong("Servidor MCP do Visor"),
-                                    html.Span("o padrão aberto que o Claude e outras IAs usam para conectores"),
+                                    html.Span("o padrão aberto que o Claude usa para conectores"),
                                 ],
                                 className="cia-servidor-nome",
                             ),
@@ -328,23 +392,66 @@ def _servidor(dados: Leituras) -> html.Section:
         ],
         className="cia-servidor",
     )
-    passos = (
-        "No Claude, abra Configurações, Conectores, e adicione um conector personalizado.",
-        "Cole o endereço ao lado.",
-        "Entre com a conta Google que está na lista do Visor.",
-    )
-    claro = html.Div(
+    return html.Section([escuro], className="cia-par", **aria(label="Servidor MCP"))
+
+
+def _abrir_o_claude(onde: str, aba: str) -> list[Any]:
+    """O primeiro passo no Claude: o site e o aplicativo têm a mesma página Personalizar."""
+    if onde == "site":
+        return ["Entre em ", html.Strong("claude.ai"), ", abra ", html.Strong("Personalizar"), " e clique na aba ", html.Strong(aba), "."]
+    return ["Abra o aplicativo do Claude no computador, vá em ", html.Strong("Personalizar"), " e clique na aba ", html.Strong(aba), "."]
+
+
+def endereco_no_claude(endereco: str | None) -> str:
+    """O endereço que se cola no Claude do site ou do aplicativo: o deste Visor, se for https; senão (o Visor na
+    máquina, ou sem a configuração do login), o do Visor publicado, o único que o Claude alcança."""
+    if endereco and endereco.startswith("https://"):
+        return endereco
+    return f"{conector_ia.ENDERECO_PUBLICADO}{conector_ia.ENDERECO}"
+
+
+def _conector_no_claude(onde: str, endereco: str | None) -> html.Div:
+    """Só o conector, no Claude do site ou do aplicativo: Adicionar conector personalizado, com o endereço do Visor."""
+    no_claude = endereco_no_claude(endereco)
+    url: list[Any] = [_comando("endereco-conector", no_claude, "cia-copiar-ouro", "Copiar o endereço do conector")]
+    if no_claude != endereco:
+        # O Visor rodando na máquina: o Claude no site e no aplicativo só aceita https e não alcança a máquina.
+        url.append(html.Span(SO_NESTA_MAQUINA, className="cia-aviso-escuro"))
+    passos: tuple[list[Any], ...] = (
+        _abrir_o_claude(onde, "Conectores"),
         [
-            html.H2("Como conectar"),
-            html.Ol(
-                [html.Li([html.Span(str(i), className="cia-passo-n"), html.Span(t)], className="cia-passo") for i, t in enumerate(passos, 1)],
-                className="cia-passos",
-            ),
-            html.Span("Outras IAs que aceitam MCP seguem o mesmo caminho.", className="cia-nota"),
+            "Clique em ",
+            html.Strong("Adicionar"),
+            " e escolha ",
+            html.Strong(OPCAO_DO_CONECTOR),
+            ":",
+            _figura_do_menu(MENU_DO_CLAUDE, OPCAO_DO_CONECTOR, "O menu Adicionar, no Claude"),
         ],
-        className="cia-conectar",
+        ["Em ", html.Strong("URL do servidor"), ", cole este endereço. Se pedir um nome, escreva ", html.Strong("Visor Maria"), ".", *url],
+        [
+            "Clique em ",
+            html.Strong("Adicionar"),
+            ". Depois, no Visor Maria, clique em ",
+            html.Strong("Conectar"),
+            " e entre com a conta Google que está na lista do Visor.",
+        ],
+        [
+            "Numa conversa, clique no botão +, vá em Conectores e ligue a chave do Visor Maria. Pergunte, por exemplo: quantas conversas "
+            "teve hoje? Ou peça uma tabela, um gráfico ou um diagrama: faça um gráfico das conversas dos últimos 7 dias. Na primeira vez, "
+            "clique em Permitir sempre."
+        ],
     )
-    return html.Section([escuro, claro], className="cia-par", **aria(label="Servidor MCP"))
+    return html.Div(
+        [
+            html.Span("SÓ O CONECTOR: JÁ FUNCIONA HOJE", className="cia-rotulo cia-rotulo-claro"),
+            _passos(passos, "cia-passos-escuro"),
+            html.Span(
+                "Num plano de equipe, quem administra a organização adiciona o conector uma vez; depois, cada pessoa só clica em Conectar.",
+                className="cia-nota-escura",
+            ),
+        ],
+        className="cia-bloco cia-so-o-conector",
+    )
 
 
 # ── As ferramentas ───────────────────────────────────────────────────────────
@@ -492,34 +599,87 @@ def _padroes() -> html.Section:
     )
 
 
-def comando(ia: str, so: str) -> str:
+def comando_do_claude_code(endereco: str) -> str:
+    """O conector direto no Claude Code, para todos os projetos. A porta da volta do login é fixa: o Cognito só aceita
+    a que o Terraform cadastrou (infra/painel/conector_ia.tf, a mesma do plugin do Visor)."""
+    return f"claude mcp add --transport http --callback-port {PORTA_DO_CLAUDE_CODE} --scope user visor {endereco}"
+
+
+def comando(so: str) -> str:
     if so == "windows":
-        return f"git clone {REPO}; .\\visor-plugin\\install.ps1 -Ia {ia}"
-    return f"git clone {REPO} && ./visor-plugin/install.sh {ia}"
+        return f"git clone {REPO}; .\\visor-plugin\\install.ps1 -Ia claude"
+    return f"git clone {REPO} && ./visor-plugin/install.sh claude"
 
 
 def _comando(chave: str, texto: str, classe_do_botao: str, rotulo: str) -> html.Div:
     return html.Div([html.Code(texto, className="cia-comando"), _copiar(chave, texto, classe_do_botao, rotulo)], className="cia-comando-linha")
 
 
-def _plugin(escolha: Escolha) -> html.Section:
-    ia, so = escolha.ia, escolha.so
-    terminal = "no PowerShell" if so == "windows" else "no Terminal"
-    nota = "Antes, uma vez: gh auth login (o repositório é privado). Rodar de novo atualiza, sem duplicar."
-    if ia == "gpt":
-        nota += " O texto da equipe entra no AGENTS.md do Codex, sem apagar o que já estiver lá."
-    vem = TUDO_DO_PLUGIN if ia == "claude" else tuple(("SKILL", s) for s in SKILLS_DO_PLUGIN)
-    titulo_vem = "O QUE VEM NO CLAUDE CODE: TUDO" if ia == "claude" else f"O QUE VEM NO {'CODEX' if ia == 'gpt' else 'GEMINI'}: AS 6 SKILLS, NUM TEXTO SÓ"
-    instalar: list[Any] = [
-        html.Span("INSTALAR", className="cia-rotulo cia-rotulo-claro"),
+def _plugin_no_claude(onde: str, endereco: str | None) -> list[Any]:
+    """O plugin no Claude do site ou do aplicativo: os dois têm o mesmo menu Adicionar e a mesma janela do marketplace."""
+    passos: tuple[list[Any], ...] = (
+        _abrir_o_claude(onde, "Todos"),
+        [
+            "Clique em ",
+            html.Strong("Adicionar"),
+            " e escolha ",
+            html.Strong(OPCAO_DO_MARKETPLACE),
+            ":",
+            _figura_do_menu(MENU_DO_CLAUDE, OPCAO_DO_MARKETPLACE, "O menu Adicionar, no Claude"),
+        ],
+        [
+            "Na janela, escolha ",
+            html.Strong(OPCAO_DO_REPOSITORIO),
+            ":",
+            _figura_do_menu(JANELA_DO_MARKETPLACE, OPCAO_DO_REPOSITORIO, "A janela Adicionar marketplace, no Claude"),
+        ],
+        [
+            "Em URL, cole o repositório do plugin (não o endereço do conector) e clique em ",
+            html.Strong("Sincronizar"),
+            ":",
+            _comando("repositorio", REPO_CURTO, "cia-copiar-ouro", "Copiar o repositório do plugin"),
+        ],
+        ["Na lista do marketplace ", html.Code("visor-marketplace", className="cia-nome-tecnico"), ", abra o plugin ", html.Strong("visor"), " e instale."],
+        ["Se o Visor Maria não aparecer nos Conectores, adicione só o conector, pelos passos acima."],
+    )
+    return [
+        _conector_no_claude(onde, endereco),
         html.Div(
             [
-                html.Div(
-                    [html.Span("IA", className="cia-grupo-rotulo"), *(_botao("ia", k, nome, "cia-opcao", k == ia) for k, nome in IAS_DO_PLUGIN)],
-                    className="cia-opcoes",
-                    role="group",
-                    **aria(label="Qual IA"),
+                html.Span("O PLUGIN INTEIRO: CONECTOR E PADRÕES DA EQUIPE", className="cia-rotulo cia-rotulo-claro"),
+                _passos(passos, "cia-passos-escuro"),
+                html.Span(
+                    "Os passos do plugin valem depois que o repositório for publicado no GitHub. No site e no aplicativo, o menu é o mesmo.",
+                    className="cia-nota-escura",
                 ),
+            ],
+            className="cia-bloco",
+        ),
+    ]
+
+
+def _plugin(escolha: Escolha, endereco: str | None) -> html.Section:
+    so, onde = escolha.so, escolha.onde
+    terminal = "no PowerShell" if so == "windows" else "no Terminal"
+    nota = "Antes, uma vez: gh auth login (o repositório é privado). Rodar de novo atualiza, sem duplicar."
+    escolher_onde = html.Div(
+        html.Div(
+            [html.Span("ONDE", className="cia-grupo-rotulo"), *(_botao("onde", k, nome, "cia-opcao", k == onde) for k, nome in ONDE_INSTALAR)],
+            className="cia-opcoes",
+            role="group",
+            **aria(label="Onde instalar"),
+        ),
+        className="cia-escolhas",
+    )
+    if onde != "terminal":
+        return _secao_do_plugin([html.Span("INSTALAR", className="cia-rotulo cia-rotulo-claro"), escolher_onde, *_plugin_no_claude(onde, endereco)])
+    instalar: list[Any] = [
+        html.Span("INSTALAR", className="cia-rotulo cia-rotulo-claro"),
+        escolher_onde,
+        _no_claude_code(endereco),
+        html.Span("O PLUGIN INTEIRO: CONECTOR E PADRÕES DA EQUIPE", className="cia-rotulo cia-rotulo-claro cia-plugin-inteiro"),
+        html.Div(
+            [
                 html.Div(
                     [html.Span("SISTEMA", className="cia-grupo-rotulo"), *(_botao("so", k, nome, "cia-opcao", k == so) for k, nome in SISTEMAS)],
                     className="cia-opcoes",
@@ -531,30 +691,38 @@ def _plugin(escolha: Escolha) -> html.Section:
         ),
         html.Div(
             [
-                html.Span(f"Cole {terminal}: baixa o plugin e instala {NO_PROGRAMA[ia]}.", className="cia-onde"),
-                _comando("comando", comando(ia, so), "cia-copiar-ouro", "Copiar o comando"),
+                html.Span(f"Cole {terminal}: baixa o plugin e instala no Claude Code.", className="cia-onde"),
+                _comando("comando", comando(so), "cia-copiar-ouro", "Copiar o comando"),
                 html.Span(nota, className="cia-nota-escura"),
             ],
             className="cia-bloco",
         ),
     ]
-    if ia in DIRETO:
-        onde, direto = DIRETO[ia]
-        instalar.append(
-            html.Div([html.Span(onde, className="cia-onde"), _comando("direto", direto, "cia-copiar-claro", "Copiar o comando direto")], className="cia-bloco")
-        )
     instalar.append(
         html.Div(
             [
-                html.Span(titulo_vem, className="cia-rotulo cia-rotulo-claro"),
+                html.Span("Ou direto no Claude Code, igual nos três sistemas:", className="cia-onde"),
+                _comando("direto", DIRETO, "cia-copiar-claro", "Copiar o comando direto"),
+            ],
+            className="cia-bloco",
+        )
+    )
+    instalar.append(
+        html.Div(
+            [
+                html.Span("O QUE VEM NO CLAUDE CODE: TUDO", className="cia-rotulo cia-rotulo-claro"),
                 html.Div(
-                    [html.Span([html.Span(tipo, className="cia-vem-tipo"), html.Code(nome)], className="cia-vem") for tipo, nome in vem],
+                    [html.Span([html.Span(tipo, className="cia-vem-tipo"), html.Code(nome)], className="cia-vem") for tipo, nome in TUDO_DO_PLUGIN],
                     className="cia-vem-lista",
                 ),
             ],
             className="cia-bloco",
         )
     )
+    return _secao_do_plugin(instalar)
+
+
+def _secao_do_plugin(instalar: list[Any]) -> html.Section:
     return html.Section(
         [
             html.Div(
@@ -562,9 +730,9 @@ def _plugin(escolha: Escolha) -> html.Section:
                     html.Div(
                         [
                             html.Span("PLUGIN DO VISOR", className="cia-rotulo cia-rotulo-claro"),
-                            html.H2("O jeito da equipe, em qualquer IA"),
+                            html.H2("O jeito da equipe, no Claude"),
                             html.Span(
-                                "Um pacote só, que leva para o Claude Code ou outra IA a memória da equipe, o design do Visor, a estrutura das telas e "
+                                "Um pacote só, que leva para o Claude (no site, no aplicativo ou no Claude Code) a memória da equipe, o design do Visor, a estrutura das telas e "
                                 "os padrões de código. Quem instala começa a trabalhar do mesmo jeito que o resto da equipe.",
                                 className="cia-plugin-texto",
                             ),
@@ -600,10 +768,17 @@ def _ias(dados: Leituras) -> list[Any]:
 
     if dados.chamadas.estado is Estado.INDISPONIVEL:
         return [linha(_falta("[nome da IA]"), "pelo MCP", _falta("[dd/mm] às [hh:mm]"))]
-    primeiras = (dados.chamadas.valor.primeira_de if dados.chamadas.valor else {}) or {}
-    quem_conectou = dados.chamadas.valor.quem_conectou if dados.chamadas.valor else {}
+    quem_conectou = dict(dados.chamadas.valor.quem_conectou) if dados.chamadas.valor else {}
+    # As IAs com quem fez a primeira chamada. Sem nenhuma, as das chamadas antigas, com o papel de quem chamou (04/12).
+    primeiras = {p: q for p, q in ((dados.chamadas.valor.primeira_de if dados.chamadas.valor else {}) or {}).items() if quem_conectou.get(p)}
     if not primeiras:
-        return [html.Li(f"Nenhuma IA chamou o Visor nos últimos {fontes.DIAS_DO_REGISTRO} dias.", className="cia-vazio")]
+        antigas, sao_antigas = chamadas_na_tela(dados.chamadas.valor)
+        if not sao_antigas:
+            return [html.Li(SEM_CHAMADA, className="cia-vazio")]
+        for c in sorted(antigas, key=lambda c: c.quando):
+            if c.programa not in primeiras:
+                primeiras[c.programa] = c.quando
+                quem_conectou[c.programa] = quem_sem_nome(c.papel)
     guardado_desde = fontes.primeiro_dia_nos_logs(dados.agora)
     itens = []
     for programa, primeira in sorted(primeiras.items(), key=lambda item: item[1]):
@@ -612,10 +787,22 @@ def _ias(dados: Leituras) -> list[Any]:
         quando = primeira.astimezone(FUSO)
         # A primeira chamada no primeiro dia que o log guarda pode ser só a mais antiga que sobrou: sem a data.
         texto_quando: Any = _falta("[dd/mm] às [hh:mm]") if quando.date() <= guardado_desde else f"{quando:%d/%m} às {quando:%H:%M}"
-        # Sem a data certa da primeira chamada, também não se sabe quem a fez.
-        pessoa = quem_conectou.get(programa, "") if isinstance(texto_quando, str) else ""
-        itens.append(linha(nome if nome else _falta("[nome da IA]"), onde, texto_quando, pessoa))
+        itens.append(linha(nome if nome else _falta("[nome da IA]"), onde, texto_quando, quem_conectou[programa]))
     return itens
+
+
+def quem_sem_nome(papel: str) -> str:
+    """Quem chamou antes de 04/12, quando o registro guardava só o papel: "alguém da Gestão"."""
+    nome = ferramentas_ia.NOME_DO_PAPEL.get(papel)
+    return f"alguém da {nome}" if nome else "alguém da equipe"
+
+
+def chamadas_na_tela(chamadas: ChamadasDaIA | None) -> tuple[list[ChamadaDaIA], bool]:
+    """As últimas chamadas que a tela mostra, e se são as antigas, sem nome. Com alguma chamada com quem chamou, só
+    elas; sem nenhuma, as antigas com o papel de quem chamou, para a lista não ficar vazia com chamada real (04/12)."""
+    todas = list(chamadas.ultimas) if chamadas else []
+    com_quem = [c for c in todas if c.nome or c.email]
+    return (com_quem, False) if com_quem else (todas, bool(todas))
 
 
 def _regras_e_ias(dados: Leituras) -> html.Section:
@@ -654,7 +841,8 @@ def _ultimas(dados: Leituras) -> html.Section:
         ]
     else:
         corpo = []
-        for c in dados.chamadas.valor.ultimas if dados.chamadas.valor else ():
+        linhas, sao_antigas = chamadas_na_tela(dados.chamadas.valor)
+        for c in linhas:
             quando = c.quando.astimezone(FUSO)
             texto, tom = RESULTADOS.get(c.como, (sem_hifen(c.como.replace("_", " ")), "atencao"))
             if c.como == "recusada_papel":
@@ -665,7 +853,7 @@ def _ultimas(dados: Leituras) -> html.Section:
                     [
                         html.Td(f"{quando:%d/%m}", className="cia-mono"),
                         html.Td(f"{quando:%H:%M}", className="cia-mono"),
-                        html.Td(c.nome or c.email or _falta("[nome]"), className="cia-quem"),
+                        html.Td(c.nome or c.email or quem_sem_nome(c.papel), className="cia-quem"),
                         html.Td(nome if nome else _falta("[IA]"), className="cia-ia-col"),
                         html.Td(html.Code(c.ferramenta)),
                         html.Td(texto, className=f"cia-resultado tom-cia-{tom}"),
@@ -673,8 +861,10 @@ def _ultimas(dados: Leituras) -> html.Section:
                 )
             )
     pecas: list[Any] = [topo, html.Div(html.Table([cabeca, html.Tbody(corpo)], className="cia-tabela cia-tabela-chamadas"), className="cia-rolagem")]
-    if not corpo:
-        pecas.append(html.P(f"Nenhuma chamada nos últimos {fontes.DIAS_DO_REGISTRO} dias.", className="cia-vazio"))
+    if dados.chamadas.estado is not Estado.INDISPONIVEL and not corpo:
+        pecas.append(html.P(SEM_CHAMADA, className="cia-vazio"))
+    elif dados.chamadas.estado is not Estado.INDISPONIVEL and sao_antigas:
+        pecas.append(html.P(SO_ANTIGAS, className="cia-nota"))
     return _secao(dados, [dados.chamadas], pecas, "cia-quadro", "Últimas chamadas")
 
 
@@ -682,7 +872,7 @@ def _ultimas(dados: Leituras) -> html.Section:
 
 
 def corpo(dados: Leituras, escolha: Escolha, aviso: str = "") -> list[Any]:
-    return [_servidor(dados), _ferramentas(dados, escolha, aviso), _padroes(), _plugin(escolha), _regras_e_ias(dados), _ultimas(dados)]
+    return [_servidor(dados), _ferramentas(dados, escolha, aviso), _padroes(), _plugin(escolha, dados.endereco), _regras_e_ias(dados), _ultimas(dados)]
 
 
 def layout(**_: str) -> html.Div:

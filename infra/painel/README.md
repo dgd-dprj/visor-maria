@@ -89,8 +89,8 @@ a lista de acesso e o papel a cada chamada. Só leitura, só números agregados,
   (`http://localhost:47821/callback`, a porta fixa do plugin do Visor). O cliente das telas e o do CoiLab não mudam;
 - `/visor-maria/conector-ia`: o emissor dos tokens, o cliente das IAs, as voltas aceitas e os escopos do cliente. O
   painel só anuncia os escopos que estão aqui: antes do apply de 04/12, sem o campo, ele pede só `openid` e `email`;
-- `/visor-maria/emails-tecnica`: quem é da **Técnica** (as 14 ferramentas). Quem está na lista de acesso e não nesta é
-  **Gestão** (4 ferramentas). Editada no console como a lista de acesso; a política `visor-maria-editar-tecnica`
+- `/visor-maria/emails-tecnica`: quem é da **Técnica** (as 15 ferramentas). Quem está na lista de acesso e não nesta é
+  **Gestão** (5 ferramentas: 4 de dados e o guia do Visor). Editada no console como a lista de acesso; a política `visor-maria-editar-tecnica`
   (`terraform output politica_para_editar_a_tecnica`) dá a edição só dela;
 - `/visor-maria/ferramentas-ia-desligadas`: as ferramentas que a Técnica desligou na tela Conectores de IA (lista JSON,
   `[]` com todas ligadas). O painel relê a cada 15 segundos, então a mudança vale para os dois processos e para todas

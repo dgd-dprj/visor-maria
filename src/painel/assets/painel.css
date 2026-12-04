@@ -2754,8 +2754,7 @@ span.sis-zona { cursor: default; }
 .cia-dd-endereco { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cia-endereco { min-width: 0; overflow-wrap: anywhere; font-family: var(--fonte-mono); font-size: 13px; background: rgba(255, 255, 255, 0.08); padding: 6px 10px; border-radius: 8px; color: #eef2ea; }
 .cia-copiar-claro { background: transparent; border: 1px solid rgba(204, 198, 146, 0.4); color: #ccc692; border-radius: 8px; padding: 0 10px; min-height: 34px; font: inherit; font-size: 12px; cursor: pointer; }
-.cia-conectar { flex: 5 1 300px; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; }
-.cia-conectar h2, .cia-quadro h2, .cia-cartao h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.cia-quadro h2, .cia-cartao h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
 .cia-passos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.5; }
 .cia-passo { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
 .cia-passo-n { width: 26px; height: 26px; border-radius: 50%; background: #e7eee9; color: #114e2f; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
@@ -2792,6 +2791,19 @@ span.sis-zona { cursor: default; }
 .cia-mono { font-family: var(--fonte-mono); font-size: 13px; }
 .cia-ia-col { font-weight: 600; }
 .cia-quem { overflow-wrap: anywhere; }
+/* O menu Adicionar do Claude, desenhado nos passos (não se clica: é a figura do que aparece lá) */
+.cia-menu { margin: 8px 0 0; padding: 6px; list-style: none; max-width: 300px; border: 1px solid #e6e9e2; border-radius: 12px; background: #ffffff; box-shadow: 0 2px 8px rgba(17, 78, 47, 0.08); font-size: 13px; }
+.cia-menu-item { padding: 6px 10px; border-radius: 8px; color: #55605a; }
+.cia-menu-certo { background: #e7eee9; color: #114e2f; font-weight: 700; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.cia-menu-seta { color: #7a6a35; font-weight: 700; }
+/* No plugin: só o conector em cima, o plugin inteiro embaixo; os passos no fundo verde */
+.cia-so-o-conector { padding-bottom: 16px; border-bottom: 1px solid rgba(204, 198, 146, 0.25); }
+.cia-passos-escuro { margin-top: 4px; font-size: 13px; color: #eef2ea; }
+.cia-passos-escuro .cia-passo-n { background: #ccc692; color: #114e2f; }
+.cia-passos-escuro strong { color: #ffffff; }
+.cia-passo .cia-comando-linha { margin-top: 8px; }
+.cia-aviso-escuro { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(204, 198, 146, 0.15); border: 1px solid rgba(204, 198, 146, 0.5); color: #f3efd0; font-size: 12px; line-height: 1.5; }
+.cia-nome-tecnico { font-family: var(--fonte-mono); font-size: 12px; color: #ccc692; background: none; padding: 0; }
 .cia-resultado { font-weight: 600; }
 .tom-cia-bom { color: #114e2f; }
 .tom-cia-ruim { color: #8c1d18; }

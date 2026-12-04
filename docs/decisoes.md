@@ -13,8 +13,47 @@ o login do conector só aceitava as voltas do claude.ai e do Claude Code.
 **Como.** O log da chamada ganha o email e o nome da conta Google
 (`ferramenta:resultado:papel:programa:email:nome`). O nome vem do escopo `profile`, que o cliente
 `visor-maria-ia` passa a aceitar; o grupo `coilab-users` já traz o nome do Google. Sem o nome, a
-tela mostra o email; sem nenhum dos dois (chamadas antigas), [nome] em cinza. Nenhuma ferramenta
-devolve o email ou o nome à IA, e quem foi recusado por não estar na lista continua sem email no log.
+tela mostra o email. As chamadas sem nenhum dos dois (as de antes de 04/12) não aparecem nas
+listas, sem [nome] em cinza (pedido da Nicole); só entram na contagem por ferramenta. Nenhuma
+ferramenta devolve o email ou o nome à IA, e quem foi recusado por não estar na lista continua sem
+email no log. Enquanto não houver nenhuma chamada com pessoa, as listas mostram as chamadas reais de
+antes de 04/12 com o papel ("alguém da Gestão") e um aviso, em vez de ficarem vazias (pedido da
+Nicole); a primeira chamada com pessoa tira as antigas das listas.
+
+**Como instalar, no quadro do plugin (Nicole, 04/12).** O quadro "O jeito da equipe, no Claude" tem
+três abas: Claude no site, Claude no aplicativo e Claude Code (terminal). Cada uma ensina dois
+caminhos: só o conector (já funciona hoje) e o plugin inteiro. No site e no aplicativo, os passos
+seguem os menus do Claude como aparecem (Personalizar, Adicionar, "Adicionar conector
+personalizado" com o endereço para copiar; "Adicionar marketplace", "Adicionar de um repositório"
+e `dgd-dprj/visor-plugin`), com a opção certa marcada. No terminal, o comando `claude mcp add`
+(com a porta fixa da volta do login) e o instalador. O plugin pelo marketplace só funciona depois
+que o repositório for publicado, e ainda não foi testado no site nem no aplicativo. Nos passos do
+Claude, o endereço para copiar é sempre https: no Visor da máquina, vem o do Visor publicado, porque o
+Claude se conecta pelos servidores da Anthropic e recusa endereço local (erro visto pela Nicole em 04/12).
+
+**Tabela, gráfico e diagrama nas respostas (Nicole, 04/12).** O conector funcionou no claude.ai
+(resumo_do_dia, 04/12 às 12:20). As instruções que o servidor manda à IA no começo da conexão
+(versão 0.2.0) pedem tabela para comparar números, gráfico de linhas ou barras para números por dia,
+barras horizontais para partes de um total e diagrama Mermaid para caminhos, nas cores do Visor, com
+o período e a fonte, e sem desenhar ponto que as ferramentas não devolveram. Nenhuma ferramenta
+muda: a IA desenha com os números que já recebe.
+
+**Guia do Visor pelo Claude (Nicole, 04/12).** O conector ganha a 15ª ferramenta, `guia_do_visor`,
+da Gestão, que ensina a usar o Visor: o mapa das telas e como navegar; para cada uma das 19 telas, o
+que é, onde fica, para quem, quando usar, cada quadro na ordem da tela, passo a passo, perguntas
+comuns e cuidados; e um glossário. Tem três níveis, para quem não é da área técnica e para a equipe:
+simples (linguagem do dia a dia), estagiário (mais de onde vem cada número) e sênior (mais como é a
+conta e em que código). A resposta diz à IA como ensinar: a resposta em uma frase, partes curtas com
+título, passos numerados e cada termo explicado na primeira vez. O conteúdo fica em
+`src/painel/guia/`, e um teste exige guia para toda tela do menu e as regras de texto das telas. A
+leitura das telas achou textos que não batem com o código; a lista está fora do repositório
+(`migracao-specs/visor-guia-incoerencias-2026-12-04.md`) e espera decisão. O guia descreve o que o
+código faz.
+
+**Só o Claude na tela (Nicole, 04/12).** Saíram o GPT, o Gemini e o Codex, e os textos "ou outra
+IA": o login do conector só aceita a volta do Claude e do Claude Code, e os outros nunca foram
+testados. O plugin passa a se chamar "O jeito da equipe, no Claude Code". Se um dia outra IA for
+testada, ela volta com a volta do login cadastrada (`retornos_extras` no Terraform).
 
 **O que custa.** O nome e o email da equipe ficam no log do Visor (30 dias). O painel só pede o
 `profile` quando o parâmetro do conector diz que o Cognito aceita, então a ordem do apply e da

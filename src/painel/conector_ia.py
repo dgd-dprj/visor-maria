@@ -57,6 +57,8 @@ from painel.ferramentas_ia import GESTAO, NOME_DO_PAPEL, TECNICA, ArgumentoInval
 registro = logging.getLogger(__name__)
 
 ENDERECO = "/mcp"
+# O Visor publicado (README, publicar.yml): o Claude no site e no aplicativo só alcança este, com https.
+ENDERECO_PUBLICADO = "https://d3turnj90gx193.cloudfront.net"
 METADADOS = "/.well-known/oauth-protected-resource"
 AUTORIZACAO = "/.well-known/oauth-authorization-server"
 REGISTRO = "/mcp/registrar"
@@ -89,11 +91,22 @@ ESCOPOS = ("openid", "email")  # sem o campo "escopos" no parâmetro do conector
 ESCOPOS_ACEITOS = ("openid", "email", "profile")  # profile traz o nome, para o log da chamada (04/12)
 # As versões do MCP que este servidor fala; a primeira é a que ele propõe.
 VERSOES = ("2025-06-18", "2025-03-26", "2024-11-05", "2025-11-25")
-VERSAO_DO_SERVIDOR = "0.1.0"
+VERSAO_DO_SERVIDOR = "0.2.0"
+# Pedido de 04/12: a IA pode responder com gráfico e diagrama, nas cores do Visor e sem inventar ponto.
 INSTRUCOES = (
     "Dados do Visor Maria, da Defensoria Pública do Rio de Janeiro: só números agregados, sem texto de conversa nem dado de pessoa. "
     "Responda só com os números que as ferramentas devolvem; quando uma ferramenta diz que não tem leitura, diga isso e não estime. "
-    "Cite o período e a fonte de cada número."
+    "Cite o período e a fonte de cada número. "
+    "Quando ajudar a entender, ou quando a pessoa pedir, responda também com uma tabela, um gráfico ou um diagrama: "
+    "vários números para comparar (por fluxo, por ferramenta, por ambiente) em tabela, com a unidade no título de cada coluna; "
+    "números por dia em gráfico de linhas ou de barras; partes de um total (como terminaram, motivos, custo por serviço) em barras "
+    "horizontais; o caminho de um fluxo, de uma conversa ou da infraestrutura em diagrama (Mermaid). "
+    "Use as cores do Visor: verde #114e2f, dourado #9b8748, areia #ccc692 e fundo branco. "
+    "Títulos e rótulos em português, com o período e a fonte no gráfico. "
+    "Desenhe só os pontos que as ferramentas devolveram: dia sem leitura fica vazio, nunca zero nem estimado. "
+    "Para dúvidas sobre o próprio Visor (uma tela, um quadro, um termo, como fazer algo), chame guia_do_visor e ensine com o que "
+    "ele devolve, sem inventar tela, botão ou regra. Escolha o nível pelo jeito da pergunta (simples para quem não é da área "
+    "técnica; estagiario ou senior para quem mexe no código) e, na dúvida, comece pelo simples e ofereça aprofundar."
 )
 
 
@@ -392,7 +405,7 @@ def lista_de_ferramentas(desligadas: frozenset[str] = frozenset()) -> list[dict[
             "name": f.nome,
             "title": f.titulo,
             "description": ferramentas_ia.descricao_completa(f),
-            "inputSchema": ferramentas_ia.esquema(f.periodo_padrao),
+            "inputSchema": f.esquema_dos_argumentos(),
             "annotations": {"title": f.titulo, "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         }
         for f in ferramentas_ia.FERRAMENTAS.values()
@@ -417,8 +430,7 @@ def chamar(nome: str, argumentos: Any, quem: Quem, limite: Limite, desligadas: f
     if not limite.cabe(quem.chave):
         return _texto(f"Limite de {limite.por_minuto} chamadas por minuto atingido. Espere um minuto e tente de novo.", True), "limite"
     try:
-        pedido = ferramentas_ia.pedido(argumentos, f.periodo_padrao)
-        dados = f.executar(pedido)
+        dados = f.executar(f.pedido(argumentos))
     except ArgumentoInvalido as erro:
         return _texto(f"Argumento inválido: {erro}", True), "argumento"
     except SemLeitura as erro:
