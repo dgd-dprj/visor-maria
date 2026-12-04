@@ -529,7 +529,7 @@ PROGRAMA_DAS_ANTIGAS = "claude"
 def fonte_chamadas_da_ia() -> Fonte:
     return Fonte(
         curto="log do Visor",
-        nome=f"As {CHAMADAS_DA_IA_NA_TELA} chamadas mais novas do conector de IA e a primeira de cada programa, nos últimos {DIAS_DO_REGISTRO} dias, com o nome ou o email de quem chamou (desde 04/12)",
+        nome=f"As {CHAMADAS_DA_IA_NA_TELA} chamadas mais novas do conector de IA e a primeira de cada programa com quem chamou, nos últimos {DIAS_DO_REGISTRO} dias (o log guarda quem chamou desde 04/12)",
         identificador=f"{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas visor_acesso evento=ia_chamada",
         atraso="segundos",
     )

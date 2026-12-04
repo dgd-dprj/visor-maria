@@ -320,9 +320,11 @@ fica no Parameter Store (`/visor-maria/emails-com-acesso`, em São Paulo), e nã
 repositório, que é público. Como pôr ou tirar alguém, e como o login funciona,
 está em [infra/painel/README.md](infra/painel/README.md).
 
-**Conector de IA.** O Claude e outras IAs que aceitam MCP perguntam sobre os números do Visor
-em `/mcp`, com o mesmo login e o papel de quem pergunta (Gestão ou Técnica): 14 ferramentas,
-só leitura, só agregados. O plugin do Visor já traz o conector para o Claude Code. A tela
+**Conector de IA.** O Claude (no site, no aplicativo e no Claude Code) pergunta sobre os números do
+Visor em `/mcp`, com o mesmo login e o papel de quem pergunta (Gestão ou Técnica): 14 ferramentas
+de dados, só leitura, só agregados, e o guia do Visor, que ensina a usar cada tela em três níveis
+(simples, estagiário e sênior; o conteúdo fica em `src/painel/guia/`). O plugin do Visor já traz o
+conector para o Claude Code. A tela
 Conectores de IA mostra o endereço, as ferramentas com as chamadas de cada uma (a Técnica liga
 e desliga), os padrões da equipe, o plugin, as IAs conectadas e as últimas chamadas. Como
 funciona e o que falta para ir ao ar: [infra/painel/README.md](infra/painel/README.md#conector-de-ia-mcp).

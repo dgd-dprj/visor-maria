@@ -1,4 +1,4 @@
-"""Tela Conectores de IA: as 14 ferramentas do desenho, as chamadas de cada uma, quem liga e desliga,
+"""Tela Conectores de IA: as 15 ferramentas (as 14 do desenho e o guia), as chamadas de cada uma, quem liga e desliga,
 o programa da IA e os comandos do plugin."""
 
 from __future__ import annotations
@@ -32,9 +32,18 @@ def _dados(acessos: list[AcessoNoDia] | None, estado: Estado = Estado.OK, escolh
     return tela.Leituras(AGORA, periodo.montar(escolha, None, AGORA), lida, chamadas, frozenset(), "https://visor.example/mcp", True)
 
 
+def _componentes(no: Any) -> list[Any]:
+    """Todos os componentes da árvore, em ordem."""
+    if isinstance(no, (list, tuple)):
+        return [c for filho in no for c in _componentes(filho)]
+    if not hasattr(no, "children"):
+        return []
+    return [no, *_componentes(no.children)]
+
+
 def test_a_tabela_tem_as_14_ferramentas_do_conector() -> None:
     assert list(_tela().NA_TELA) == list(ferramentas_ia.FERRAMENTAS)
-    assert len(ferramentas_ia.FERRAMENTAS) == 14
+    assert len(ferramentas_ia.FERRAMENTAS) == 15  # 14 de dados e o guia do Visor (04/12)
 
 
 def test_chamadas_por_ferramenta_no_periodo() -> None:
@@ -101,8 +110,64 @@ def test_o_programa_na_tela() -> None:
 
 def test_os_comandos_do_plugin() -> None:
     tela = _tela()
-    assert tela.comando("claude", "windows") == r"git clone https://github.com/dgd-dprj/visor-plugin; .\visor-plugin\install.ps1 -Ia claude"
-    assert tela.comando("gpt", "linux") == "git clone https://github.com/dgd-dprj/visor-plugin && ./visor-plugin/install.sh gpt"
+    assert tela.comando("windows") == r"git clone https://github.com/dgd-dprj/visor-plugin; .\visor-plugin\install.ps1 -Ia claude"
+    assert tela.comando("linux") == "git clone https://github.com/dgd-dprj/visor-plugin && ./visor-plugin/install.sh claude"
+
+
+def test_so_o_claude_na_tela() -> None:
+    """O login do conector só aceita a volta do Claude e do Claude Code; o Codex e o Gemini nunca foram testados (04/12)."""
+    tela = _tela()
+    texto = str(tela.corpo(_dados([]), tela.Escolha())).lower()
+    for outra in ("gpt", "gemini", "codex", "outra ia", "outras ias", "qualquer ia"):
+        assert outra not in texto, outra
+    assert tela.proxima(tela.Escolha(), {"o": "ia", "v": "gpt"}) == tela.Escolha()
+
+
+@pytest.mark.parametrize("onde", ["site", "aplicativo"])
+def test_no_claude_o_conector_e_o_plugin_pelo_menu(onde: str) -> None:
+    tela = _tela()
+    endereco = "https://visor.example/mcp"
+    plugin = tela._plugin(tela.Escolha(onde=onde), endereco)
+    texto = str(plugin)
+    for opcao in (*tela.MENU_DO_CLAUDE, *tela.JANELA_DO_MARKETPLACE):
+        assert opcao in texto
+    assert tela.REPO_CURTO in texto and "Sincronizar" in texto
+    # O endereço do conector, com o botão Copiar, para colar em Conectores no Claude.
+    copiar = {c.id["k"]: c.value for c in _componentes(plugin) if isinstance(getattr(c, "id", None), dict) and c.id.get("tipo") == tela.COPIAR}
+    assert copiar["endereco-conector"] == endereco and copiar["repositorio"] == tela.REPO_CURTO
+    assert ("claude.ai" in texto) is (onde == "site")
+    assert "claude mcp add" not in texto
+
+
+def test_no_claude_o_endereco_e_sempre_https() -> None:
+    """O Claude se conecta pelos servidores da Anthropic: endereço local não serve (erro visto em 04/12)."""
+    tela = _tela()
+    publicado = f"{conector_ia.ENDERECO_PUBLICADO}/mcp"
+    assert publicado.startswith("https://")
+    assert tela.endereco_no_claude("http://127.0.0.1:8050/mcp") == publicado
+    assert tela.endereco_no_claude(None) == publicado
+    assert tela.endereco_no_claude("https://visor.example/mcp") == "https://visor.example/mcp"
+    local = tela._plugin(tela.Escolha(), "http://127.0.0.1:8050/mcp")
+    copiar = {c.id["k"]: c.value for c in _componentes(local) if isinstance(getattr(c, "id", None), dict) and c.id.get("tipo") == tela.COPIAR}
+    assert copiar["endereco-conector"] == publicado
+    assert tela.SO_NESTA_MAQUINA in str(local)
+    assert tela.SO_NESTA_MAQUINA not in str(tela._plugin(tela.Escolha(), "https://visor.example/mcp"))
+    assert "não o endereço do conector" in str(local)
+
+
+def test_no_terminal_o_comando_do_conector_e_o_do_plugin() -> None:
+    tela = _tela()
+    plugin = str(tela._plugin(tela.Escolha(onde="terminal"), "https://visor.example/mcp"))
+    assert tela.comando_do_claude_code("https://visor.example/mcp") in plugin
+    assert "install.ps1 -Ia claude" in plugin and "Adicionar marketplace" not in plugin
+    assert tela.proxima(tela.Escolha(), {"o": "onde", "v": "terminal"}).onde == "terminal"
+    assert tela.Escolha.de({"onde": "outro"}).onde == "site"
+
+
+def test_o_servidor_fica_so_com_o_quadro_verde() -> None:
+    tela = _tela()
+    servidor = str(tela._servidor(_dados([])._replace(endereco="https://visor.example/mcp")))
+    assert "Adicionar conector personalizado" not in servidor and "claude mcp add" not in servidor
 
 
 def test_a_ia_conectada_sem_data_quando_o_log_ja_perdeu_o_comeco() -> None:
@@ -116,9 +181,40 @@ def test_a_ia_conectada_sem_data_quando_o_log_ja_perdeu_o_comeco() -> None:
     dados = dados._replace(chamadas=Leitura(antigo, Estado.OK, fonte_chamadas_da_ia(), AGORA))
     textos = str(tela._ias(dados))
     assert "[dd/mm] às [hh:mm]" in textos  # a do claude-ai: a mais antiga que sobrou no log
-    assert "Pessoa Antiga" not in textos  # sem a data certa, também não se sabe quem
+    assert "Pessoa Antiga" in textos  # quem fez a chamada mais antiga que sobrou
     assert f"{(AGORA - timedelta(days=1)):%d/%m} às" in textos
     assert "Pessoa Um" in textos
+
+
+def test_sem_nenhuma_chamada_a_lista_de_ias_avisa() -> None:
+    tela = _tela()
+    nada = ChamadasDaIA((), {}, {})
+    dados = _dados([])._replace(chamadas=Leitura(nada, Estado.OK, fonte_chamadas_da_ia(), AGORA))
+    textos = str(tela._ias(dados))
+    assert tela.SEM_CHAMADA in textos and "[nome]" not in textos
+
+
+def test_so_chamadas_antigas_mostram_a_ia_com_o_papel() -> None:
+    """Antes de 04/12 o log guardava só o papel: sem nenhuma chamada com pessoa, a IA aparece com ele, nunca [nome]."""
+    tela = _tela()
+    antigas = ChamadasDaIA(
+        (
+            ChamadaDaIA(AGORA - timedelta(hours=1), "custos", "ok", "tecnica", fontes.PROGRAMA_DAS_ANTIGAS),
+            ChamadaDaIA(AGORA - timedelta(days=1), "resumo_do_dia", "ok", "gestao", fontes.PROGRAMA_DAS_ANTIGAS),
+        ),
+        {},
+    )
+    dados = _dados([])._replace(chamadas=Leitura(antigas, Estado.OK, fonte_chamadas_da_ia(), AGORA))
+    textos = str(tela._ias(dados))
+    assert "Claude (Anthropic)" in textos and "alguém da Gestão" in textos  # quem fez a mais antiga
+    assert f"{(AGORA - timedelta(days=1)).astimezone(FUSO):%d/%m} às" in textos
+    assert "[nome]" not in textos
+
+
+def test_o_comando_do_claude_code_usa_a_porta_do_cognito() -> None:
+    comando = _tela().comando_do_claude_code("https://visor.example/mcp")
+    assert comando == "claude mcp add --transport http --callback-port 47821 --scope user visor https://visor.example/mcp"
+    assert "porta_do_claude_code" in open("infra/painel/conector_ia.tf", encoding="utf-8").read()
 
 
 def test_quem_e_ia_nas_ultimas_chamadas() -> None:
@@ -128,7 +224,7 @@ def test_quem_e_ia_nas_ultimas_chamadas() -> None:
             ChamadaDaIA(AGORA, "custos", "ok", "tecnica", "claude-code", "pessoa.um@exemplo.org", "Pessoa Um"),
             # Sem o nome (o login da IA ainda não pedia o profile): o email.
             ChamadaDaIA(AGORA - timedelta(minutes=5), "custos", "ok", "gestao", "claude-ai", "pessoa.dois@exemplo.org"),
-            # Uma de antes de o log guardar o programa e quem chamou: Claude, e [nome] em cinza.
+            # Uma de antes de o log guardar quem chamou: não aparece (decisão de 04/12).
             ChamadaDaIA(AGORA - timedelta(hours=1), "resumo_do_dia", "ok", "gestao", fontes.PROGRAMA_DAS_ANTIGAS),
         ),
         {},
@@ -136,6 +232,34 @@ def test_quem_e_ia_nas_ultimas_chamadas() -> None:
     dados = _dados([])._replace(chamadas=Leitura(chamadas, Estado.OK, fonte_chamadas_da_ia(), AGORA))
     linhas = tela._ultimas(dados).children[1].children.children[1].children
     textos = [[str(td.children) for td in tr.children] for tr in linhas]
+    assert len(textos) == 2
     assert textos[0][2] == "Pessoa Um" and textos[0][3] == "Claude Code"
     assert textos[1][2] == "pessoa.dois@exemplo.org" and textos[1][3] == "Claude"
-    assert "[nome]" in textos[2][2] and textos[2][3] == "Claude"
+    assert "[nome]" not in str(textos)
+
+
+def test_so_chamadas_antigas_aparecem_com_o_papel_e_o_aviso() -> None:
+    """Sem nenhuma chamada com pessoa, a tabela mostra as reais de antes de 04/12 com o papel, e não fica vazia."""
+    tela = _tela()
+    so_antiga = ChamadasDaIA((ChamadaDaIA(AGORA, "resumo_do_dia", "ok", "gestao", fontes.PROGRAMA_DAS_ANTIGAS),), {})
+    dados = _dados([])._replace(chamadas=Leitura(so_antiga, Estado.OK, fonte_chamadas_da_ia(), AGORA))
+    secao = tela._ultimas(dados)
+    linhas = secao.children[1].children.children[1].children
+    textos = [[str(td.children) for td in tr.children] for tr in linhas]
+    assert len(textos) == 1
+    assert textos[0][2] == "alguém da Gestão" and textos[0][3] == "Claude"
+    assert tela.SO_ANTIGAS in str(secao) and tela.SEM_CHAMADA not in str(secao)
+
+
+def test_sem_nenhuma_chamada_a_tabela_avisa() -> None:
+    tela = _tela()
+    dados = _dados([])._replace(chamadas=Leitura(ChamadasDaIA((), {}), Estado.OK, fonte_chamadas_da_ia(), AGORA))
+    secao = str(tela._ultimas(dados))
+    assert tela.SEM_CHAMADA in secao and tela.SO_ANTIGAS not in secao
+
+
+def test_quem_sem_nome() -> None:
+    tela = _tela()
+    assert tela.quem_sem_nome("gestao") == "alguém da Gestão"
+    assert tela.quem_sem_nome("tecnica") == "alguém da Técnica"
+    assert tela.quem_sem_nome("") == "alguém da equipe"

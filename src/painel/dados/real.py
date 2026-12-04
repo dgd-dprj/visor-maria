@@ -1971,12 +1971,13 @@ class FonteReal:
 
         def gerar(agora: datetime) -> ChamadasDaIA | None:
             inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
+            # As mais novas, com e sem quem chamou: a tela mostra as sem pessoa só enquanto não há nenhuma com pessoa (04/12).
+            # A primeira de cada programa, só com quem chamou (o email, desde 04/12).
+            todas = "filter @message like /visor_acesso evento=ia_chamada detalhe=/"
+            com_quem = r"filter @message like /visor_acesso evento=ia_chamada detalhe=[^:\s]+:[^:\s]+:[^:\s]+:[^:\s]+:[^:\s]+@/"
             consultas = [
-                'filter @message like /visor_acesso evento=ia_chamada detalhe=/ | parse @message "detalhe=*" as detalhe'
-                f" | sort @timestamp desc | limit {fontes.CHAMADAS_DA_IA_NA_TELA} | display @timestamp, detalhe",
-                # O programa e o email são opcionais: as linhas antigas não têm um ou os dois.
-                r"filter @message like /visor_acesso evento=ia_chamada detalhe=/"
-                r" | parse @message /detalhe=[^:\s]+:[^:\s]+:[^:\s]+(:(?<programa>[^:\s]+))?(:(?<email>[^:\s]+))?(:(?<nome>[^:]+))?/"
+                f'{todas} | parse @message "detalhe=*" as detalhe | sort @timestamp desc | limit {fontes.CHAMADAS_DA_IA_NA_TELA} | display @timestamp, detalhe',
+                com_quem + r" | parse @message /detalhe=[^:\s]+:[^:\s]+:[^:\s]+:(?<programa>[^:\s]+):(?<email>[^:\s]+)(:(?<nome>[^:]+))?/"
                 " | stats min(@timestamp) as primeira, earliest(email) as email_de_quem, earliest(nome) as nome_de_quem by programa",
             ]
             ultimas, primeiras = (self._consultar_em(fontes.REGIAO_DO_PAINEL, [fontes.GRUPO_DO_PAINEL], inicio, agora, c, LIMITE_POR_HORA) for c in consultas)

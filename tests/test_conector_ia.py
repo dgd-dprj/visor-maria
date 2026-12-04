@@ -32,6 +32,8 @@ DESENHO = {
     "avisos_enviados": "tecnica",
     "prazos": "tecnica",
 }
+# As 14 do desenho e o guia do Visor (04/12), que tem argumentos próprios e é da Gestão.
+TODAS = {**DESENHO, "guia_do_visor": "gestao"}
 
 
 def _rpc(cliente: FlaskClient, metodo: str, params: dict[str, Any] | None = None, id_: int | None = 1, **extra: Any) -> Any:
@@ -74,6 +76,13 @@ def test_initialize_devolve_a_versao_pedida_ou_a_do_servidor(local: FlaskClient)
     assert estranha["result"]["protocolVersion"] == conector_ia.VERSOES[0]
 
 
+def test_as_instrucoes_pedem_tabela_grafico_e_diagrama_sem_inventar(local: FlaskClient) -> None:
+    """Pedido de 04/12: a IA pode responder com tabela, gráfico e diagrama, nas cores do Visor, sem ponto inventado."""
+    instrucoes = _rpc(local, "initialize", {"protocolVersion": "2025-06-18"}).get_json()["result"]["instructions"]
+    for trecho in ("tabela", "gráfico", "diagrama", "Mermaid", "#114e2f", "#9b8748", "#ccc692", "nunca zero nem estimado", "não estime"):
+        assert trecho in instrucoes, trecho
+
+
 def test_notificacao_volta_202_sem_corpo(local: FlaskClient) -> None:
     resposta = _rpc(local, "notifications/initialized", id_=None)
     assert resposta.status_code == 202
@@ -104,12 +113,13 @@ def test_origem_de_outro_site_e_recusada(local: FlaskClient) -> None:
 
 def test_as_14_ferramentas_do_desenho_so_leem(local: FlaskClient) -> None:
     ferramentas = _rpc(local, "tools/list").get_json()["result"]["tools"]
-    assert {f["name"]: ferramentas_ia.FERRAMENTAS[f["name"]].papel for f in ferramentas} == DESENHO
+    assert {f["name"]: ferramentas_ia.FERRAMENTAS[f["name"]].papel for f in ferramentas} == TODAS
     for f in ferramentas:
         assert f["annotations"]["readOnlyHint"] is True
         assert f["annotations"]["destructiveHint"] is False
-        assert set(f["inputSchema"]["properties"]) == {"aplicacao", "ambiente", "periodo", "dia", "mes"}
-        assert ("Papel mínimo: Técnica" in f["description"]) == (DESENHO[f["name"]] == "tecnica")
+        argumentos = {"tela", "nivel", "termo"} if f["name"] == "guia_do_visor" else {"aplicacao", "ambiente", "periodo", "dia", "mes"}
+        assert set(f["inputSchema"]["properties"]) == argumentos
+        assert ("Papel mínimo: Técnica" in f["description"]) == (TODAS[f["name"]] == "tecnica")
 
 
 # ── As ferramentas, nos três cenários da fonte simulada ──────────────────────
@@ -208,13 +218,13 @@ def test_ferramenta_desligada_some_da_lista_e_e_recusada(local: FlaskClient, cap
     chaves: conector_ia.Desligadas = local.application.config["chaves"]
     chaves.mudar("custos", ligada=False)
     nomes = {f["name"] for f in _rpc(local, "tools/list").get_json()["result"]["tools"]}
-    assert "custos" not in nomes and len(nomes) == len(DESENHO) - 1
+    assert "custos" not in nomes and len(nomes) == len(TODAS) - 1
     with caplog.at_level(logging.WARNING):
         recusada = _chamar(local, "custos")
     assert recusada["isError"] is True and "desligou" in recusada["content"][0]["text"]
     assert "detalhe=custos:desligada:tecnica" in caplog.text
     chaves.mudar("custos", ligada=True)
-    assert len(_rpc(local, "tools/list").get_json()["result"]["tools"]) == len(DESENHO)
+    assert len(_rpc(local, "tools/list").get_json()["result"]["tools"]) == len(TODAS)
 
 
 class Parametro:
