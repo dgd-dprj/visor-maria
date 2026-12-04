@@ -2,6 +2,23 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-04: o Visor sai da conta depois de 30 minutos sem uso
+
+**Decisão (Nicole).** Quem deixa o Visor aberto sem mexer sai da conta sozinho, para não voltar depois
+a uma tela que não responde porque o login acabou. O limite ficou em 30 minutos
+(`login.INATIVIDADE`; `PAINEL_INATIVIDADE_MIN` troca). Conta como uso mexer o mouse, clicar,
+teclar, rolar e tocar; a atualização automática das telas, a cada minuto, não conta. A tela de
+saída diz "Você saiu por inatividade".
+
+**Como.** O código fica no navegador (`navegador.SESSAO`, sem arquivo .js). Se a sessão acabar no
+servidor por outro motivo (o login de 8 horas, ou a máquina que reinicia de manhã), a próxima
+atualização da tela recebe 401, e a tela volta ao login, na mesma tela, em vez de parar. A saída por
+inatividade entra no log (`saida_por_inatividade`). Sem login, na máquina de quem desenvolve, fica
+desligada.
+
+**Custo.** Quem deixa uma tela aberta num monitor, para acompanhar, precisa entrar de novo depois de
+30 minutos sem mexer.
+
 ## 2026-12-04: Acessos e mudanças mostra quem entrou, só para a administração
 
 **Decisão (Nicole), "como no desenho".** O log do Visor passa a guardar quem entrou (o email), as

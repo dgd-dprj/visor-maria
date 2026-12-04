@@ -73,6 +73,26 @@ def registrar_quem(evento: str, detalhe: str, papel: str, email: str) -> None:
     registro.warning("%s evento=%s detalhe=%s papel=%s email=%s", MARCA_DE_QUEM, evento, detalhe, papel, email)
 
 
+# Pedido de 04/12: quem deixa o Visor aberto sem mexer sai da conta depois deste tempo, em vez de
+# voltar horas depois a uma tela que não responde porque o login acabou. Quem conta é o navegador
+# (assets/sessao.js): mouse, teclado, rolagem e toque. A atualização automática das telas não conta.
+INATIVIDADE = timedelta(minutes=30)
+COOKIE_DA_SAIDA = "visor_saida"
+SAIDA_POR_INATIVIDADE = "inatividade"
+
+
+def inatividade_s() -> float:
+    """O limite sem mexer, em segundos; 0 desliga. Com login, 30 minutos. PAINEL_INATIVIDADE_MIN troca o
+    tempo (e liga a conta também sem login, para testar na máquina)."""
+    escolhido = os.environ.get("PAINEL_INATIVIDADE_MIN", "").strip()
+    if escolhido:
+        try:
+            return max(float(escolhido), 0.0) * 60
+        except ValueError:
+            pass
+    return INATIVIDADE.total_seconds() if login_ligado() else 0.0
+
+
 PARAMETRO_DA_CONFIGURACAO = "/visor-maria/login"
 PARAMETRO_DOS_EMAILS = "/visor-maria/emails-com-acesso"
 RELER_A_LISTA_A_CADA_S = 60
@@ -396,6 +416,13 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
         # (pedido de 01/12): ele abre esta página, que diz que não há conta de onde sair.
         @servidor.route("/sair")
         def sair_sem_login() -> Response:
+            if request.args.get("motivo") == SAIDA_POR_INATIVIDADE:
+                return _pagina(
+                    "O Visor ficou sem uso",
+                    "Ficou mais tempo sem mexer do que o limite. Aqui o Visor roda sem login, então basta voltar.",
+                    ("/", "Voltar ao Visor"),
+                    200,
+                )
             return _pagina(
                 "Sem login nesta máquina",
                 "Aqui o Visor roda sem login, então não há conta de onde sair. No Visor publicado, este botão sai da conta Google.",
@@ -522,16 +549,39 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
 
     @servidor.route("/sair")
     def sair() -> Resposta:
+        por_inatividade = request.args.get("motivo") == SAIDA_POR_INATIVIDADE
+        email = session.get("email")
+        if por_inatividade and isinstance(email, str):
+            registrar_acesso("saida_por_inatividade")
+            registrar_quem("saida_por_inatividade", "", "", email)
         session.clear()
         try:
             config = leitor.configuracao()
+            # Sai também do Cognito; senão o próximo /login entra direto, sem perguntar a conta.
+            resposta = redirect(
+                f"https://{config.dominio}/logout?" + urllib.parse.urlencode({"client_id": config.cliente, "logout_uri": f"{config.endereco}/saiu"})
+            )
         except FalhaDoLogin:
-            return redirect("/saiu")
-        # Sai também do Cognito; senão o próximo /login entra direto, sem perguntar a conta.
-        return redirect(f"https://{config.dominio}/logout?" + urllib.parse.urlencode({"client_id": config.cliente, "logout_uri": f"{config.endereco}/saiu"}))
+            resposta = redirect("/saiu")
+        if por_inatividade:
+            # O Cognito só volta ao endereço exato de saída, sem parâmetro: o motivo vai num cookie curto.
+            resposta.set_cookie(COOKIE_DA_SAIDA, SAIDA_POR_INATIVIDADE, max_age=600, secure=True, httponly=True, samesite="Lax")
+        return resposta
 
     @servidor.route("/saiu")
     def saiu() -> Response:
+        if request.cookies.get(COOKIE_DA_SAIDA) == SAIDA_POR_INATIVIDADE:
+            minutos = round(inatividade_s() / 60)
+            resposta = _pagina(
+                "Você saiu por inatividade",
+                f"O Visor ficou {minutos} minutos sem uso e saiu da sua conta, para a tela não parar de responder depois. "
+                "Para voltar, entre de novo com a sua conta Google.",
+                ("/login/google", "Entrar com o Google"),
+                200,
+                google=True,
+            )
+            resposta.delete_cookie(COOKIE_DA_SAIDA, secure=True, httponly=True, samesite="Lax")
+            return resposta
         return _pagina("Você saiu do Visor", "Para voltar, entre de novo com a sua conta Google.", ("/login/google", "Entrar com o Google"), 200, google=True)
 
     registro.info("Login do Visor ligado (Cognito com Google).")

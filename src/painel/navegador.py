@@ -142,3 +142,65 @@ GRAFICO_ACOMPANHA_A_CAIXA = """
   });
 })();
 """
+
+
+# A sessão do Visor no navegador (pedido de 04/12).
+# 1. Quem deixa o Visor aberto sem mexer sai da conta depois do limite (login.INATIVIDADE, 30 minutos), em
+#    vez de voltar horas depois a uma tela que não responde porque o login acabou. Conta como uso mexer o
+#    mouse, clicar, teclar, rolar e tocar; a atualização automática das telas não conta.
+# 2. Se a sessão acabou no servidor (o login de 8 horas venceu, ou a máquina reiniciou de manhã), o Dash
+#    recebe 401 ao atualizar a tela: em vez de a tela parar, ela volta ao login, na mesma tela.
+# O limite e se há login vêm do servidor, no <div id="sessao"> do layout (app.py).
+SESSAO = """(function () {
+  "use strict";
+  var ultimoUso = Date.now();
+  var saindo = false;
+
+  function config(nome) {
+    var el = document.getElementById("sessao");
+    return el ? el.getAttribute("data-" + nome) : null;
+  }
+
+  function limiteMs() {
+    var s = parseFloat(config("inatividade") || "0");
+    return isFinite(s) && s > 0 ? s * 1000 : 0;
+  }
+
+  function ir(endereco) {
+    if (saindo) return;
+    saindo = true;
+    window.location.assign(endereco);
+  }
+
+  function marcarUso() {
+    ultimoUso = Date.now();
+  }
+
+  function conferir() {
+    var limite = limiteMs();
+    if (limite && Date.now() - ultimoUso >= limite) ir("/sair?motivo=inatividade");
+  }
+
+  ["mousemove", "mousedown", "keydown", "wheel", "scroll", "touchstart", "pointerdown"].forEach(function (evento) {
+    window.addEventListener(evento, marcarUso, { passive: true, capture: true });
+  });
+  // Numa aba em segundo plano o navegador atrasa os relógios: confere também ao voltar para a aba.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) conferir();
+  });
+  window.setInterval(conferir, 15000);
+
+  var buscar = window.fetch;
+  if (typeof buscar === "function") {
+    window.fetch = function () {
+      return buscar.apply(this, arguments).then(function (resposta) {
+        var url = resposta && resposta.url ? resposta.url : "";
+        if (resposta && resposta.status === 401 && config("login") === "1" && url.indexOf("/_dash-") !== -1) {
+          ir("/login?volta=" + encodeURIComponent(window.location.pathname + window.location.search));
+        }
+        return resposta;
+      });
+    };
+  }
+})();
+"""
