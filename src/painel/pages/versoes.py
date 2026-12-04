@@ -7,8 +7,8 @@ e as aplicações que ganham a mesma tela quando o repositório for ligado. Tudo
 
 Pedidos da Nicole em 04/12 que ficam por cima do desenho: o pé de cada quadro escreve, com setas e
 sem link, de onde vêm os dados (GitHub → repositório → o que foi lido); a última publicação diz o
-projeto, sem a hora nem o número do pedido. O link "Histórico completo" ficou de fora: a tela dele
-não foi desenhada.
+projeto, sem a hora nem o número do pedido. "Histórico completo" abre a tela do histórico
+(pages/historico_publicacoes.py, desenho de 04/12).
 
 O que se clica (`Escolha`): um dia do gráfico mostra só as publicações dele. Clicar de novo, ou no
 x do filtro, volta ao mês. Trocar o mês tira o dia.
@@ -28,7 +28,7 @@ import dash
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
-from painel.componentes.blocos import aria, lista_de_fontes, nota_de_fonte
+from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
 from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
 from painel.componentes.formato import MESES, data_curta, hora_curta, numero, sem_hifen
 from painel.dados import obter_fonte
@@ -537,7 +537,7 @@ def publicacoes(dados: Leituras, escolha: Escolha) -> list[Any]:
     if dia:
         nota = f"Só o dia {dia:%d/%m}. Clique de novo no dia para ver o mês."
     elif len(lista) > NA_LISTA:
-        nota = f"As {NA_LISTA} mais recentes do mês, de {numero(len(lista))}."
+        nota = f"As {NA_LISTA} mais recentes do mês. As outras {numero(len(lista) - NA_LISTA)} estão no histórico completo."
     elif lista:
         nota = "Clique num dia do gráfico para ver só ele."
     else:
@@ -659,7 +659,18 @@ def layout(**_: str) -> html.Div:
     topo_das_publicacoes = html.Div(
         [
             html.Div([html.H2("Publicações em produção"), html.Span(resumo_do_mes(dados), id="ver-resumo", className="ver-sub")], className="ver-titulo"),
-            html.Div([html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, dados.mes)], className="ver-mes"),
+            html.Div(
+                [
+                    html.Div([html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, dados.mes)], className="ver-mes"),
+                    dcc.Link(
+                        ["Histórico completo", icone("seguir")],
+                        href="/versoes/historico",
+                        className="ver-historico",
+                        title="Ver o histórico completo das publicações",
+                    ),
+                ],
+                className="ver-acoes",
+            ),
         ],
         className="ver-quadro-topo",
     )
