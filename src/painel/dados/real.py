@@ -342,6 +342,7 @@ class GitHub:
         endereco = f"https://api.github.com/repos/{self._repositorio}/{caminho}"
         if parametros:
             endereco += "?" + urllib.parse.urlencode(parametros)
+        _conferir_o_limite_do_github()
         for tentativa in range(3):
             pedido = urllib.request.Request(endereco, headers={"Authorization": f"Bearer {self._chave()}", "Accept": "application/vnd.github+json"})
             try:
@@ -350,11 +351,26 @@ class GitHub:
                     self.token_vence = resposta.headers.get("github-authentication-token-expiration") or self.token_vence
                     return resposta.read()  # type: ignore[no-any-return]
             except urllib.error.HTTPError as erro:
-                # 403 e 429 com limite de uso: espera o que o GitHub pedir e tenta de novo.
-                if erro.code not in (403, 429) or tentativa == 2:
+                if erro.code not in (403, 429):
                     registro.warning("GitHub respondeu %s em %s", erro.code, caminho.split("?")[0])
                     raise
-                relogio.sleep(min(float(erro.headers.get("Retry-After") or 2 ** (tentativa + 1)), 20))
+                # 04/12: o limite da hora acabou (o GitHub conta 5.000 pedidos por conta, somando todos os
+                # tokens dela). Esperar e tentar de novo segurava cada tela por até um minuto: a leitura
+                # desiste na hora, e as próximas nem pedem até a cota voltar.
+                if erro.headers.get("x-ratelimit-remaining") == "0":
+                    _marcar_o_limite_do_github(erro.headers.get("x-ratelimit-reset"))
+                    registro.warning("GitHub sem cota em %s, até %s", caminho.split("?")[0], erro.headers.get("x-ratelimit-reset"))
+                    _conferir_o_limite_do_github()
+                # Sem sinal de limite (nem cota zerada, nem Retry-After), o 403 é falta de permissão: sobe na hora.
+                if erro.code == 403 and not erro.headers.get("Retry-After"):
+                    registro.warning("GitHub respondeu %s em %s", erro.code, caminho.split("?")[0])
+                    raise
+                espera = float(erro.headers.get("Retry-After") or 2 ** (tentativa + 1))
+                # O limite secundário (muitos pedidos juntos) pede alguns segundos: só espera se for pouco.
+                if tentativa == 2 or espera > ESPERA_MAXIMA_DO_GITHUB_S:
+                    registro.warning("GitHub respondeu %s em %s", erro.code, caminho.split("?")[0])
+                    raise FalhaDeLeitura("O GitHub pediu para o Visor esperar antes de ler de novo. A leitura volta sozinha em alguns minutos.") from erro
+                relogio.sleep(espera)
         raise AssertionError("inalcançável")
 
     def json(self, caminho: str, parametros: dict[str, Any] | None = None) -> Any:
@@ -401,6 +417,26 @@ class _LinhasDaConferencia:
 LINHA_DE_STATUS = re.compile(r"^(\S+)Z \[(prod|release)\] status atual: .*expiraEm=(\S+)")
 LINHA_DE_RENOVACAO = re.compile(r"^(\S+)Z \[(prod|release)\] token renovado, gravado no Secrets Manager")
 LINHA_DO_CONTAINER = re.compile(r"^(\S+)Z \[(prod|release)\] container novo no ar")
+
+
+# O limite da hora do GitHub, quando acaba, vale para todos os repositórios e todas as leituras: guardado
+# aqui, para nenhuma leitura pedir de novo antes de a cota voltar (o horário vem no x-ratelimit-reset).
+_GITHUB_SEM_COTA_ATE: float = 0.0
+ESPERA_MAXIMA_DO_GITHUB_S = 5.0
+
+
+def _marcar_o_limite_do_github(volta: str | None) -> None:
+    global _GITHUB_SEM_COTA_ATE
+    try:
+        _GITHUB_SEM_COTA_ATE = float(volta) if volta else relogio.time() + 300
+    except ValueError:
+        _GITHUB_SEM_COTA_ATE = relogio.time() + 300
+
+
+def _conferir_o_limite_do_github() -> None:
+    if relogio.time() < _GITHUB_SEM_COTA_ATE:
+        volta = datetime.fromtimestamp(_GITHUB_SEM_COTA_ATE, FUSO)
+        raise FalhaDeLeitura(f"O GitHub limitou os pedidos desta hora. A leitura volta sozinha às {volta:%H:%M}.")
 
 
 def _hora_do_github(texto: str) -> datetime:
