@@ -2,6 +2,24 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-04: a tela Conectores de IA mostra quem chamou
+
+**Decisão (Nicole).** "Quem" nas últimas chamadas e "conectada por" nas IAs conectadas mostram o
+nome da pessoa responsável pela chamada, no lugar de [pessoa]. Muda, só para as chamadas da IA,
+o registro anônimo de 30/11 e 03/12. A regra 3 volta ao texto do desenho ("qual IA, quem, quando
+e qual ferramenta"). As chamadas de antes de o log guardar o programa aparecem como Claude, porque
+o login do conector só aceitava as voltas do claude.ai e do Claude Code.
+
+**Como.** O log da chamada ganha o email e o nome da conta Google
+(`ferramenta:resultado:papel:programa:email:nome`). O nome vem do escopo `profile`, que o cliente
+`visor-maria-ia` passa a aceitar; o grupo `coilab-users` já traz o nome do Google. Sem o nome, a
+tela mostra o email; sem nenhum dos dois (chamadas antigas), [nome] em cinza. Nenhuma ferramenta
+devolve o email ou o nome à IA, e quem foi recusado por não estar na lista continua sem email no log.
+
+**O que custa.** O nome e o email da equipe ficam no log do Visor (30 dias). O painel só pede o
+`profile` quando o parâmetro do conector diz que o Cognito aceita, então a ordem do apply e da
+imagem não quebra o login; quem já estava conectado só ganha o nome quando entrar de novo.
+
 ## 2026-12-03: a tela Conectores de IA, com as 14 ferramentas e a chave de verdade
 
 **Decisão (Nicole).** A tela segue o desenho (ConectoresIA.dc.html), com as 14 ferramentas

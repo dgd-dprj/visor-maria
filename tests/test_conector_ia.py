@@ -332,9 +332,9 @@ class Cognito:
     def fontes(self) -> login.Fontes:
         return login.Fontes(self.ler_parametro, lambda *_: "", self.ler_usuario)
 
-    def token_de(self, email: str, **carga: Any) -> str:
+    def token_de(self, email: str, nome: str | None = None, **carga: Any) -> str:
         token = _token(sub=email, **carga)
-        self.usuarios[token] = {"email": email, "email_verified": "true"}
+        self.usuarios[token] = {"email": email, "email_verified": "true", **({"name": nome} if nome is not None else {})}
         return token
 
 
@@ -360,10 +360,36 @@ def test_sem_token_aponta_os_metadados(cognito: tuple[FlaskClient, Cognito]) -> 
     assert resposta.status_code == 401
     desafio = resposta.headers["WWW-Authenticate"]
     assert f'resource_metadata="{ENDERECO}/.well-known/oauth-protected-resource/mcp"' in desafio
+    # Sem "escopos" no parâmetro (antes do apply de 04/12): só openid e email, como o Cognito aceitava.
+    assert 'scope="openid email"' in desafio
     for caminho in ("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource"):
         metadados = cliente.get(caminho).get_json()
         assert metadados["resource"] == f"{ENDERECO}/mcp"
         assert metadados["authorization_servers"] == [ENDERECO]
+        assert metadados["scopes_supported"] == ["openid", "email"]
+
+
+@pytest.mark.parametrize(
+    ("no_parametro", "anunciados"),
+    [
+        (["email", "openid", "profile"], "openid email profile"),
+        (["openid", "email"], "openid email"),
+        (["profile"], "openid email"),  # sem openid e email: o parâmetro está errado, fica o de antes
+        (["openid", "email", "phone", "aws.cognito.signin.user.admin"], "openid email"),  # só os que o Visor conhece
+    ],
+)
+def test_os_escopos_vem_do_parametro(tmp_path: Path, no_parametro: list[str], anunciados: str) -> None:
+    falso = Cognito()
+    falso.parametros[conector_ia.PARAMETRO_DO_CONECTOR] = json.dumps(
+        {"emissor": EMISSOR, "cliente": "cliente-ia", "retornos": RETORNOS, "escopos": no_parametro}
+    )
+    servidor = Flask("teste")
+    conector_ia.instalar(servidor, modo="cognito", fontes=falso.fontes(), chaves=conector_ia.Desligadas())
+    cliente = servidor.test_client()
+    assert f'scope="{anunciados}"' in _rpc(cliente, "initialize", {}).headers["WWW-Authenticate"]
+    assert cliente.get("/.well-known/oauth-authorization-server").get_json()["scopes_supported"] == anunciados.split()
+    registro = cliente.post("/mcp/registrar", json={"redirect_uris": RETORNOS[:1]}).get_json()
+    assert registro["scope"] == anunciados
 
 
 @pytest.mark.parametrize(
@@ -397,14 +423,24 @@ def test_fora_da_lista_nao_entra(cognito: tuple[FlaskClient, Cognito], caplog: p
 
 def test_o_papel_vem_da_lista_da_tecnica(cognito: tuple[FlaskClient, Cognito], caplog: pytest.LogCaptureFixture) -> None:
     cliente, falso = cognito
-    gestora, tecnica = falso.token_de("gestora@example.org"), falso.token_de("tecnica@example.org")
+    gestora, tecnica = falso.token_de("gestora@example.org"), falso.token_de("tecnica@example.org", nome="Pessoa: Técnica\n Um")
     with caplog.at_level(logging.WARNING):
         assert _chamar(cliente, "alertas_ativos", **_bearer(gestora))["isError"] is True
         assert _chamar(cliente, "resumo_do_dia", **_bearer(gestora))["isError"] is False
         assert _chamar(cliente, "alertas_ativos", **_bearer(tecnica))["isError"] is False
-    assert "alertas_ativos:recusada_papel:gestao" in caplog.text
-    assert "alertas_ativos:ok:tecnica" in caplog.text
-    assert "example.org" not in caplog.text  # o registro nunca diz quem chamou
+    # Desde 04/12 o registro diz quem chamou, para a tela Conectores de IA mostrar o email.
+    assert "alertas_ativos:recusada_papel:gestao:desconhecido:gestora@example.org" in caplog.text
+    # O nome vai por último, sem ":" nem quebra de linha (o escopo profile traz o nome da conta Google).
+    assert "alertas_ativos:ok:tecnica:desconhecido:tecnica@example.org:Pessoa Técnica Um\n" in caplog.text
+
+
+def test_email_estranho_nao_entra_no_registro(caplog: pytest.LogCaptureFixture) -> None:
+    quem = conector_ia.Quem("chave", ferramentas_ia.TECNICA, "a:b@example.org")
+    pedido = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "custos", "arguments": {}}}
+    with caplog.at_level(logging.WARNING):
+        conector_ia.responder(pedido, quem, conector_ia.Limite(), frozenset({"custos"}), "claude-code")
+    assert "detalhe=custos:desligada:tecnica:claude-code\n" in caplog.text + "\n"
+    assert "a:b@example.org" not in caplog.text  # com ":" quebraria os campos da linha
 
 
 def test_token_com_a_audiencia_do_visor_entra(cognito: tuple[FlaskClient, Cognito]) -> None:

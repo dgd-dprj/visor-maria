@@ -438,22 +438,27 @@ class AcessoNoDia:
 @dataclass(frozen=True)
 class ChamadaDaIA:
     """Uma chamada de ferramenta pelo conector de IA, do log do Visor (`ia_chamada`): a ferramenta,
-    como terminou (ok, recusada_papel...), o papel e o programa da IA. Nunca quem chamou.
-    `programa` vazio: chamada de antes de o log gravar o programa (03/12)."""
+    como terminou (ok, recusada_papel...), o papel, o programa da IA e o email e o nome de quem chamou.
+    `email` vazio: chamada de antes de o log gravar o email (04/12), ou na máquina, sem login.
+    `nome` vazio: o login da IA ainda não pedia o nome (escopo profile)."""
 
     quando: datetime
     ferramenta: str
     como: str
     papel: str
     programa: str
+    email: str = ""
+    nome: str = ""
 
 
 @dataclass(frozen=True)
 class ChamadasDaIA:
-    """As chamadas mais novas e a primeira de cada programa, nos dias que o log guarda (tela Conectores de IA)."""
+    """As chamadas mais novas e a primeira de cada programa, nos dias que o log guarda (tela Conectores de IA),
+    com quem fez essa primeira chamada: o nome, ou o email sem o nome ("" quando o log não tem nenhum)."""
 
     ultimas: tuple[ChamadaDaIA, ...]
     primeira_de: dict[str, datetime]
+    quem_conectou: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
