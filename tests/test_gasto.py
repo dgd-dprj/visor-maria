@@ -213,6 +213,7 @@ def test_toda_tela_tem_a_coluna_da_direita(layout_da_tela: Callable[[str], Any])
             "Credencial do Verde",
             "Alertas",
             "Skills",
+            "Conectores de IA",
         ):
             # A Agora (28/10) usa a largura toda: os gráficos de hora em hora pedem espaço.
             # As telas do layout novo (30/11) também, como no canvas.

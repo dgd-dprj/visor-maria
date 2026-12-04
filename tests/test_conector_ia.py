@@ -25,6 +25,12 @@ DESENHO = {
     "credencial_do_verde": "tecnica",
     "o_que_esta_no_ar": "tecnica",
     "alertas_ativos": "tecnica",
+    "erros_da_ia": "tecnica",
+    "publicacoes": "tecnica",
+    "mudancas_e_acessos": "tecnica",
+    "alarmes_da_infra": "tecnica",
+    "avisos_enviados": "tecnica",
+    "prazos": "tecnica",
 }
 
 
@@ -51,7 +57,8 @@ def local(monkeypatch: pytest.MonkeyPatch) -> FlaskClient:
     """O conector como roda na máquina: sem login, papel Técnica."""
     monkeypatch.delenv(conector_ia.VARIAVEL_DO_PAPEL_LOCAL, raising=False)
     servidor = Flask("teste")
-    assert conector_ia.instalar(servidor, modo="desligado") is False
+    servidor.config["chaves"] = conector_ia.Desligadas()
+    assert conector_ia.instalar(servidor, modo="desligado", chaves=servidor.config["chaves"]) is False
     return servidor.test_client()
 
 
@@ -95,7 +102,7 @@ def test_origem_de_outro_site_e_recusada(local: FlaskClient) -> None:
     assert _rpc(local, "ping", headers={"Origin": "http://localhost:8050"}).status_code == 200
 
 
-def test_as_8_ferramentas_do_desenho_so_leem(local: FlaskClient) -> None:
+def test_as_14_ferramentas_do_desenho_so_leem(local: FlaskClient) -> None:
     ferramentas = _rpc(local, "tools/list").get_json()["result"]["tools"]
     assert {f["name"]: ferramentas_ia.FERRAMENTAS[f["name"]].papel for f in ferramentas} == DESENHO
     for f in ferramentas:
@@ -177,6 +184,91 @@ def test_gestao_nao_chama_ferramenta_da_tecnica(local: FlaskClient, monkeypatch:
     assert "visor_acesso evento=ia_chamada detalhe=resumo_do_dia:ok:gestao" in caplog.text
 
 
+def test_o_programa_volta_na_sessao_e_vai_para_o_registro(local: FlaskClient, caplog: pytest.LogCaptureFixture) -> None:
+    inicio = _rpc(local, "initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-code", "version": "2.1"}})
+    sessao = inicio.headers[conector_ia.CABECALHO_DA_SESSAO]
+    assert sessao.startswith("claude-code.")
+    with caplog.at_level(logging.WARNING):
+        _chamar(local, "resumo_do_dia", headers={conector_ia.CABECALHO_DA_SESSAO: sessao})
+        _chamar(local, "resumo_do_dia")
+    assert "detalhe=resumo_do_dia:ok:tecnica:claude-code" in caplog.text
+    assert "detalhe=resumo_do_dia:ok:tecnica:desconhecido" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("nome", "programa"),
+    [("Claude Code", "claude-code"), ("claude-ai", "claude-ai"), ("a:b x=1\n", "ab-x1"), (None, "desconhecido"), ("", "desconhecido"), ("x" * 99, "x" * 40)],
+)
+def test_o_programa_so_tem_letras_numeros_e_hifen(nome: Any, programa: str) -> None:
+    assert conector_ia.programa(nome) == programa
+    assert conector_ia.programa_da_sessao(conector_ia.sessao_para(nome)) == programa
+
+
+def test_ferramenta_desligada_some_da_lista_e_e_recusada(local: FlaskClient, caplog: pytest.LogCaptureFixture) -> None:
+    chaves: conector_ia.Desligadas = local.application.config["chaves"]
+    chaves.mudar("custos", ligada=False)
+    nomes = {f["name"] for f in _rpc(local, "tools/list").get_json()["result"]["tools"]}
+    assert "custos" not in nomes and len(nomes) == len(DESENHO) - 1
+    with caplog.at_level(logging.WARNING):
+        recusada = _chamar(local, "custos")
+    assert recusada["isError"] is True and "desligou" in recusada["content"][0]["text"]
+    assert "detalhe=custos:desligada:tecnica" in caplog.text
+    chaves.mudar("custos", ligada=True)
+    assert len(_rpc(local, "tools/list").get_json()["result"]["tools"]) == len(DESENHO)
+
+
+class Parametro:
+    """O parâmetro das desligadas, falso: o que foi gravado e se a AWS responde."""
+
+    def __init__(self, valor: str | None = None) -> None:
+        self.valor, self.leituras, self.falha_ao_ler, self.falha_ao_gravar = valor, 0, False, False
+
+    def ler(self) -> str | None:
+        self.leituras += 1
+        if self.falha_ao_ler:
+            raise RuntimeError("sem rede")
+        return self.valor
+
+    def gravar(self, valor: str) -> None:
+        if self.falha_ao_gravar:
+            raise PermissionError("AccessDenied")
+        self.valor = valor
+
+
+def test_desligadas_no_parametro() -> None:
+    relogio = [0.0]
+    parametro = Parametro()
+    chaves = conector_ia.Desligadas(parametro.ler, parametro.gravar, lambda: relogio[0])
+    assert chaves.agora() == frozenset()  # sem o parâmetro (antes do apply): todas ligadas
+    chaves.mudar("prazos", ligada=False)
+    assert json.loads(parametro.valor or "") == ["prazos"]
+    # O outro processo do gunicorn muda o parâmetro: este vê em até 15 segundos.
+    parametro.valor = json.dumps(["prazos", "custos", "apagar_tudo"])
+    assert chaves.agora() == {"prazos"}
+    relogio[0] += conector_ia.RELER_AS_DESLIGADAS_S
+    assert chaves.agora() == {"prazos", "custos"}  # nome desconhecido não entra
+    # Sem leitura, fica a última lista.
+    parametro.falha_ao_ler = True
+    relogio[0] += conector_ia.RELER_AS_DESLIGADAS_S
+    assert chaves.agora() == {"prazos", "custos"}
+    parametro.falha_ao_ler = False
+    # Sem permissão de gravar (antes do apply): a mudança não vale.
+    parametro.falha_ao_gravar = True
+    with pytest.raises(conector_ia.FalhaAoGravar):
+        chaves.mudar("custos", ligada=True)
+    assert chaves.agora() == {"prazos", "custos"}
+    with pytest.raises(ValueError):
+        chaves.mudar("apagar_tudo", ligada=False)
+
+
+def test_o_papel_da_tela_sem_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PAINEL_LOGIN", raising=False)
+    monkeypatch.setenv(conector_ia.VARIAVEL_DO_PAPEL_LOCAL, "gestao")
+    assert conector_ia.papel_de(None) == "gestao"
+    monkeypatch.delenv(conector_ia.VARIAVEL_DO_PAPEL_LOCAL)
+    assert conector_ia.papel_de(None) == "tecnica"
+
+
 def test_limite_de_30_por_minuto() -> None:
     relogio = [1000.0]
     limite = conector_ia.Limite(relogio=lambda: relogio[0])
@@ -254,7 +346,7 @@ def cognito(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[FlaskClien
     servidor = Flask("teste")
     # Com o login das telas ligado junto: o /mcp não pode cair no pedido de sessão dele.
     assert login.instalar(servidor, modo="cognito", fontes=falso.fontes(), pasta_da_chave=tmp_path)
-    assert conector_ia.instalar(servidor, modo="cognito", fontes=falso.fontes()) is True
+    assert conector_ia.instalar(servidor, modo="cognito", fontes=falso.fontes(), chaves=conector_ia.Desligadas()) is True
     return servidor.test_client(), falso
 
 

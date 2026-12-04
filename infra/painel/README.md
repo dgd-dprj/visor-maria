@@ -80,10 +80,19 @@ a lista de acesso e o papel a cada chamada. Só leitura, só números agregados,
   `email`), com a volta do login do claude.ai e do Claude Code (`http://localhost:47821/callback`, a porta fixa do
   plugin do Visor). O cliente das telas e o do CoiLab não mudam;
 - `/visor-maria/conector-ia`: o emissor dos tokens, o cliente das IAs e as voltas aceitas;
-- `/visor-maria/emails-tecnica`: quem é da **Técnica** (as 8 ferramentas). Quem está na lista de acesso e não nesta é
+- `/visor-maria/emails-tecnica`: quem é da **Técnica** (as 14 ferramentas). Quem está na lista de acesso e não nesta é
   **Gestão** (4 ferramentas). Editada no console como a lista de acesso; a política `visor-maria-editar-tecnica`
   (`terraform output politica_para_editar_a_tecnica`) dá a edição só dela;
-- a leitura dos dois parâmetros pelo papel do painel.
+- `/visor-maria/ferramentas-ia-desligadas`: as ferramentas que a Técnica desligou na tela Conectores de IA (lista JSON,
+  `[]` com todas ligadas). O painel relê a cada 15 segundos, então a mudança vale para os dois processos e para todas
+  as IAs. O Terraform cria com `[]` e não mexe mais no valor;
+- a leitura dos três parâmetros pelo papel do painel, e a gravação só do das desligadas. Sem essa gravação (antes do
+  apply), a chave da tela avisa que não gravou e nada muda.
+
+Cada chamada vai para o log do Visor como `visor_acesso evento=ia_chamada detalhe=ferramenta:resultado:papel:programa`,
+sem quem chamou. O programa é o nome que a IA diz no `initialize` (`claude-code`, `claude-ai`), devolvido a ela no
+`Mcp-Session-Id` e lido de volta a cada chamada; as linhas de antes de 03/12 não têm o programa. A tela lê as 20
+chamadas mais novas e a primeira de cada programa.
 
 O que falta, na ordem:
 

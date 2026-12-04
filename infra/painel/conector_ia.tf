@@ -2,8 +2,9 @@
 # leem os números do Visor pelo padrão MCP, em https://<painel>/mcp, com o mesmo login da conta Google.
 #
 # Aqui ficam: o cliente das IAs no grupo de usuários coilab-users (público, sem segredo, com PKCE, só o Google),
-# a configuração que o painel lê, a lista de quem é da Técnica e a permissão de ler as duas. O cliente das telas
-# (login.tf) e o do CoiLab não mudam. Quem não está na lista da Técnica, e está na de acesso, é Gestão.
+# a configuração que o painel lê, a lista de quem é da Técnica, a lista das ferramentas desligadas, a permissão
+# de ler as três e a de gravar só a das desligadas (a chave da tela). O cliente das telas (login.tf) e o do
+# CoiLab não mudam. Quem não está na lista da Técnica, e está na de acesso, é Gestão.
 
 # O grupo de usuários fica na Virgínia; o painel, na região dele.
 provider "aws" {
@@ -77,11 +78,30 @@ resource "aws_ssm_parameter" "emails_da_tecnica" {
   }
 }
 
+# As ferramentas que a Técnica desligou na tela Conectores de IA: uma lista JSON de nomes ("[]": todas ligadas).
+# Quem escreve é o próprio painel, pela tela; o Terraform só cria o parâmetro e não desfaz a escolha.
+resource "aws_ssm_parameter" "ferramentas_desligadas" {
+  name  = "/visor-maria/ferramentas-ia-desligadas"
+  type  = "String"
+  value = "[]"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 data "aws_iam_policy_document" "conector_ia" {
   statement {
     sid       = "ConfiguracaoDoConectorDeIA"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.conector_ia.arn, aws_ssm_parameter.emails_da_tecnica.arn]
+    resources = [aws_ssm_parameter.conector_ia.arn, aws_ssm_parameter.emails_da_tecnica.arn, aws_ssm_parameter.ferramentas_desligadas.arn]
+  }
+
+  # Ligar e desligar uma ferramenta na tela: o painel confere que quem clicou é da Técnica antes de gravar.
+  statement {
+    sid       = "LigarEDesligarFerramentas"
+    actions   = ["ssm:PutParameter"]
+    resources = [aws_ssm_parameter.ferramentas_desligadas.arn]
   }
 }
 

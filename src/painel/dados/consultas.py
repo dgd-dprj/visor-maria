@@ -142,6 +142,7 @@ CONSULTAS: dict[str, Consulta] = {
     "saude_do_modelo": Consulta("os 14 dias até hoje, de 0h do primeiro até agora", CINCO_MINUTOS),
     "mudancas_na_ia": Consulta("os 30 commits mais novos em src/maria/ia, na develop", CINCO_MINUTOS),
     "acessos": Consulta("os 30 dias até agora, por dia", CINCO_MINUTOS),
+    "chamadas_da_ia": Consulta("os 30 dias até agora: as chamadas mais novas e a primeira de cada programa", UM_MINUTO),
     "mudancas_nas_aplicacoes": Consulta("os pedidos que entraram na main nos últimos 30 dias", CINCO_MINUTOS),
     "grupos_de_log": Consulta("agora", UMA_HORA),
     "gasto_da_conta": Consulta("o mês corrente e o anterior", SEIS_HORAS),

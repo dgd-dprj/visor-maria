@@ -436,6 +436,27 @@ class AcessoNoDia:
 
 
 @dataclass(frozen=True)
+class ChamadaDaIA:
+    """Uma chamada de ferramenta pelo conector de IA, do log do Visor (`ia_chamada`): a ferramenta,
+    como terminou (ok, recusada_papel...), o papel e o programa da IA. Nunca quem chamou.
+    `programa` vazio: chamada de antes de o log gravar o programa (03/12)."""
+
+    quando: datetime
+    ferramenta: str
+    como: str
+    papel: str
+    programa: str
+
+
+@dataclass(frozen=True)
+class ChamadasDaIA:
+    """As chamadas mais novas e a primeira de cada programa, nos dias que o log guarda (tela Conectores de IA)."""
+
+    ultimas: tuple[ChamadaDaIA, ...]
+    primeira_de: dict[str, datetime]
+
+
+@dataclass(frozen=True)
 class MudancaNaAplicacao:
     """Um pedido de mudança que entrou na produção de uma aplicação (tela Acessos e mudanças)."""
 
