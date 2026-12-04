@@ -209,3 +209,29 @@ def test_o_login_vence_8_horas_depois_da_entrada(tmp_path: Path, monkeypatch: py
     assert "visor_quem evento=sessao_expirada detalhe= papel= email=pessoa.um@gmail.com" in mensagens
     # Depois de vencer, a sessão foi limpa: o callback do Dash recebe 401.
     assert cliente.post("/_dash-update-component").status_code == 401
+
+
+def test_a_maquina_pelos_metadados_da_instancia(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Na máquina do Visor, sem permissão do EC2: o IMDSv2 diz o tipo e a região (04/12)."""
+    import io
+
+    from painel.dados import real
+
+    respostas = {"/api/token": b"token", "/meta-data/instance-type": b"t3.micro", "/meta-data/placement/region": b"sa-east-1"}
+    pedidos: list[tuple[str, str | None]] = []
+
+    def falso(pedido: urllib.request.Request, timeout: float) -> io.BytesIO:
+        caminho = pedido.full_url.removeprefix(real.METADADOS_DA_INSTANCIA)
+        pedidos.append((caminho, pedido.get_header("X-aws-ec2-metadata-token")))
+        return io.BytesIO(respostas[caminho])
+
+    monkeypatch.setattr(urllib.request, "urlopen", falso)
+    maquina = real._maquina_pelos_metadados()
+    assert maquina is not None and (maquina.estado, maquina.tipo, maquina.regiao) == ("running", "t3.micro", "sa-east-1")
+    assert pedidos[1:] == [("/meta-data/instance-type", "token"), ("/meta-data/placement/region", "token")]
+
+    def fora(_pedido: urllib.request.Request, timeout: float) -> io.BytesIO:
+        raise OSError("sem instância")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fora)
+    assert real._maquina_pelos_metadados() is None

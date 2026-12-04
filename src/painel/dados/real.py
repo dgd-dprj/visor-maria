@@ -410,6 +410,27 @@ def _hora_do_github(texto: str) -> datetime:
 # ── Acessos e mudanças: o mês e o CloudTrail ──────────────────────────────
 
 
+METADADOS_DA_INSTANCIA = "http://169.254.169.254/latest"
+
+
+def _maquina_pelos_metadados() -> MaquinaDoVisor | None:
+    """O tipo e a região da instância onde o Visor roda, pelo IMDSv2 (o contêiner alcança: hop limit 2 em
+    infra/painel/ec2.tf). None fora de uma instância: a resposta não chega em 1 segundo."""
+    try:
+        pedido = urllib.request.Request(f"{METADADOS_DA_INSTANCIA}/api/token", method="PUT", headers={"X-aws-ec2-metadata-token-ttl-seconds": "60"})
+        with urllib.request.urlopen(pedido, timeout=1) as resposta:  # noqa: S310  (endereço fixo dos metadados)
+            token = resposta.read().decode("ascii")
+
+        def ler(caminho: str) -> str:
+            pedido = urllib.request.Request(f"{METADADOS_DA_INSTANCIA}/meta-data/{caminho}", headers={"X-aws-ec2-metadata-token": token})
+            with urllib.request.urlopen(pedido, timeout=1) as resposta:  # noqa: S310
+                return str(resposta.read().decode("ascii")).strip()
+
+        return MaquinaDoVisor("running", ler("instance-type"), ler("placement/region"))
+    except (OSError, ValueError):
+        return None
+
+
 def _limites_do_mes(mes: date) -> tuple[datetime, datetime]:
     """De 0h do dia 1 a 0h do dia 1 do mês seguinte, em Brasília."""
     primeiro = mes.replace(day=1)
@@ -2217,7 +2238,13 @@ class FonteReal:
         return self._ler(fontes.fonte_mudancas_na_conta(), gerar)
 
     def maquina_do_visor(self) -> Leitura[MaquinaDoVisor]:
+        """Na própria máquina do Visor, pelos metadados da instância (IMDSv2), que não pedem permissão: se a
+        tela respondeu, a máquina está no ar. Fora dela (na máquina de quem desenvolve), pelo EC2."""
+
         def gerar(_agora: datetime) -> MaquinaDoVisor | None:
+            propria = _maquina_pelos_metadados()
+            if propria is not None:
+                return propria
             ec2 = boto3.Session(region_name=fontes.REGIAO_DO_PAINEL).client("ec2")
             resposta = ec2.describe_instances(Filters=[{"Name": "tag:Name", "Values": [fontes.NOME_DA_MAQUINA]}])
             maquinas = [i for r in resposta.get("Reservations", []) for i in r.get("Instances", []) if i.get("State", {}).get("Name") != "terminated"]
