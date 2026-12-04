@@ -68,7 +68,13 @@ ROTAS = frozenset({ENDERECO, METADADOS, METADADOS + ENDERECO, AUTORIZACAO, REGIS
 
 PARAMETRO_DO_CONECTOR = "/visor-maria/conector-ia"  # {"emissor": "https://cognito-idp...", "cliente": "...", "retornos": ["..."]}
 PARAMETRO_DA_TECNICA = "/visor-maria/emails-tecnica"
-VARIAVEL_DO_PARAMETRO = {PARAMETRO_DO_CONECTOR: "PAINEL_CONECTOR_IA", PARAMETRO_DA_TECNICA: "PAINEL_EMAILS_TECNICA"}
+# Quem é da administração (04/12, tela Acessos e mudanças): vê quem entrou e os emails recusados.
+PARAMETRO_DA_ADMINISTRACAO = "/visor-maria/emails-administracao"
+VARIAVEL_DO_PARAMETRO = {
+    PARAMETRO_DO_CONECTOR: "PAINEL_CONECTOR_IA",
+    PARAMETRO_DA_TECNICA: "PAINEL_EMAILS_TECNICA",
+    PARAMETRO_DA_ADMINISTRACAO: "PAINEL_EMAILS_ADMINISTRACAO",
+}
 VARIAVEL_DO_PAPEL_LOCAL = "PAINEL_CONECTOR_PAPEL"
 PARAMETRO_DAS_DESLIGADAS = "/visor-maria/ferramentas-ia-desligadas"  # lista JSON de nomes; "[]": todas ligadas
 RELER_AS_DESLIGADAS_S = 15  # o outro processo do gunicorn vê a mudança em até 15 segundos
@@ -153,6 +159,8 @@ class Leitor:
         self._conector: Conector | None = None
         self._tecnica: frozenset[str] = frozenset()
         self._tecnica_lida_em: float | None = None
+        self._administracao: frozenset[str] = frozenset()
+        self._administracao_lida_em: float | None = None
 
     def ler(self, nome: str) -> str:
         local = os.environ.get(VARIAVEL_DO_PARAMETRO.get(nome, ""), "")
@@ -187,6 +195,16 @@ class Leitor:
                 self._tecnica = frozenset(e.strip().lower() for e in bruto.split(",") if e.strip())
                 self._tecnica_lida_em = agora
             return self._tecnica
+
+    def administracao(self) -> frozenset[str]:
+        """A lista da administração, relida a cada minuto. Antes do apply ela não existe: FalhaDoLogin."""
+        with self._trava:
+            agora = self._relogio()
+            if self._administracao_lida_em is None or agora - self._administracao_lida_em >= login.RELER_A_LISTA_A_CADA_S:
+                bruto = self.ler(PARAMETRO_DA_ADMINISTRACAO)
+                self._administracao = frozenset(e.strip().lower() for e in bruto.split(",") if e.strip())
+                self._administracao_lida_em = agora
+            return self._administracao
 
 
 class FalhaAoGravar(Exception):
@@ -328,6 +346,32 @@ def papel_de(email: str | None) -> str | None:
         return TECNICA if email.strip().lower() in _leitor().tecnica() else GESTAO
     except login.FalhaDoLogin:
         return None
+
+
+ADMINISTRACAO = "administracao"
+
+
+def lista_da_administracao() -> frozenset[str] | None:
+    """Os emails da administração; None enquanto o parâmetro não existe ou não responde (antes do apply)."""
+    try:
+        return _leitor().administracao()
+    except login.FalhaDoLogin:
+        return None
+
+
+def eh_administracao(email: str | None) -> bool:
+    """Sem login (na máquina), quem está na tela é da administração; com login, só quem está na lista."""
+    if login.modo_do_login() != "cognito":
+        return True
+    lista = lista_da_administracao()
+    return bool(email) and lista is not None and str(email).strip().lower() in lista
+
+
+def papel_na_tela(email: str | None) -> str:
+    """O papel que vai na linha `visor_quem` de cada tela aberta: administração, Técnica ou Gestão."""
+    if eh_administracao(email):
+        return ADMINISTRACAO
+    return papel_de(email) or ""
 
 
 def programa(nome: Any) -> str:

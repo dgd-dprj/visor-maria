@@ -32,7 +32,9 @@ from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
     FUSO,
     QA,
+    AcessoDeQuem,
     AcessoNoDia,
+    AcessosComQuem,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -75,20 +77,26 @@ from painel.dados.modelo import (
     HorarioDaConferencia,
     IncidenteDeCredencial,
     Leitura,
+    MaquinaDoVisor,
     MariaPorHora,
     ModulosDaMaria,
     MudancaNaAplicacao,
+    MudancaNaConta,
     MudancaNaIA,
     Ocorrencia,
     OcorrenciasDoPeriodo,
     OrcamentoDaConta,
+    OrcamentoDoVisor,
     Origem,
     OrigemNaoAtendida,
     PedidoAberto,
     ProblemaNoDia,
     Publicacao,
+    PublicacaoDoVisor,
+    PublicacoesDoVisor,
     RecursoDaAplicacao,
     RecursosDoServico,
+    RecusaDeQuem,
     Renovacao,
     RequisicoesPorHora,
     RespostasComErro,
@@ -929,6 +937,67 @@ class FonteSimulada:
             ]
 
         return self._ler(fontes.fonte_mudancas_nas_aplicacoes(), gerar)
+
+    # ── Acessos e mudanças (04/12): pessoas e emails de exemplo ───────────────
+
+    def acessos_com_quem(self) -> Leitura[AcessosComQuem]:
+        def gerar(momento: datetime) -> AcessosComQuem:
+            pessoas = (("pessoa.um@exemplo.org", "administracao"), ("pessoa.dois@exemplo.org", "tecnica"), ("pessoa.tres@exemplo.org", "gestao"))
+            telas = {"administracao": ("/acessos", "/sistema"), "tecnica": ("/sistema", "/fluxos"), "gestao": ("/visao-geral", "/custos")}
+            acessos = []
+            for n, (email, papel) in enumerate(pessoas):
+                ultima = momento - timedelta(hours=2 * n + 1)
+                acessos.append(AcessoDeQuem(email, "", "entrada_aceita", "", 3 - n, ultima))
+                acessos += [AcessoDeQuem(email, papel, "tela_aberta", t, 6 - i, ultima - timedelta(minutes=i)) for i, t in enumerate(telas[papel])]
+            recusas = (
+                RecusaDeQuem(momento - timedelta(hours=5), "fora_da_lista", "alguem.de.fora@exemplo.com"),
+                RecusaDeQuem(momento - timedelta(days=1, hours=2), "sem_email_confirmado", "conta.nova@exemplo.com"),
+                RecusaDeQuem(momento - timedelta(days=2, hours=1), "sessao_expirada", "pessoa.dois@exemplo.org"),
+            )
+            return AcessosComQuem(tuple(acessos), recusas)
+
+        return self._ler(fontes.fonte_acessos_com_quem(), gerar)
+
+    def pessoas_com_acesso(self) -> Leitura[int]:
+        return self._ler(fontes.fonte_pessoas_com_acesso(), lambda _momento: 7)
+
+    def pedidos_do_mes(self, mes: date) -> Leitura[list[MudancaNaAplicacao]]:
+        def gerar(momento: datetime) -> list[MudancaNaAplicacao] | None:
+            base = momento if (mes.year, mes.month) == (momento.year, momento.month) else datetime(mes.year, mes.month, 20, 15, tzinfo=momento.tzinfo)
+            return [
+                MudancaNaAplicacao("Visor", 64, "Tela Acessos e mudanças", base - timedelta(hours=1), "pivetadev"),
+                MudancaNaAplicacao("Maria", 628, "Painel do Telegram no resumo diário", base - timedelta(days=1, hours=2), "icaroeduardo-lab"),
+                MudancaNaAplicacao("Visor", 51, "Custos diz por que não leu o orçamento", base - timedelta(days=2), "pivetadev"),
+            ]
+
+        return self._ler(fontes.fonte_pedidos_do_mes(), gerar)
+
+    def mudancas_na_conta(self, mes: date) -> Leitura[list[MudancaNaConta]]:
+        def gerar(momento: datetime) -> list[MudancaNaConta] | None:
+            base = momento if (mes.year, mes.month) == (momento.year, momento.month) else datetime(mes.year, mes.month, 20, 15, tzinfo=momento.tzinfo)
+            return [
+                MudancaNaConta(base - timedelta(minutes=30), "PutRolePolicy", "visor-maria-painel", "orcamento", "Ícaro", False),
+                MudancaNaConta(base - timedelta(hours=26), "PutSecretValue", "visor-maria/github-token", "", "Nicole", False),
+                MudancaNaConta(base - timedelta(days=3), "PutSecretValue", "maria-langgraph-pp-prod/app", "", "rotina automática", True),
+            ]
+
+        return self._ler(fontes.fonte_mudancas_na_conta(), gerar)
+
+    def maquina_do_visor(self) -> Leitura[MaquinaDoVisor]:
+        return self._ler(fontes.fonte_maquina_do_visor(), lambda _momento: MaquinaDoVisor("running", "t3.micro", fontes.REGIAO_DO_PAINEL))
+
+    def publicacoes_do_visor(self) -> Leitura[PublicacoesDoVisor]:
+        def gerar(momento: datetime) -> PublicacoesDoVisor:
+            execucoes = tuple(PublicacaoDoVisor(momento - timedelta(days=n, hours=2), n != 3, 60 - n) for n in range(6))
+            return PublicacoesDoVisor(execucoes, (momento + timedelta(days=87)).date())
+
+        return self._ler(fontes.fonte_publicacoes_do_visor(), gerar)
+
+    def leituras_com_falha(self) -> Leitura[int]:
+        return self._ler(fontes.fonte_leituras_com_falha(), lambda momento: self._sorteio("falhas", momento.date()).choice((0, 0, 2)))
+
+    def orcamento_do_visor(self) -> Leitura[OrcamentoDoVisor]:
+        return self._ler(fontes.fonte_orcamento_do_visor(), lambda _momento: OrcamentoDoVisor(fontes.ORCAMENTO_DO_VISOR, 20.0, 6.42))
 
     def grupos_de_log(self) -> Leitura[list[GrupoDeLog]]:
         def gerar(_momento: datetime) -> list[GrupoDeLog] | None:

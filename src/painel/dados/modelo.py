@@ -472,6 +472,84 @@ class MudancaNaAplicacao:
     quem: str
 
 
+# ── Acessos e mudanças (04/12) ───────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class AcessoDeQuem:
+    """Quantas vezes uma pessoa fez uma coisa no Visor nos dias do log, e a última vez: entrou
+    (`entrada_aceita`) ou abriu uma tela (`tela_aberta`, com o endereço em `detalhe`). Só para a
+    administração (decisão de 04/12): as linhas `visor_quem` do log guardam o email."""
+
+    email: str
+    papel: str  # gestao, tecnica ou administracao; vazio na entrada (o papel vem nas telas)
+    evento: str
+    detalhe: str
+    vezes: int
+    ultima: datetime
+
+
+@dataclass(frozen=True)
+class RecusaDeQuem:
+    """Uma entrada recusada, com o email inteiro: fora da lista, email sem confirmação no Google
+    ou sessão expirada. O email pode faltar (a conta do Google sem email)."""
+
+    quando: datetime
+    motivo: str  # fora_da_lista, sem_email_confirmado ou sessao_expirada
+    email: str
+
+
+@dataclass(frozen=True)
+class AcessosComQuem:
+    acessos: tuple[AcessoDeQuem, ...]
+    recusas: tuple[RecusaDeQuem, ...]
+
+
+@dataclass(frozen=True)
+class MudancaNaConta:
+    """Uma mudança de permissão, segredo, parâmetro ou login na conta da AWS, pelo CloudTrail. Nunca
+    o valor: o CloudTrail não guarda o valor de segredo nem de parâmetro seguro, e o Visor só lê o
+    nome do que mudou. `quem` é o primeiro nome (ou "rotina automática", ou "Visor")."""
+
+    quando: datetime
+    evento: str  # o nome da chamada na AWS: PutRolePolicy, PutSecretValue...
+    recurso: str  # o papel, o segredo, o parâmetro ou o cliente do login
+    detalhe: str  # a permissão ou a política, quando há
+    quem: str
+    rotina: bool  # feita por uma rotina do GitHub Actions
+
+
+@dataclass(frozen=True)
+class MaquinaDoVisor:
+    estado: str  # o estado da instância no EC2: running, stopped...
+    tipo: str
+    regiao: str
+
+
+@dataclass(frozen=True)
+class PublicacaoDoVisor:
+    """Uma execução da rotina de publicação do Visor (publicar.yml), a cada entrada na main."""
+
+    quando: datetime
+    deu_certo: bool | None  # None: ainda rodando
+    numero: int | None  # o pedido de mudança, quando a mensagem do commit diz
+
+
+@dataclass(frozen=True)
+class PublicacoesDoVisor:
+    execucoes: tuple[PublicacaoDoVisor, ...]
+    token_vence: date | None  # o vencimento do token do GitHub, pelo cabeçalho da resposta
+
+
+@dataclass(frozen=True)
+class OrcamentoDoVisor:
+    """O orçamento do próprio Visor no AWS Budgets (infra/painel/orcamento.tf) e o gasto do mês."""
+
+    nome: str
+    limite: float
+    gasto: float
+
+
 @dataclass(frozen=True)
 class TokensDoModelo:
     """Tokens de um modelo numa região, pela métrica do Bedrock."""

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import dash
 from dash import ALL, Dash, Input, Output, State, callback, clientside_callback, dcc, html
-from flask import g, redirect, request
+from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
 from painel import conector_ia, login, navegador
@@ -158,9 +158,14 @@ app.layout = html.Div(
 
 @callback(Output("tela-registrada", "data"), Input("url", "pathname"))
 def registrar_a_tela(caminho: str | None) -> str | None:
-    """Cada tela aberta, para a tela Acessos e mudanças: só o endereço, nunca quem abriu (30/11)."""
+    """Cada tela aberta, para a tela Acessos e mudanças: o endereço na linha anônima (30/11) e, com
+    login, também na linha com quem abriu e o papel, que só a administração vê (04/12)."""
     if caminho and not caminho.startswith(("/login", "/auth", "/sair", "/saiu", "/_")):
-        login.registrar_acesso("tela_aberta", caminho.rstrip("/") or "/")
+        tela = caminho.rstrip("/") or "/"
+        login.registrar_acesso("tela_aberta", tela)
+        email = session.get("email") if login.login_ligado() else None
+        if isinstance(email, str) and email:
+            login.registrar_quem("tela_aberta", tela, conector_ia.papel_na_tela(email), email)
     return caminho
 
 

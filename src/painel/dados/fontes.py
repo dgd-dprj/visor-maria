@@ -19,6 +19,7 @@ from painel.dados.modelo import (
     FUSO,
     QA,
     AcessoNoDia,
+    AcessosComQuem,
     Alarme,
     AlertaDeCodigo,
     Ambiente,
@@ -50,15 +51,19 @@ from painel.dados.modelo import (
     HorarioDaConferencia,
     IncidenteDeCredencial,
     Leitura,
+    MaquinaDoVisor,
     MariaPorHora,
     ModulosDaMaria,
     MudancaNaAplicacao,
+    MudancaNaConta,
     MudancaNaIA,
     OcorrenciasDoPeriodo,
     OrcamentoDaConta,
+    OrcamentoDoVisor,
     Origem,
     OrigemNaoAtendida,
     ProblemaNoDia,
+    PublicacoesDoVisor,
     RecursoDaAplicacao,
     RecursosDoServico,
     Renovacao,
@@ -544,6 +549,126 @@ def fonte_mudancas_nas_aplicacoes() -> Fonte:
     )
 
 
+# ── Acessos e mudanças (04/12) ───────────────────────────────────────────────
+
+# A linha do log com quem foi (login.registrar_quem), só para a administração.
+MARCA_DE_QUEM = "visor_quem"
+# Os primeiros nomes da equipe, com acento, pelo começo do email ou pelo login do GitHub.
+# Quem não está aqui aparece pelo começo do email, com a primeira letra maiúscula.
+NOMES_DA_EQUIPE = {"icaro": "Ícaro", "nicole": "Nicole", "marcelle": "Marcelle"}
+NOMES_NO_GITHUB = {"icaroeduardo-lab": "Ícaro", "pivetadev": "Nicole"}
+# A máquina do Visor (infra/painel/ec2.tf e escala.tf): o nome dela e o horário em que liga e desliga.
+NOME_DA_MAQUINA = "visor-maria"
+HORA_DE_LIGAR, HORA_DE_DESLIGAR = 8, 21
+# O orçamento do próprio Visor (infra/painel/orcamento.tf).
+ORCAMENTO_DO_VISOR = "visor-maria"
+ROTINA_DE_PUBLICACAO = "publicar.yml"
+# O CloudTrail guarda 90 dias de eventos de gestão, sem custo.
+DIAS_DO_CLOUDTRAIL = 90
+# As chamadas que mudam permissão, segredo, parâmetro ou login, por região. As do IAM e do Cognito
+# ficam na Virgínia (o IAM é global; o grupo de usuários coilab-users mora lá).
+MUDANCAS_NO_CLOUDTRAIL = {
+    REGIAO_GLOBAL: (
+        "CreateRole",
+        "DeleteRole",
+        "PutRolePolicy",
+        "DeleteRolePolicy",
+        "AttachRolePolicy",
+        "DetachRolePolicy",
+        "PutUserPolicy",
+        "AttachUserPolicy",
+        "DetachUserPolicy",
+        "CreatePolicyVersion",
+        "CreateUserPoolClient",
+        "UpdateUserPoolClient",
+        "CreateSecret",
+        "PutSecretValue",
+        "UpdateSecret",
+    ),
+    REGIAO_DO_PAINEL: ("CreateSecret", "PutSecretValue", "UpdateSecret", "PutParameter", "DeleteParameter"),
+}
+
+
+def primeiro_nome(identidade: str) -> str:
+    """O primeiro nome: "icaro.eduardo@..." vira "Ícaro", e "nicole_x" vira "Nicole". Nunca devolve o email."""
+    local = identidade.strip().split("@")[0].split(":")[-1]
+    primeiro = local.replace("_", ".").replace("-", ".").split(".")[0].lower()
+    return NOMES_DA_EQUIPE.get(primeiro, primeiro.capitalize()) if primeiro else "alguém"
+
+
+def fonte_acessos_com_quem() -> Fonte:
+    return Fonte(
+        curto="log do Visor",
+        nome=f"Quem entrou no Visor, as telas que abriu e as entradas recusadas, com o email, nos últimos {DIAS_DO_REGISTRO} dias (só para a administração)",
+        identificador=f"{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas {MARCA_DE_QUEM} (evento, detalhe, papel e email)",
+        atraso="segundos",
+    )
+
+
+def fonte_pessoas_com_acesso() -> Fonte:
+    return Fonte(
+        curto="lista de acesso",
+        nome="Quantos emails estão na lista de quem pode entrar no Visor",
+        identificador="Parameter Store, /visor-maria/emails-com-acesso (só a contagem sai da leitura)",
+        atraso="na hora",
+    )
+
+
+def fonte_pedidos_do_mes() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome="Pedidos de mudança que entraram na produção de cada aplicação, no mês escolhido",
+        identificador="GitHub, " + " e ".join(REPOSITORIOS.values()) + ": pedidos fechados na main",
+        atraso="minutos",
+    )
+
+
+def fonte_mudancas_na_conta() -> Fonte:
+    return Fonte(
+        curto="CloudTrail",
+        nome=f"Mudanças de permissão, segredo, parâmetro e login na conta da AWS, no mês escolhido (o CloudTrail guarda {DIAS_DO_CLOUDTRAIL} dias); nunca o valor",
+        identificador=f"CloudTrail LookupEvents em {REGIAO_GLOBAL} e {REGIAO_DO_PAINEL}: "
+        + ", ".join(sorted({n for ns in MUDANCAS_NO_CLOUDTRAIL.values() for n in ns})),
+        atraso="até 15 minutos",
+    )
+
+
+def fonte_maquina_do_visor() -> Fonte:
+    return Fonte(
+        curto="EC2",
+        nome="A máquina do Visor: se está no ar, o tipo e a região",
+        identificador=f"EC2 DescribeInstances em {REGIAO_DO_PAINEL}, instância com o nome {NOME_DA_MAQUINA}",
+        atraso="na hora",
+    )
+
+
+def fonte_publicacoes_do_visor() -> Fonte:
+    return Fonte(
+        curto="GitHub",
+        nome=f"As publicações do Visor nos últimos {DIAS_DO_REGISTRO} dias e o vencimento do token do GitHub que o Visor usa",
+        identificador=f"GitHub, {REPOSITORIOS['Visor']}: execuções de {ROTINA_DE_PUBLICACAO}; cabeçalho github-authentication-token-expiration",
+        atraso="minutos",
+    )
+
+
+def fonte_leituras_com_falha() -> Fonte:
+    return Fonte(
+        curto="log do Visor",
+        nome="Leituras do Visor recusadas ou sem resposta nas últimas 24 horas",
+        identificador=f'{GRUPO_DO_PAINEL} ({REGIAO_DO_PAINEL}), linhas "leitura recusada", "leitura falhou", "leitura sem credencial" e "leitura com resposta inesperada"',
+        atraso="segundos",
+    )
+
+
+def fonte_orcamento_do_visor() -> Fonte:
+    return Fonte(
+        curto="orçamento da AWS",
+        nome="O orçamento do Visor e o gasto dele no mês",
+        identificador=f"AWS Budgets (budgets:ViewBudget), orçamento {ORCAMENTO_DO_VISOR}",
+        atraso="cerca de 1 dia",
+    )
+
+
 # Os grupos de log das aplicações que o Visor confere: (nome, aplicação). Um grupo sem prazo
 # guarda para sempre, e o custo dele cresce todo mês.
 GRUPOS_DE_LOG = (
@@ -1018,6 +1143,24 @@ class FonteDeDados(Protocol):
     def chamadas_da_ia(self) -> Leitura[ChamadasDaIA]: ...
 
     def mudancas_nas_aplicacoes(self) -> Leitura[list[MudancaNaAplicacao]]: ...
+
+    # Acessos e mudanças (04/12): quem entrou (só a administração vê), a lista de acesso, as mudanças
+    # do mês no GitHub e no CloudTrail, e como o próprio Visor está
+    def acessos_com_quem(self) -> Leitura[AcessosComQuem]: ...
+
+    def pessoas_com_acesso(self) -> Leitura[int]: ...
+
+    def pedidos_do_mes(self, mes: date) -> Leitura[list[MudancaNaAplicacao]]: ...
+
+    def mudancas_na_conta(self, mes: date) -> Leitura[list[MudancaNaConta]]: ...
+
+    def maquina_do_visor(self) -> Leitura[MaquinaDoVisor]: ...
+
+    def publicacoes_do_visor(self) -> Leitura[PublicacoesDoVisor]: ...
+
+    def leituras_com_falha(self) -> Leitura[int]: ...
+
+    def orcamento_do_visor(self) -> Leitura[OrcamentoDoVisor]: ...
 
     def resumo_do_periodo(self, origem: Origem, dia: date | None = None) -> Leitura[ResumoDoPeriodo]: ...
 
