@@ -58,6 +58,8 @@ AUTORES = {
 # O tom (#649): a emoção sempre que houver rótulo; a violência só quando não é "nenhuma".
 EMOCOES = {"normal": "tom normal", "triste": "triste", "ansioso": "ansiedade", "irritado": "irritação", "vulneravel": "vulnerável"}
 VIOLENCIAS = {"possivel": "possível violência", "relata": "relata violência"}
+# O número do tom, do prompt v2 (#662, #664): 1 muito negativo a 5 muito positivo, 3 neutro.
+TONS = {1: "muito negativo", 2: "negativo", 3: "neutro", 4: "positivo", 5: "muito positivo"}
 DE_QUEM = {"assistido": "da pessoa atendida", "maria": "da Maria", "humano": "do atendimento humano"}
 VIOLENCIAS_TODAS = {"nenhuma": "sem violência", **VIOLENCIAS}
 # Os números da validação do Ícaro, com mensagens inventadas (sentimento.py, #649).
@@ -258,20 +260,29 @@ SEM_TOM = (
 
 def sem_tom(mensagens: list[MensagemDaConversa]) -> bool:
     """Nenhuma mensagem da pessoa atendida tem rótulo."""
-    return not any(m.emocao or m.violencia for m in mensagens if m.autor == "assistido")
+    return not any(m.emocao or m.violencia or m.tom for m in mensagens if m.autor == "assistido")
 
 
-def _tons(emocao: str | None, violencia: str | None, classe: str = "") -> list[Any]:
+def nome_do_tom(tom: int) -> str:
+    """Ex.: "tom 2 de 5 · negativo"."""
+    return f"tom {tom} de 5 · {TONS[tom]}"
+
+
+def _tons(emocao: str | None, violencia: str | None, classe: str = "", tom: int | None = None) -> list[Any]:
     chips = []
     if emocao:
         chips.append(html.Span(EMOCOES.get(emocao, emocao), className=f"cnv-tom cnv-tom-{emocao} {classe}"))
+    if tom in TONS:
+        chips.append(
+            html.Span(nome_do_tom(tom), className=f"cnv-tom cnv-tom-nivel cnv-tom-nivel-{tom} {classe}", title="Tom de 1 (muito negativo) a 5 (muito positivo)")
+        )
     if violencia in VIOLENCIAS:
         chips.append(html.Span(VIOLENCIAS[violencia], className=f"cnv-tom cnv-violencia-{violencia} {classe}"))
     return chips
 
 
 def _gravado(m: MensagemDaConversa) -> list[Any]:
-    chips = _tons(m.emocao, m.violencia)
+    chips = _tons(m.emocao, m.violencia, tom=m.tom)
     return [html.Div([html.Span("Gravado", className="cnv-tom-origem"), *chips], className="cnv-tons")] if chips else []
 
 
@@ -281,7 +292,7 @@ def _do_classificador(lida: classificador.Leitura | None) -> list[Any]:
     if lida.falhou or lida.emocao is None:
         texto = "não respondeu" if lida.falhou else f"saída fora do formato: {lida.saida or 'vazia'}"
         return [html.Div([html.Span("Classificador", className="cnv-tom-origem"), html.Span(texto, className="cnv-tom cnv-cls-falha")], className="cnv-tons")]
-    chips = _tons(lida.emocao, lida.violencia, "cnv-cls")
+    chips = _tons(lida.emocao, lida.violencia, "cnv-cls", lida.tom)
     if lida.violencia == "nenhuma":
         chips.append(html.Span("sem violência", className="cnv-tom cnv-cls"))
     detalhe = html.Span(f"{lida.saida} · {numero(lida.ms)} ms", className="cnv-cls-detalhe")
@@ -330,7 +341,7 @@ def _tabela(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.
         elif lida.falhou or lida.emocao is None:
             cls = html.Span("não respondeu" if lida.falhou else lida.saida or "fora do formato", className="cnv-sem-texto")
         else:
-            cls = [*_tons(lida.emocao, lida.violencia, "cnv-cls"), html.Span(lida.saida, className="cnv-cls-detalhe")]
+            cls = [*_tons(lida.emocao, lida.violencia, "cnv-cls", lida.tom), html.Span(lida.saida, className="cnv-cls-detalhe")]
         linhas.append(
             html.Tr(
                 [
@@ -339,7 +350,7 @@ def _tabela(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.
                     html.Td(html.Span(nome, className=f"cnv-legenda {classe}")),
                     html.Td(_fluxo(m.fluxo)),
                     html.Td(_texto(m), className="cnv-tabela-texto"),
-                    html.Td(_tons(m.emocao, m.violencia) or ""),
+                    html.Td(_tons(m.emocao, m.violencia, tom=m.tom) or ""),
                     html.Td(cls),
                 ]
             )
@@ -357,23 +368,30 @@ class Resumo(NamedTuple):
     tokens_entrada: int
     tokens_saida: int
     ms_medio: int
+    tons: Counter[int]
+
+
+def mesmo_rotulo(lida: classificador.Leitura, gravada: MensagemDaConversa) -> bool:
+    """Mesma emoção e mesma violência; o tom só conta quando os dois têm (rótulo do v1 vem sem ele)."""
+    tom_igual = lida.tom is None or gravada.tom is None or lida.tom == gravada.tom
+    return lida.emocao == gravada.emocao and (lida.violencia or "nenhuma") == (gravada.violencia or "nenhuma") and tom_igual
 
 
 def resumo_do_classificador(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> Resumo:
     boas = [c for c in lidas.values() if not c.falhou and c.emocao]
     por_seq = {m.seq: m for m in mensagens}
     comparadas = [(c, por_seq[c.seq]) for c in boas if c.seq in por_seq and por_seq[c.seq].emocao]
-    iguais = sum(c.emocao == m.emocao and (c.violencia or "nenhuma") == (m.violencia or "nenhuma") for c, m in comparadas)
     return Resumo(
         len(boas),
         len(lidas) - len(boas),
         Counter(str(c.emocao) for c in boas),
         Counter(str(c.violencia) for c in boas),
-        iguais,
+        sum(mesmo_rotulo(c, m) for c, m in comparadas),
         len(comparadas),
         sum(c.tokens_entrada for c in lidas.values()),
         sum(c.tokens_saida for c in lidas.values()),
         round(statistics.mean(c.ms for c in lidas.values())) if lidas else 0,
+        Counter(c.tom for c in boas if c.tom in TONS),
     )
 
 
@@ -404,6 +422,12 @@ def _painel_do_classificador(mensagens: list[MensagemDaConversa], lidas: dict[in
             html.Li([html.Strong("Emoção agora: "), "normal, triste, ansiedade, irritação ou vulnerável (sofrimento intenso, medo, desamparo, risco)."]),
             html.Li(
                 [
+                    html.Strong("Tom de 1 a 5: "),
+                    "1 muito negativo (desespero, raiva forte), 2 negativo, 3 neutro, 4 positivo, 5 muito positivo (alívio, gratidão).",
+                ]
+            ),
+            html.Li(
+                [
                     html.Strong("Violência: "),
                     "nenhuma (inclui fato antigo), possível (medo de alguém, controle, indício) ou relata (agressão ou ameaça atual ou recente).",
                 ]
@@ -426,6 +450,7 @@ def _painel_do_classificador(mensagens: list[MensagemDaConversa], lidas: dict[in
         numeros = [
             ("Lidas", numero(r.lidas) + (f" ({numero(r.falhas)} sem resposta)" if r.falhas else "")),
             ("Emoção", lista([f"{EMOCOES.get(e, e)} {numero(n)}" for e, n in r.emocoes.most_common()]) or "nenhuma"),
+            ("Tom", lista([f"{TONS[t]} {numero(r.tons[t])}" for t in sorted(r.tons)]) or "sem número (prompt antigo)"),
             ("Violência", lista([f"{VIOLENCIAS_TODAS.get(v, v)} {numero(n)}" for v, n in r.violencias.most_common()]) or "nenhuma"),
             ("Igual ao gravado", f"{numero(r.iguais)} de {numero(r.comparadas)}" if r.comparadas else "sem tom gravado para comparar"),
             ("Tokens", f"{numero(r.tokens_entrada)} de entrada, {numero(r.tokens_saida)} de saída · {numero(r.ms_medio)} ms em média"),

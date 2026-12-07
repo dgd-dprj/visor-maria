@@ -4,10 +4,12 @@ teste (Análise do tom).
 - **Emoção nas mensagens** e **Violência**: barras deitadas com o nome e o número escritos. A emoção usa uma
   cor só (o verde da paleta): a barra é quantidade, e o nome diz qual. A violência usa as cores de estado
   (cinza, âmbar, vermelho), sempre com o nome ao lado, nunca a cor sozinha.
-- **O tom ao longo da conversa**: uma linha fina pela emoção de cada mensagem da pessoa, em ordem, com o ponto
-  na cor da violência daquela mensagem. Serve para ver a conversa piorar ou melhorar.
+- **O tom ao longo da conversa**: uma linha fina pelo tom de cada mensagem da pessoa (de 1 muito negativo a 5
+  muito positivo, prompt v2, #664), em ordem, com o ponto na cor da violência daquela mensagem. Serve para ver a
+  conversa piorar ou melhorar. Se alguma mensagem veio sem o número (prompt v1), a linha vai pela emoção.
 
-Cada item é um dicionário com `emocao`, `violencia`, `saida`, `falhou` (o `_asdict()` de classificador.Leitura).
+Cada item é um dicionário com `emocao`, `violencia`, `saida`, `falhou` e `tom` (o `_asdict()` de
+classificador.Leitura).
 """
 
 from __future__ import annotations
@@ -33,6 +35,13 @@ VIOLENCIAS = (("nenhuma", "Sem violência"), ("possivel", "Possível violência"
 NOME_DA_EMOCAO, NOME_DA_VIOLENCIA = dict(EMOCOES), dict(VIOLENCIAS)
 ORDEM_DA_VIOLENCIA = {chave: i for i, (chave, _) in enumerate(VIOLENCIAS)}
 ORDEM_DA_EMOCAO = {chave: i for i, (chave, _) in enumerate(EMOCOES)}
+TONS = ((1, "1 muito negativo"), (2, "2 negativo"), (3, "3 neutro"), (4, "4 positivo"), (5, "5 muito positivo"))
+NOME_DO_TOM = dict(TONS)
+
+
+def com_numero_do_tom(lidos: list[dict[str, Any]]) -> bool:
+    """Todas as mensagens lidas têm o número do tom (1 a 5)."""
+    return bool(lidos) and all(i.get("tom") in NOME_DO_TOM for i in lidos)
 
 
 def bons(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -84,15 +93,24 @@ def grafico_de_barras(pares: list[tuple[str, int]], nomes: dict[str, str], cor_d
 
 
 def linha_do_tom(itens: list[dict[str, Any]], titulo: str = "O tom ao longo da conversa") -> html.Div:
-    """A emoção de cada mensagem da pessoa, em ordem (1ª, 2ª…), com o ponto na cor da violência."""
+    """O tom (1 a 5) de cada mensagem da pessoa, em ordem (1ª, 2ª…), com o ponto na cor da violência; sem o
+    número em alguma, a emoção."""
     c = cores(None)
     lidos = bons(itens)
     cor_de = cor_da_violencia()
     xs = list(range(1, len(lidos) + 1))
-    ys = [ORDEM_DA_EMOCAO.get(i["emocao"], 0) for i in lidos]
+    pelo_numero = com_numero_do_tom(lidos)
+    if pelo_numero:
+        ys = [int(i["tom"]) for i in lidos]
+        escala, nomes, faixa = [t for t, _ in TONS], [nome for _, nome in TONS], [0.5, 5.5]
+    else:
+        ys = [ORDEM_DA_EMOCAO.get(i["emocao"], 0) for i in lidos]
+        escala, nomes, faixa = list(range(len(EMOCOES))), [nome for _, nome in EMOCOES], [-0.5, len(EMOCOES) - 0.5]
     violencias = [i.get("violencia") or "nenhuma" for i in lidos]
     dicas = [
-        f"{n}ª mensagem<br>{NOME_DA_EMOCAO.get(i['emocao'], i['emocao'])} · {NOME_DA_VIOLENCIA.get(v, v)}<br>saída {i.get('saida') or ''}"
+        f"{n}ª mensagem<br>{NOME_DA_EMOCAO.get(i['emocao'], i['emocao'])}"
+        + (f" · tom {NOME_DO_TOM[i['tom']]}" if i.get("tom") in NOME_DO_TOM else "")
+        + f" · {NOME_DA_VIOLENCIA.get(v, v)}<br>saída {i.get('saida') or ''}"
         for n, i, v in zip(xs, lidos, violencias, strict=True)
     ]
     figura = go.Figure(
@@ -118,9 +136,9 @@ def linha_do_tom(itens: list[dict[str, Any]], titulo: str = "O tom ao longo da c
             "tickfont": {"color": c["suave"], "size": 11},
         },
         yaxis={
-            "tickvals": list(range(len(EMOCOES))),
-            "ticktext": [nome for _, nome in EMOCOES],
-            "range": [-0.5, len(EMOCOES) - 0.5],
+            "tickvals": escala,
+            "ticktext": nomes,
+            "range": faixa,
             "gridcolor": c["grade"],
             "zeroline": False,
             "tickfont": {"color": c["texto"], "size": 12},
