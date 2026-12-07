@@ -1139,17 +1139,33 @@ class FonteReal:
         with self._trava_do_qa:
             if execucao["id"] in self._ponta_a_ponta_lido:
                 return self._ponta_a_ponta_lido[execucao["id"]]
-        jobs: list[dict[str, Any]] = self._github.json(f"actions/runs/{execucao['id']}/jobs").get("jobs", [])
-        job = next((j for j in jobs if j.get("name") == "ponta_a_ponta" and j.get("conclusion") in ("success", "failure")), None)
+        # Uma execução que terminou não muda: o resultado fica no cache em disco, dividido pelos processos, e a
+        # tela não relê os jobs de todas as execuções desde 13/11 a cada vez que o processo sobe (07/12).
+        chave = f"qa-ponta-a-ponta:{execucao['id']}"
+        guardado = self._cache.ler_mesmo_vencida(chave)
+        if guardado is not None:
+            with self._trava_do_qa:
+                self._ponta_a_ponta_lido[execucao["id"]] = guardado[0]
+            return guardado[0]  # type: ignore[no-any-return]
+        try:
+            jobs: list[dict[str, Any]] = self._github.json(f"actions/runs/{execucao['id']}/jobs").get("jobs", [])
+            job = next((j for j in jobs if j.get("name") == "ponta_a_ponta" and j.get("conclusion") in ("success", "failure")), None)
+            log = None
+            if job is not None:
+                try:
+                    log = self._github.texto(f"actions/jobs/{job['id']}/logs")
+                except urllib.error.HTTPError as erro:
+                    # O GitHub apaga o log com o tempo (410) ou não o tem (404): a rodada fica pelo resultado do job.
+                    if erro.code not in (404, 410):
+                        raise
+        except (urllib.error.HTTPError, FalhaDeLeitura, OSError) as erro:
+            # 07/12: um 502 do GitHub numa execução derrubava a tela QA inteira. Agora essa execução fica de fora
+            # desta leitura, sem ir para o cache, e volta na próxima.
+            registro.warning("QA: não li a execução %s do CI (%s); fica para a próxima leitura", execucao["id"], type(erro).__name__)
+            return None
         resultado: tuple[RodadaDoQA, list[DefeitoDoQA]] | None = None
         if job is not None:
-            try:
-                passaram, total, falhas = ler_log_do_ponta_a_ponta(self._github.texto(f"actions/jobs/{job['id']}/logs"))
-            except urllib.error.HTTPError as erro:
-                # O GitHub apaga o log com o tempo (410) ou não o tem (404): a rodada fica pelo resultado do job.
-                if erro.code not in (404, 410):
-                    raise
-                passaram, total, falhas = 0, 0, []
+            passaram, total, falhas = ler_log_do_ponta_a_ponta(log) if log is not None else (0, 0, [])
             quando = _hora_do_github(job.get("completed_at") or execucao["created_at"])
             prs = execucao.get("pull_requests") or []
             pr = prs[0]["number"] if prs else pr_da_branch.get(str(execucao.get("head_branch")))
@@ -1160,6 +1176,7 @@ class FonteReal:
             resultado = (rodada, [DefeitoDoQA(quando, "ponta_a_ponta", nome, detalhe, pr, commit) for nome, detalhe in falhas])
         with self._trava_do_qa:
             self._ponta_a_ponta_lido[execucao["id"]] = resultado
+        self._cache.gravar(chave, resultado, None)
         return resultado
 
     def _rodadas_da_staging(self, prs: list[dict[str, Any]]) -> tuple[list[RodadaDoQA], list[DefeitoDoQA]]:
