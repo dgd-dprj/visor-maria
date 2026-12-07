@@ -151,6 +151,9 @@ Apague o arquivo depois. O segredo foi criado em 07/12, com o endereço do relea
 A permissão de o painel ler o segredo está em `conversas.tf`. Sem o segredo ou sem a permissão, a lista
 aparece e a conversa diz o que falta.
 
+O botão Rodar o classificador chama o Bedrock em São Paulo (`qwen.qwen3-32b-v1:0`, o classificador de
+tom da Maria). A permissão, só desse modelo, está em `conversas.tf`; cerca de 230 tokens por mensagem.
+
 Quem vê: a lista da administração (`emails_da_administracao`, no `administracao.auto.tfvars` local, fora
 do git). Pedido de 07/12: o Ícaro, a Nicole e a Marcelle.
 

@@ -26,6 +26,19 @@ balão, e o tom que a Maria leu. É a primeira tela que identifica uma conversa,
 
 **Sem desenho no canvas.** A tela segue o padrão das outras e entrou no fim do menu da Técnica.
 
+**O classificador de tom na tela (pedido de 07/12, "para ver como ele se comporta").** Um botão roda o
+classificador da Maria (#649: o mesmo prompt v1, o `qwen.qwen3-32b-v1:0` em São Paulo, temperatura 0, uma
+mensagem por vez, sem email nem números longos) nas mensagens da pessoa atendida da conversa aberta. O
+rótulo aparece ao lado do tom gravado, com a saída crua do modelo; nada é gravado, e o log guarda
+`conversa_classificada` com o email e o chatId. Custo medido em 07/12, com uma chamada de texto inventado:
+224 tokens de entrada e 3 de saída por mensagem, cerca de 1 segundo. Na mesma chamada, um irmão preso, com
+medo, saiu como "relata violência" (V2): o tipo de erro que a tela serve para mostrar. O prompt é uma cópia
+de `src/maria/ia/sentimento.py`: se mudar lá, muda aqui (`dados/classificador.py`, `VERSAO_PROMPT`).
+
+**O histórico organizado.** A lista fica por dia, com filtro por fluxo e a duração; a conversa abre com o
+resumo (começo, duração, rodadas, mensagens de cada um, fluxos), em balões por rodada ou em tabela, e fecha
+pelo botão Fechar conversa.
+
 **O que depende de fora.** O segredo `visor-maria/api-do-release` (o endereço e a chave da API do
 release) e a permissão de o Visor lê-lo (`infra/painel/conversas.tf`). Para não depender do Ícaro a
 cada mudança no Visor, `governanca.tf` cria a política `visor-maria-terraform`: o Ícaro aplica uma vez e
