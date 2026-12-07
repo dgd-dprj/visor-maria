@@ -48,7 +48,8 @@ class ConversaRecente(NamedTuple):
 class MensagemDaConversa(NamedTuple):
     """Uma mensagem gravada pela Maria (#649), como a API devolve (#653): quem escreveu (assistido, maria ou
     humano), o turno, a hora, o texto (None quando não há: sem chave, expirado ou nunca gravado) e o tom
-    que a Maria leu (None sem rótulo)."""
+    que a Maria leu (None sem rótulo). O `tom` é o número de 1 (muito negativo) a 5 (muito positivo) do prompt
+    v2 (#662, #664); rótulo do prompt v1 vem sem ele."""
 
     seq: int
     turno: int
@@ -58,6 +59,7 @@ class MensagemDaConversa(NamedTuple):
     texto: str | None
     emocao: str | None = None
     violencia: str | None = None
+    tom: int | None = None
 
 
 AUTORES = ("assistido", "maria", "humano")
@@ -112,6 +114,17 @@ def _quando(texto: str) -> datetime:
     return (momento if momento.tzinfo else momento.replace(tzinfo=UTC)).astimezone(FUSO)
 
 
+def tom_de(valor: Any) -> int | None:
+    """O número do tom (1 a 5) do rótulo; fora disso (ausente, texto, 0, 6), None."""
+    if isinstance(valor, bool):
+        return None
+    try:
+        tom = int(valor)
+    except (TypeError, ValueError):
+        return None
+    return tom if 1 <= tom <= 5 and str(valor).strip() == str(tom) else None
+
+
 def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
     """As mensagens da resposta de `GET /conversas/:chatId`, em ordem de `seq`. O rótulo mostrado é o da
     versão de prompt mais nova (o último da lista)."""
@@ -131,6 +144,7 @@ def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
                 None if texto is None else str(texto),
                 str(rotulo["emocao"]) if rotulo.get("emocao") else None,
                 str(rotulo["violencia"]) if rotulo.get("violencia") else None,
+                tom_de(rotulo.get("tom")),
             )
         )
     return sorted(mensagens, key=lambda m: (m.seq, m.turno))
@@ -204,22 +218,22 @@ def _pedir_na_api(endereco: str, chave: str) -> tuple[int, bytes]:
 # ── A conversa simulada ──────────────────────────────────────────────────────
 
 # Texto inventado, para conferir o desenho sem dado de ninguém.
-_SIMULADA: tuple[tuple[str, str, str | None, str | None], ...] = (
-    ("maria", "Olá! Sou a Maria, da Defensoria Pública. Sobre o que você quer falar?", None, None),
-    ("assistido", "Meu irmão foi preso ontem e ninguém da família sabe para onde levaram ele.", "ansioso", "nenhuma"),
-    ("maria", "Entendi. Vou te ajudar a saber onde ele está. Você tem o RG dele?", None, None),
-    ("assistido", "Tenho sim, mas estou com muito medo do que pode acontecer.", "vulneravel", "possivel"),
-    ("maria", "Obrigada por me contar. Me envie o RG dele, só os números.", None, None),
-    ("assistido", "[número]", None, None),
-    ("maria", "Não achei o processo pelo RG. Vou passar a conversa para o atendimento humano.", None, None),
-    ("humano", "Oi, aqui é da Defensoria. Já estou vendo o caso do seu irmão.", None, None),
+_SIMULADA: tuple[tuple[str, str, str | None, str | None, int | None], ...] = (
+    ("maria", "Olá! Sou a Maria, da Defensoria Pública. Sobre o que você quer falar?", None, None, None),
+    ("assistido", "Meu irmão foi preso ontem e ninguém da família sabe para onde levaram ele.", "ansioso", "nenhuma", 2),
+    ("maria", "Entendi. Vou te ajudar a saber onde ele está. Você tem o RG dele?", None, None, None),
+    ("assistido", "Tenho sim, mas estou com muito medo do que pode acontecer.", "vulneravel", "possivel", 1),
+    ("maria", "Obrigada por me contar. Me envie o RG dele, só os números.", None, None, None),
+    ("assistido", "[número]", None, None, None),
+    ("maria", "Não achei o processo pelo RG. Vou passar a conversa para o atendimento humano.", None, None, None),
+    ("humano", "Oi, aqui é da Defensoria. Já estou vendo o caso do seu irmão.", None, None, None),
 )
 
 
 def conversa_simulada(chat_id: str, agora: datetime) -> list[MensagemDaConversa]:
     inicio = agora - timedelta(minutes=40)
     mensagens = []
-    for i, (autor, texto, emocao, violencia) in enumerate(_SIMULADA):
+    for i, (autor, texto, emocao, violencia, tom) in enumerate(_SIMULADA):
         turno = (i + 1) // 2
         sem_texto = i == 5
         mensagens.append(
@@ -232,6 +246,7 @@ def conversa_simulada(chat_id: str, agora: datetime) -> list[MensagemDaConversa]
                 None if sem_texto else texto,
                 emocao,
                 violencia,
+                tom,
             )
         )
     return mensagens

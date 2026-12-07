@@ -32,6 +32,7 @@ from painel.componentes.formato import data_e_hora_curta, hora_curta, numero
 from painel.componentes.graficos_do_tom import (
     NOME_DA_EMOCAO,
     NOME_DA_VIOLENCIA,
+    NOME_DO_TOM,
     ORDEM_DA_VIOLENCIA,
     bons,
     graficos,
@@ -85,14 +86,21 @@ def ler_uma(chat_id: str, fluxo: str, fim: str) -> dict[str, Any]:
         return base
     mensagens = leitura.valor
     da_pessoa = [m for m in mensagens if m.autor == "assistido"]
-    gravado = {m.seq: (m.emocao, m.violencia) for m in da_pessoa}
+    gravado = {m.seq: m for m in da_pessoa}
     lidas = classificador.classificar([(m.seq, texto) for m in da_pessoa if (texto := m.texto)])
     base["mensagens"] = len(mensagens)
     base["fluxo"] = next((m.fluxo for m in reversed(mensagens) if m.fluxo), fluxo)
-    base["itens"] = [
-        {**lida._asdict(), "gravada_emocao": gravado.get(lida.seq, (None, None))[0], "gravada_violencia": gravado.get(lida.seq, (None, None))[1]}
-        for lida in lidas
-    ]
+    base["itens"] = []
+    for lida in lidas:
+        g = gravado.get(lida.seq)
+        base["itens"].append(
+            {
+                **lida._asdict(),
+                "gravada_emocao": g.emocao if g else None,
+                "gravada_violencia": g.violencia if g else None,
+                "gravada_tom": g.tom if g else None,
+            }
+        )
     return base
 
 
@@ -103,13 +111,31 @@ def _itens(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [i for r in resultados for i in r.get("itens") or []]
 
 
+def igual_ao_gravado(item: dict[str, Any]) -> bool:
+    """Mesma emoção e violência que a Maria gravou; o tom só conta quando os dois têm o número."""
+    tom, gravado = item.get("tom"), item.get("gravada_tom")
+    return (
+        item.get("emocao") == item.get("gravada_emocao")
+        and (item.get("violencia") or "nenhuma") == (item.get("gravada_violencia") or "nenhuma")
+        and (tom is None or gravado is None or tom == gravado)
+    )
+
+
+def tom_medio(itens: list[dict[str, Any]]) -> float | None:
+    """A média do número do tom (1 a 5) nas mensagens que têm; None sem nenhuma."""
+    tons = [int(i["tom"]) for i in bons(itens) if i.get("tom") in NOME_DO_TOM]
+    return round(statistics.mean(tons), 1) if tons else None
+
+
+def _tom_medio(valor: float | None) -> str:
+    return f"{valor:.1f}".replace(".", ",") + " de 5" if valor is not None else "sem número"
+
+
 def totais(resultados: list[dict[str, Any]]) -> dict[str, int]:
     itens = _itens(resultados)
     lidos = bons(itens)
     gravados = [i for i in itens if i.get("gravada_emocao")]
-    iguais = [
-        i for i in gravados if i.get("emocao") == i.get("gravada_emocao") and (i.get("violencia") or "nenhuma") == (i.get("gravada_violencia") or "nenhuma")
-    ]
+    iguais = [i for i in gravados if igual_ao_gravado(i)]
     return {
         "conversas": len(resultados),
         "com_mensagens": sum(1 for r in resultados if r.get("itens")),
@@ -131,8 +157,8 @@ def pior_violencia(itens: list[dict[str, Any]]) -> str:
 
 
 def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Uma linha por fluxo: conversas lidas, mensagens classificadas, a emoção mais comum, quantas vulneráveis e
-    quantas conversas com relato de violência."""
+    """Uma linha por fluxo: conversas lidas, mensagens classificadas, a emoção mais comum, o tom médio, quantas
+    vulneráveis e quantas conversas com relato de violência."""
     grupos: dict[str, list[dict[str, Any]]] = {}
     for r in resultados:
         if r.get("itens"):
@@ -147,6 +173,7 @@ def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "conversas": len(rs),
                 "mensagens": len(lidos),
                 "mais_comum": emocoes.most_common(1)[0][0] if emocoes else "",
+                "tom_medio": tom_medio(lidos),
                 "vulneraveis": emocoes["vulneravel"],
                 "com_relato": sum(1 for r in rs if pior_violencia(r["itens"]) == "relata"),
             }
@@ -155,7 +182,7 @@ def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def codigo(item: dict[str, Any]) -> str:
-    """O rótulo em duas posições, como o modelo responde (V2); "?" para fora do formato e "x" sem resposta."""
+    """O rótulo em três posições, como o modelo responde (V12); "?" para fora do formato e "x" sem resposta."""
     if item.get("falhou"):
         return "x"
     return str(item.get("saida") or "?") if item.get("emocao") else "?"
@@ -218,7 +245,8 @@ def _progresso(feitas: int, total: int, rodando: bool) -> list[Any]:
 
 
 def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
-    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Fluxo", "Conversas", "Mensagens", "Emoção mais comum", "Vulneráveis", "Com relato de violência")]))
+    titulos = ("Fluxo", "Conversas", "Mensagens", "Emoção mais comum", "Tom médio", "Vulneráveis", "Com relato de violência")
+    cabeca = html.Thead(html.Tr([html.Th(t) for t in titulos]))
     linhas = [
         html.Tr(
             [
@@ -226,6 +254,7 @@ def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
                 html.Td(numero(linha["conversas"]), className="cnv-mono"),
                 html.Td(numero(linha["mensagens"]), className="cnv-mono"),
                 html.Td(NOME_DA_EMOCAO.get(linha["mais_comum"], "nenhuma")),
+                html.Td(_tom_medio(linha["tom_medio"]), className="cnv-mono"),
                 html.Td(numero(linha["vulneraveis"]), className="cnv-mono"),
                 html.Td(numero(linha["com_relato"]), className="cnv-mono"),
             ]
@@ -282,6 +311,7 @@ def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora
                 ("Conversas lidas", f"{numero(t['com_mensagens'])} com mensagens, {numero(t['nao_gravadas'])} sem gravação"),
                 ("Mensagens da pessoa", f"{numero(t['classificadas'])} classificadas de {numero(t['mensagens'])}"),
                 ("Fora do formato ou sem resposta", f"{numero(t['fora_do_formato'])} e {numero(t['sem_resposta'])}"),
+                ("Tom médio", _tom_medio(tom_medio(_itens(resultados)))),
                 ("Igual ao gravado", f"{numero(t['iguais'])} de {numero(t['gravadas'])}" if t["gravadas"] else "sem tom gravado"),
                 ("Tempo e tokens", f"{numero(t['ms_medio'])} ms por mensagem · {numero(t['tokens'])} tokens"),
             ]
@@ -294,7 +324,8 @@ def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora
     pecas += [
         html.H3("Por conversa"),
         html.Span(
-            "O rótulo de cada mensagem da pessoa, na ordem da conversa: a letra é a emoção (N, T, A, I, V) e o número a violência (0, 1, 2).",
+            "O rótulo de cada mensagem da pessoa, na ordem da conversa: a letra é a emoção (N, T, A, I, V), o primeiro número o tom "
+            "(1 muito negativo a 5 muito positivo) e o segundo a violência (0, 1, 2).",
             className="cnv-nota",
         ),
         _tabela_por_conversa(resultados),
@@ -331,6 +362,8 @@ def chat_de_teste(mensagens: list[dict[str, Any]]) -> list[Any]:
             rotulo = [html.Span(f"fora do formato: {m.get('saida') or 'vazia'}", className="cnv-tom cnv-cls-falha")]
         else:
             rotulo = [html.Span(NOME_DA_EMOCAO.get(m["emocao"], m["emocao"]), className=f"cnv-tom cnv-cls cnv-tom-{m['emocao']}")]
+            if m.get("tom") in NOME_DO_TOM:
+                rotulo.append(html.Span(f"tom {NOME_DO_TOM[m['tom']]}", className=f"cnv-tom cnv-cls cnv-tom-nivel cnv-tom-nivel-{m['tom']}"))
             violencia = m.get("violencia") or "nenhuma"
             rotulo.append(html.Span(NOME_DA_VIOLENCIA.get(violencia, violencia), className=f"cnv-tom cnv-cls cnv-violencia-{violencia}"))
             rotulo.append(html.Span(f"{m.get('saida')} · {numero(m.get('ms') or 0)} ms", className="cnv-cls-detalhe"))

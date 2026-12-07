@@ -43,9 +43,10 @@ CONVERSA = [
 # ── O classificador ──────────────────────────────────────────────────────────
 
 
-def test_o_classificador_le_as_duas_posicoes_como_na_maria() -> None:
-    assert classificador.interpretar("V2") == ("vulneravel", "relata")
-    assert classificador.interpretar("<think>pensando T0</think>\n\nA1") == ("ansioso", "possivel")
+def test_o_classificador_le_as_tres_posicoes_como_na_maria() -> None:
+    assert classificador.interpretar("V12") == ("vulneravel", 1, "relata")
+    assert classificador.interpretar("<think>pensando T30</think>\n\nA21") == ("ansioso", 2, "possivel")
+    assert classificador.interpretar("V2") is None, "a resposta do prompt v1 não serve mais"
     assert classificador.interpretar("não sei") is None
 
 
@@ -54,14 +55,14 @@ def test_o_classificador_tira_email_e_numeros_antes_do_modelo() -> None:
 
     def chamar(texto: str) -> tuple[str, int, int]:
         mandados.append(texto)
-        return "N0", 224, 3
+        return "N30", 224, 3
 
     classificador.classificar([(1, "Meu CPF é 123.456.789-00 e o email ana@exemplo.org")], chamar)
     assert mandados == ["Meu CPF é [número] e o email [e-mail]"]
 
 
 def test_o_classificador_devolve_rotulo_saida_e_tokens_na_ordem() -> None:
-    respostas = {"um": ("V2", 230, 3), "dois": ("bla", 220, 5)}
+    respostas = {"um": ("V12", 230, 4), "dois": ("bla", 220, 5)}
 
     def chamar(texto: str) -> tuple[str, int, int]:
         if texto == "tres":
@@ -70,13 +71,13 @@ def test_o_classificador_devolve_rotulo_saida_e_tokens_na_ordem() -> None:
 
     lidas = classificador.classificar([(2, "um"), (4, "dois"), (6, "tres")], chamar)
     assert [lida.seq for lida in lidas] == [2, 4, 6]
-    assert (lidas[0].emocao, lidas[0].violencia, lidas[0].saida, lidas[0].tokens_entrada) == ("vulneravel", "relata", "V2", 230)
+    assert (lidas[0].emocao, lidas[0].tom, lidas[0].violencia, lidas[0].saida, lidas[0].tokens_entrada) == ("vulneravel", 1, "relata", "V12", 230)
     assert lidas[1].emocao is None and lidas[1].saida == "bla", "saída fora do formato fica sem rótulo"
     assert lidas[2].falhou
 
 
 def test_o_classificador_para_no_maximo_de_mensagens() -> None:
-    lidas = classificador.classificar([(i, "x") for i in range(classificador.MAXIMO_DE_MENSAGENS + 5)], lambda _: ("N0", 1, 1))
+    lidas = classificador.classificar([(i, "x") for i in range(classificador.MAXIMO_DE_MENSAGENS + 5)], lambda _: ("N30", 1, 1))
     assert len(lidas) == classificador.MAXIMO_DE_MENSAGENS
 
 

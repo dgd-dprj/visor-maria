@@ -2,6 +2,20 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-07: o tom de 1 a 5 na tela Conversas, e a demora do Verde com rótulo próprio
+
+**O tom de 1 a 5.** O Ícaro passou o classificador da Maria para o prompt v2 (#662 e #664): além da emoção e
+da violência, cada rótulo traz o tom de 1 (muito negativo) a 5 (muito positivo), 3 neutro. A tela Conversas
+mostra o número ao lado da emoção ("tom 2 de 5 · negativo"), no balão e na tabela. A cópia do classificador
+no Visor também foi para o v2, para o "Rodar o classificador" responder igual à Maria; a linha "O tom ao
+longo da conversa" passa a usar a escala de 1 a 5, e a Análise do tom ganha o tom médio. Rótulo antigo (v1),
+sem o número, continua aparecendo, e a linha volta para a emoção quando falta o número em alguma mensagem.
+O v2 tem uma frase a mais no prompt; os tokens de cada rodada ficam no log do Visor.
+
+**A demora do Verde (maria-langgraph-pp #344).** A Maria passa a gravar o prazo estourado numa consulta ao
+Verde como `tipoErro = "timeout"`, e não mais como `auth_ou_infra`. O Visor conta os dois como erro do Verde,
+para os números de antes e de depois da mudança continuarem juntos.
+
 ## 2026-12-07: a lentidão depois de cada subida, e a administração antes do apply
 
 **O que a produção mostrou (log do Visor, 7 dias).** As telas lentas (de 3 a 99,6 s) vieram todas logo depois
