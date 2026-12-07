@@ -1,24 +1,27 @@
 """Tela Conversas (Técnica, 07/12): a conversa inteira de um atendimento, como a Maria gravou (#649), com
-quem escreveu cada mensagem (a pessoa atendida, a Maria ou o atendimento humano) e o tom que a Maria leu.
+quem escreveu cada mensagem (a pessoa atendida, a Maria ou o atendimento humano), o tom que a Maria leu e, sob
+pedido, o classificador de tom rodado ali mesmo, para ver como ele se comporta.
 
 Sem desenho no canvas: segue o padrão das outras telas (pedido de 07/12). Dado sensível, então:
 
 - **Só a administração** vê a lista e o texto (a lista `/visor-maria/emails-administracao`, a mesma da tela
   Acessos e mudanças). A tela confere de novo a cada pedido, não só ao abrir: um callback chamado por fora
   não lê nada sem estar na lista. Sem a lista (antes do apply), ninguém com login vê.
-- **Cada abertura fica registrada** no log do Visor, com o email e o chatId (`visor_quem evento=conversa_aberta`).
+- **Cada abertura fica registrada** no log do Visor, com o email e o chatId (`visor_quem evento=conversa_aberta`),
+  e cada vez que alguém roda o classificador também (`conversa_classificada`).
 - **O texto não fica no Visor**: é lido na API do release a cada abertura (dados/conversas.py), fora do cache
-  em disco, e não vai para o log.
+  em disco, e não vai para o log. O classificador (dados/classificador.py) não grava nada.
 - **Só o release.** A produção não grava a conversa até as decisões de LGPD da #649.
 
-A lista das conversas recentes vem dos logs do release (o chatId, a primeira e a última linha e o fluxo), sem
-texto. Clicar abre; dá também para colar um chatId.
+O que se escolhe fica em quatro armazéns: a conversa aberta, o modo (balões ou tabela), o fluxo da lista e o que
+o classificador disse (só os rótulos, nunca o texto). Um callback só (`agir`) recebe todos os cliques.
 """
 
 from __future__ import annotations
 
+import statistics
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
 import dash
@@ -28,18 +31,23 @@ from dash.exceptions import PreventUpdate
 
 from painel import conector_ia, login
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
-from painel.componentes.formato import data_e_hora_curta, hora_curta, lista, numero
-from painel.dados import fontes
+from painel.componentes.formato import data_curta, data_e_hora_curta, hora_curta, lista, numero
+from painel.dados import classificador, fontes
 from painel.dados.conversas import ConversaRecente, MensagemDaConversa, ler_conversa, ler_conversas_recentes
 from painel.dados.modelo import FUSO, Estado, Leitura, nome_do_fluxo
 
 dash.register_page(__name__, path="/conversas", name="Conversas", order=14, title="Conversas · Visor Maria")
 
 APRESENTACAO = "A conversa inteira de cada atendimento do release: quem escreveu cada mensagem, o texto e o tom que a Maria leu · gravação da Maria"
-CLIQUE = "cnv-abrir"
+CLIQUE, ACAO = "cnv-abrir", "cnv-acao"
 ID_DO_CAMPO, ID_DO_BOTAO = "cnv-campo", "cnv-ir"
-ID_DA_ESCOLHA, ID_DA_LISTA, ID_DA_CONVERSA, ID_DAS_FONTES = "cnv-escolhida", "cnv-lista", "cnv-conversa", "cnv-fontes"
-EVENTO_DA_ABERTURA = "conversa_aberta"
+ID_DA_ESCOLHA, ID_DO_MODO, ID_DO_FILTRO, ID_DO_CLASSIFICADO = "cnv-escolhida", "cnv-modo", "cnv-filtro", "cnv-classificado"
+ID_DA_LISTA, ID_DA_CONVERSA, ID_DAS_FONTES = "cnv-lista", "cnv-conversa", "cnv-fontes"
+EVENTO_DA_ABERTURA, EVENTO_DO_CLASSIFICADOR = "conversa_aberta", "conversa_classificada"
+BALOES, TABELA = "baloes", "tabela"
+MODOS = ((BALOES, "Conversa"), (TABELA, "Tabela"))
+TODOS = ""
+SEM_FLUXO = "-"
 
 # Quem escreveu, como a tela chama, e a classe de cada balão.
 AUTORES = {
@@ -47,9 +55,16 @@ AUTORES = {
     "maria": ("Maria", "cnv-maria"),
     "humano": ("Atendimento humano", "cnv-humano"),
 }
-# O tom que a Maria leu (#649): a emoção sempre que houver rótulo; a violência só quando não é "nenhuma".
+# O tom (#649): a emoção sempre que houver rótulo; a violência só quando não é "nenhuma".
 EMOCOES = {"normal": "tom normal", "triste": "triste", "ansioso": "ansiedade", "irritado": "irritação", "vulneravel": "vulnerável"}
 VIOLENCIAS = {"possivel": "possível violência", "relata": "relata violência"}
+DE_QUEM = {"assistido": "da pessoa atendida", "maria": "da Maria", "humano": "do atendimento humano"}
+VIOLENCIAS_TODAS = {"nenhuma": "sem violência", **VIOLENCIAS}
+# Os números da validação do Ícaro, com mensagens inventadas (sentimento.py, #649).
+VALIDACAO = (
+    "Validação do Ícaro, só com mensagens inventadas: a emoção acertou 95 de 100 e a violência explícita 20 de 20, sem "
+    "perder caso de violência. Com a conversa junta, o acerto da emoção caiu para 67%, por isso cada mensagem vai sozinha."
+)
 
 
 # ── Quem está vendo ──────────────────────────────────────────────────────────
@@ -70,9 +85,6 @@ def quem_ve() -> QuemVe:
     return QuemVe(conector_ia.eh_administracao(email or None), email, nomes)
 
 
-# ── A lista ──────────────────────────────────────────────────────────────────
-
-
 def _ok[T](leitura: Leitura[T] | None) -> T | None:
     return leitura.valor if leitura is not None and leitura.estado is Estado.OK else None
 
@@ -81,8 +93,52 @@ def _curto(chat_id: str) -> str:
     return chat_id if len(chat_id) <= 14 else f"{chat_id[:6]}…{chat_id[-6:]}"
 
 
-def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, agora: datetime) -> list[Any]:
-    conversas = _ok(leitura) or []
+def _duracao(inicio: datetime, fim: datetime) -> str:
+    minutos = round((fim - inicio).total_seconds() / 60)
+    if minutos < 1:
+        return "menos de 1 min"
+    if minutos < 60:
+        return f"{minutos} min"
+    return f"{minutos // 60} h {minutos % 60:02d} min"
+
+
+def _fluxo(fluxo: str) -> str:
+    return nome_do_fluxo(fluxo) if fluxo else "Antes do fluxo"
+
+
+# ── A lista ──────────────────────────────────────────────────────────────────
+
+
+def nome_do_dia(dia: date, hoje: date) -> str:
+    if dia == hoje:
+        return "Hoje"
+    if dia == hoje - timedelta(days=1):
+        return "Ontem"
+    return data_curta(datetime(dia.year, dia.month, dia.day, tzinfo=FUSO))
+
+
+def por_dia(conversas: list[ConversaRecente], hoje: date) -> list[tuple[str, list[ConversaRecente]]]:
+    """As conversas juntas pelo dia da última linha, do mais recente, na ordem em que vieram."""
+    grupos: dict[str, list[ConversaRecente]] = {}
+    for c in conversas:
+        grupos.setdefault(nome_do_dia(c.fim.astimezone(FUSO).date(), hoje), []).append(c)
+    return list(grupos.items())
+
+
+def _chip(texto: str, acao: str, valor: str, escolhido: bool, dica: str) -> html.Button:
+    return html.Button(
+        texto,
+        id={"tipo": ACAO, "acao": acao, "v": valor},
+        n_clicks=0,
+        className="cnv-chip" + (" cnv-chip-escolhido" if escolhido else ""),
+        title=dica,
+        **aria(pressed="true" if escolhido else "false"),
+    )
+
+
+def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, filtro: str, agora: datetime) -> list[Any]:
+    todas = _ok(leitura) or []
+    conversas = [c for c in todas if not filtro or (c.fluxo or SEM_FLUXO) == filtro]
     campo = html.Div(
         [
             html.Label("Abrir pelo chatId", htmlFor=ID_DO_CAMPO, className="tela-filtro-rotulo"),
@@ -96,25 +152,6 @@ def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, agora: datet
         ],
         className="cnv-abrir",
     )
-    itens = []
-    for c in conversas:
-        escolhido = c.chat_id == escolhida
-        itens.append(
-            html.Li(
-                html.Button(
-                    [
-                        html.Span(data_e_hora_curta(c.fim), className="cnv-item-quando"),
-                        html.Span(nome_do_fluxo(c.fluxo) if c.fluxo else "Antes do fluxo", className="cnv-item-fluxo"),
-                        html.Span(_curto(c.chat_id), className="cnv-item-chat"),
-                    ],
-                    id={"tipo": CLIQUE, "chat": c.chat_id},
-                    n_clicks=0,
-                    className="cnv-item" + (" cnv-item-escolhido" if escolhido else ""),
-                    title=f"Abrir a conversa {c.chat_id}",
-                    **aria(pressed="true" if escolhido else "false"),
-                )
-            )
-        )
     pecas: list[Any] = [
         html.Div(
             [html.H2("Conversas recentes"), html.Span(f"release, últimos {fontes.DIAS_DAS_CONVERSAS} dias", className="cnv-sub")],
@@ -124,13 +161,24 @@ def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, agora: datet
     ]
     if leitura.estado is Estado.INDISPONIVEL:
         pecas.append(texto_de_falha(leitura))
-    elif not conversas:
+    elif not todas:
         pecas.append(html.P(f"Nenhuma conversa no release nos últimos {fontes.DIAS_DAS_CONVERSAS} dias.", className="cnv-vazio"))
     else:
-        pecas.append(html.Ul(itens, className="cnv-itens"))
+        fluxos = Counter(c.fluxo or SEM_FLUXO for c in todas)
+        chips = [_chip(f"Todos {numero(len(todas))}", "filtro", TODOS, not filtro, "Ver as conversas de todos os fluxos")]
+        chips += [
+            _chip(f"{_fluxo('' if f == SEM_FLUXO else f)} {numero(n)}", "filtro", f, filtro == f, "Clique para ver só este fluxo; de novo, todos")
+            for f, n in fluxos.most_common()
+        ]
+        pecas.append(html.Div(chips, className="cnv-chips", **aria(label="Fluxo")))
+        grupos = []
+        for dia, doDia in por_dia(conversas, agora.astimezone(FUSO).date()):
+            itens = [_item(c, c.chat_id == escolhida) for c in doDia]
+            grupos.append(html.Li([html.H3(f"{dia} · {numero(len(doDia))}", className="cnv-dia"), html.Ul(itens, className="cnv-itens-do-dia")]))
+        pecas.append(html.Ul(grupos, className="cnv-itens"))
         pecas.append(
             html.Span(
-                f"As {numero(len(conversas))} mais recentes. Conversas de antes de 04/12, quando a gravação começou, abrem sem mensagens.",
+                f"As {numero(len(todas))} mais recentes. Conversas de antes de 04/12, quando a gravação começou, abrem sem mensagens.",
                 className="cnv-nota",
             )
         )
@@ -138,44 +186,89 @@ def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, agora: datet
     return pecas
 
 
-# ── A conversa ───────────────────────────────────────────────────────────────
-
-
-def _tom(m: MensagemDaConversa) -> list[Any]:
-    chips = []
-    if m.emocao:
-        chips.append(html.Span(EMOCOES.get(m.emocao, m.emocao), className=f"cnv-tom cnv-tom-{m.emocao}"))
-    if m.violencia in VIOLENCIAS:
-        chips.append(html.Span(VIOLENCIAS[m.violencia], className=f"cnv-tom cnv-violencia-{m.violencia}"))
-    return [html.Div(chips, className="cnv-tons")] if chips else []
-
-
-def _balao(m: MensagemDaConversa) -> html.Li:
-    nome, classe = AUTORES.get(m.autor, AUTORES["maria"])
-    texto: Any = m.texto if m.texto is not None else html.Span("texto indisponível (expirado ou não gravado)", className="cnv-sem-texto")
+def _item(c: ConversaRecente, escolhido: bool) -> html.Li:
     return html.Li(
-        [
-            html.Div([html.Strong(nome), html.Span(hora_curta(m.quando), className="cnv-hora")], className="cnv-balao-topo"),
-            html.P(texto, className="cnv-texto"),
-            *_tom(m),
-        ],
-        className=f"cnv-balao {classe}",
+        html.Button(
+            [
+                html.Span(
+                    [html.Span(hora_curta(c.fim), className="cnv-item-quando"), html.Span(_duracao(c.inicio, c.fim), className="cnv-item-duracao")],
+                    className="cnv-item-linha",
+                ),
+                html.Span(_fluxo(c.fluxo), className="cnv-item-fluxo"),
+                html.Span(_curto(c.chat_id), className="cnv-item-chat"),
+            ],
+            id={"tipo": CLIQUE, "chat": c.chat_id},
+            n_clicks=0,
+            className="cnv-item" + (" cnv-item-escolhido" if escolhido else ""),
+            title=f"Abrir a conversa {c.chat_id}",
+            **aria(pressed="true" if escolhido else "false"),
+        )
     )
 
 
-def resumo_da_conversa(mensagens: list[MensagemDaConversa]) -> str:
+# ── A conversa ───────────────────────────────────────────────────────────────
+
+
+class Rodada(NamedTuple):
+    turno: int
+    fluxo: str
+    mensagens: list[MensagemDaConversa]
+
+
+def rodadas(mensagens: list[MensagemDaConversa]) -> list[Rodada]:
+    """As mensagens juntas por turno, na ordem; o fluxo é o da primeira mensagem do turno."""
+    juntas: list[Rodada] = []
+    for m in mensagens:
+        if juntas and juntas[-1].turno == m.turno:
+            juntas[-1].mensagens.append(m)
+        else:
+            juntas.append(Rodada(m.turno, m.fluxo, [m]))
+    return juntas
+
+
+def fluxos_percorridos(mensagens: list[MensagemDaConversa]) -> list[str]:
+    caminho: list[str] = []
+    for m in mensagens:
+        nome = _fluxo(m.fluxo)
+        if not caminho or caminho[-1] != nome:
+            caminho.append(nome)
+    return caminho
+
+
+def fichas(mensagens: list[MensagemDaConversa]) -> list[tuple[str, str]]:
+    """Os números do alto da conversa: (rótulo, valor)."""
     por_autor = Counter(m.autor for m in mensagens)
-    partes = [f"{numero(por_autor[a])} de {AUTORES[a][0].lower() if a != 'maria' else 'Maria'}" for a in AUTORES if por_autor[a]]
     inicio, fim = mensagens[0].quando, mensagens[-1].quando
-    return f"{numero(len(mensagens))} mensagens ({lista(partes)}), de {data_e_hora_curta(inicio)} a {hora_curta(fim)}"
+    quem = [f"{numero(por_autor[a])} {DE_QUEM[a]}" for a in AUTORES if por_autor[a]]
+    sem_texto = sum(m.texto is None for m in mensagens)
+    return [
+        ("Começou", data_e_hora_curta(inicio)),
+        ("Durou", _duracao(inicio, fim)),
+        ("Rodadas", numero(len(rodadas(mensagens)))),
+        ("Mensagens", f"{numero(len(mensagens))}: {lista(quem)}" + (f", {numero(sem_texto)} sem texto" if sem_texto else "")),
+        ("Fluxos", " → ".join(fluxos_percorridos(mensagens))),
+    ]
 
 
-def violencia_relatada(mensagens: list[MensagemDaConversa]) -> bool:
-    return any(m.violencia == "relata" for m in mensagens)
+def _fichas(pares: list[tuple[str, str]], classe: str) -> html.Div:
+    return html.Div(
+        [
+            html.Div([html.Span(rotulo, className="cnv-ficha-rotulo"), html.Strong(valor, className="cnv-ficha-valor")], className="cnv-ficha")
+            for rotulo, valor in pares
+        ],
+        className=classe,
+    )
+
+
+def violencia_relatada(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura] | None = None) -> bool:
+    return any(m.violencia == "relata" for m in mensagens) or any(c.violencia == "relata" for c in (lidas or {}).values())
 
 
 # Os rótulos só vêm com CLASSIFICAR_TOM ligado na gravação (Swagger da #653); em 07/12 ele está desligado no release.
-SEM_TOM = "Sem tom nesta conversa: a Maria só lê o tom quando a classificação está ligada (CLASSIFICAR_TOM), e no release ela ainda está desligada."
+SEM_TOM = (
+    "Sem tom gravado nesta conversa: a Maria só lê o tom quando a classificação está ligada (CLASSIFICAR_TOM), e no release "
+    "ela ainda está desligada. Use Rodar o classificador para ver o que ele diria."
+)
 
 
 def sem_tom(mensagens: list[MensagemDaConversa]) -> bool:
@@ -183,8 +276,228 @@ def sem_tom(mensagens: list[MensagemDaConversa]) -> bool:
     return not any(m.emocao or m.violencia for m in mensagens if m.autor == "assistido")
 
 
-def _conversa(chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None) -> list[Any]:
-    topo = html.Div([html.H2("Conversa"), html.Span(chat_id or "nenhuma aberta", className="cnv-sub cnv-mono")], className="cnv-quadro-topo")
+def _tons(emocao: str | None, violencia: str | None, classe: str = "") -> list[Any]:
+    chips = []
+    if emocao:
+        chips.append(html.Span(EMOCOES.get(emocao, emocao), className=f"cnv-tom cnv-tom-{emocao} {classe}"))
+    if violencia in VIOLENCIAS:
+        chips.append(html.Span(VIOLENCIAS[violencia], className=f"cnv-tom cnv-violencia-{violencia} {classe}"))
+    return chips
+
+
+def _gravado(m: MensagemDaConversa) -> list[Any]:
+    chips = _tons(m.emocao, m.violencia)
+    return [html.Div([html.Span("Gravado", className="cnv-tom-origem"), *chips], className="cnv-tons")] if chips else []
+
+
+def _do_classificador(lida: classificador.Leitura | None) -> list[Any]:
+    if lida is None:
+        return []
+    if lida.falhou or lida.emocao is None:
+        texto = "não respondeu" if lida.falhou else f"saída fora do formato: {lida.saida or 'vazia'}"
+        return [html.Div([html.Span("Classificador", className="cnv-tom-origem"), html.Span(texto, className="cnv-tom cnv-cls-falha")], className="cnv-tons")]
+    chips = _tons(lida.emocao, lida.violencia, "cnv-cls")
+    if lida.violencia == "nenhuma":
+        chips.append(html.Span("sem violência", className="cnv-tom cnv-cls"))
+    detalhe = html.Span(f"{lida.saida} · {numero(lida.ms)} ms", className="cnv-cls-detalhe")
+    return [html.Div([html.Span("Classificador", className="cnv-tom-origem"), *chips, detalhe], className="cnv-tons")]
+
+
+def _texto(m: MensagemDaConversa) -> Any:
+    return m.texto if m.texto is not None else html.Span("texto indisponível (expirado ou não gravado)", className="cnv-sem-texto")
+
+
+def _balao(m: MensagemDaConversa, lida: classificador.Leitura | None) -> html.Li:
+    nome, classe = AUTORES.get(m.autor, AUTORES["maria"])
+    return html.Li(
+        [
+            html.Div([html.Strong(nome), html.Span(hora_curta(m.quando), className="cnv-hora")], className="cnv-balao-topo"),
+            html.P(_texto(m), className="cnv-texto"),
+            *_gravado(m),
+            *_do_classificador(lida),
+        ],
+        className=f"cnv-balao {classe}",
+    )
+
+
+def _baloes(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> html.Ol:
+    itens: list[Any] = []
+    fluxo_anterior: str | None = None
+    for r in rodadas(mensagens):
+        quando = r.mensagens[0].quando
+        marcas = [f"Rodada {numero(r.turno)}", hora_curta(quando)]
+        if r.fluxo != fluxo_anterior:
+            marcas.append(_fluxo(r.fluxo))
+        fluxo_anterior = r.fluxo
+        itens.append(html.Li(html.Span(" · ".join(marcas)), className="cnv-rodada", **aria(hidden="true")))
+        itens += [_balao(m, lidas.get(m.seq)) for m in r.mensagens]
+    return html.Ol(itens, className="cnv-baloes", **aria(label="Mensagens, da primeira à última, por rodada"))
+
+
+def _tabela(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> html.Div:
+    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Rodada", "Hora", "Quem", "Fluxo", "Mensagem", "Tom gravado", "Classificador")]))
+    linhas = []
+    for m in mensagens:
+        lida = lidas.get(m.seq)
+        nome, classe = AUTORES.get(m.autor, AUTORES["maria"])
+        if lida is None:
+            cls: Any = "" if m.autor != "assistido" else html.Span("não rodou", className="cnv-sem-texto")
+        elif lida.falhou or lida.emocao is None:
+            cls = html.Span("não respondeu" if lida.falhou else lida.saida or "fora do formato", className="cnv-sem-texto")
+        else:
+            cls = [*_tons(lida.emocao, lida.violencia, "cnv-cls"), html.Span(lida.saida, className="cnv-cls-detalhe")]
+        linhas.append(
+            html.Tr(
+                [
+                    html.Td(numero(m.turno), className="cnv-mono"),
+                    html.Td(hora_curta(m.quando), className="cnv-mono"),
+                    html.Td(html.Span(nome, className=f"cnv-legenda {classe}")),
+                    html.Td(_fluxo(m.fluxo)),
+                    html.Td(_texto(m), className="cnv-tabela-texto"),
+                    html.Td(_tons(m.emocao, m.violencia) or ""),
+                    html.Td(cls),
+                ]
+            )
+        )
+    return html.Div(html.Table([cabeca, html.Tbody(linhas)], className="cnv-tabela"), className="cnv-rolagem")
+
+
+class Resumo(NamedTuple):
+    lidas: int
+    falhas: int
+    emocoes: Counter[str]
+    violencias: Counter[str]
+    iguais: int
+    comparadas: int
+    tokens_entrada: int
+    tokens_saida: int
+    ms_medio: int
+
+
+def resumo_do_classificador(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> Resumo:
+    boas = [c for c in lidas.values() if not c.falhou and c.emocao]
+    por_seq = {m.seq: m for m in mensagens}
+    comparadas = [(c, por_seq[c.seq]) for c in boas if c.seq in por_seq and por_seq[c.seq].emocao]
+    iguais = sum(c.emocao == m.emocao and (c.violencia or "nenhuma") == (m.violencia or "nenhuma") for c, m in comparadas)
+    return Resumo(
+        len(boas),
+        len(lidas) - len(boas),
+        Counter(str(c.emocao) for c in boas),
+        Counter(str(c.violencia) for c in boas),
+        iguais,
+        len(comparadas),
+        sum(c.tokens_entrada for c in lidas.values()),
+        sum(c.tokens_saida for c in lidas.values()),
+        round(statistics.mean(c.ms for c in lidas.values())) if lidas else 0,
+    )
+
+
+def _painel_do_classificador(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> html.Section:
+    da_pessoa = [m for m in mensagens if m.autor == "assistido" and m.texto is not None]
+    topo = html.Div(
+        [
+            html.Div(
+                [
+                    html.H3("Classificador de tom"),
+                    html.Span(f"{classificador.MODELO} · prompt {classificador.VERSAO_PROMPT} · São Paulo", className="cnv-sub cnv-mono"),
+                ],
+                className="cnv-titulo",
+            ),
+            html.Button(
+                [icone("ia"), "Rodar de novo" if lidas else "Rodar o classificador"],
+                id={"tipo": ACAO, "acao": "classificar", "v": ""},
+                n_clicks=0,
+                className="cnv-botao cnv-botao-cls",
+                disabled=not da_pessoa,
+                title=f"Classifica as {numero(len(da_pessoa))} mensagens da pessoa atendida, uma por vez, como a Maria faz na gravação",
+            ),
+        ],
+        className="cnv-quadro-topo",
+    )
+    escala = html.Ul(
+        [
+            html.Li([html.Strong("Emoção agora: "), "normal, triste, ansiedade, irritação ou vulnerável (sofrimento intenso, medo, desamparo, risco)."]),
+            html.Li(
+                [
+                    html.Strong("Violência: "),
+                    "nenhuma (inclui fato antigo), possível (medo de alguém, controle, indício) ou relata (agressão ou ameaça atual ou recente).",
+                ]
+            ),
+            html.Li("Na dúvida, ele escolhe a mais grave. Cada mensagem vai sozinha, sem o resto da conversa, sem email e sem números longos."),
+        ],
+        className="cnv-escala",
+    )
+    pecas: list[Any] = [topo, escala]
+    if not lidas:
+        pecas.append(
+            html.P(
+                f"Ainda não rodou nesta conversa. Rodar lê as {numero(len(da_pessoa))} mensagens da pessoa atendida (cerca de 230 tokens e 1 segundo "
+                "cada, centavos de dólar por mil mensagens) e mostra o rótulo embaixo de cada uma. Nada é gravado.",
+                className="cnv-vazio",
+            )
+        )
+    else:
+        r = resumo_do_classificador(mensagens, lidas)
+        numeros = [
+            ("Lidas", numero(r.lidas) + (f" ({numero(r.falhas)} sem resposta)" if r.falhas else "")),
+            ("Emoção", lista([f"{EMOCOES.get(e, e)} {numero(n)}" for e, n in r.emocoes.most_common()]) or "nenhuma"),
+            ("Violência", lista([f"{VIOLENCIAS_TODAS.get(v, v)} {numero(n)}" for v, n in r.violencias.most_common()]) or "nenhuma"),
+            ("Igual ao gravado", f"{numero(r.iguais)} de {numero(r.comparadas)}" if r.comparadas else "sem tom gravado para comparar"),
+            ("Tokens", f"{numero(r.tokens_entrada)} de entrada, {numero(r.tokens_saida)} de saída · {numero(r.ms_medio)} ms em média"),
+        ]
+        pecas.append(_fichas(numeros, "cnv-fichas cnv-fichas-cls"))
+    pecas.append(html.Span(VALIDACAO + " Nomes não são tirados antes de ir ao modelo.", className="cnv-nota"))
+    return html.Section(pecas, className="cnv-classificador", **aria(label="Classificador de tom"))
+
+
+def _lidas_de(guardado: Any, chat_id: str) -> dict[int, classificador.Leitura]:
+    """O que o classificador disse desta conversa, guardado no navegador (só rótulos, nunca texto)."""
+    if not isinstance(guardado, dict) or guardado.get("chat") != chat_id:
+        return {}
+    lidas = {}
+    for item in guardado.get("itens") or []:
+        try:
+            lida = classificador.Leitura(**item)
+        except TypeError:
+            continue
+        lidas[lida.seq] = lida
+    return lidas
+
+
+def _modos(modo: str) -> html.Div:
+    return html.Div(
+        [
+            html.Button(
+                nome,
+                id={"tipo": ACAO, "acao": "modo", "v": chave},
+                n_clicks=0,
+                className="cnv-modo" + (" cnv-modo-escolhido" if chave == modo else ""),
+                **aria(pressed="true" if chave == modo else "false"),
+            )
+            for chave, nome in MODOS
+        ],
+        className="cnv-modos",
+        role="group",
+        **aria(label="Como ver a conversa"),
+    )
+
+
+def _conversa(
+    chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None, modo: str = BALOES, lidas: dict[int, classificador.Leitura] | None = None
+) -> list[Any]:
+    lidas = lidas or {}
+    acoes: list[Any] = [html.Span(chat_id or "nenhuma aberta", className="cnv-sub cnv-mono")]
+    if chat_id:
+        acoes.append(
+            html.Button(
+                [icone("fechar"), "Fechar conversa"],
+                id={"tipo": ACAO, "acao": "fechar", "v": ""},
+                n_clicks=0,
+                className="cnv-fechar",
+                title="Fechar esta conversa e voltar à lista",
+            )
+        )
+    topo = html.Div([html.H2("Conversa"), html.Div(acoes, className="cnv-acoes")], className="cnv-quadro-topo")
     legenda = html.Div(
         [html.Span(nome, className=f"cnv-legenda {classe}") for nome, classe in AUTORES.values()],
         className="cnv-legendas",
@@ -192,21 +505,24 @@ def _conversa(chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None) -
     )
     if leitura is None:
         return [topo, legenda, html.P("Escolha uma conversa na lista, ou cole um chatId.", className="cnv-vazio")]
-    pecas: list[Any] = [topo, legenda]
+    pecas: list[Any] = [topo]
     mensagens = _ok(leitura)
     if not mensagens:
+        pecas.append(legenda)
         pecas.append(texto_de_falha(leitura) if leitura.estado is Estado.INDISPONIVEL else html.P(leitura.motivo or "", className="cnv-vazio"))
     else:
-        pecas.append(html.P(resumo_da_conversa(mensagens), className="cnv-resumo"))
-        if violencia_relatada(mensagens):
-            pecas.append(html.P("A Maria leu relato de violência nesta conversa.", className="cnv-alerta", role="note"))
+        pecas.append(_fichas(fichas(mensagens), "cnv-fichas"))
+        if violencia_relatada(mensagens, lidas):
+            pecas.append(html.P("Relato de violência nesta conversa: confira as mensagens marcadas em vermelho.", className="cnv-alerta", role="note"))
         if sem_tom(mensagens):
             pecas.append(html.P(SEM_TOM, className="cnv-vazio"))
-        pecas.append(html.Ol([_balao(m) for m in mensagens], className="cnv-baloes", **aria(label="Mensagens, da primeira à última")))
+        pecas.append(_painel_do_classificador(mensagens, lidas))
+        pecas.append(html.Div([legenda, _modos(modo)], className="cnv-barra"))
+        pecas.append(_tabela(mensagens, lidas) if modo == TABELA else _baloes(mensagens, lidas))
     pecas.append(
         html.Span(
             "Cada abertura fica registrada com o seu email. O texto é lido na hora e não fica guardado no Visor. "
-            "O tom é o que a Maria leu, só para orientar: ela não muda o que diz por causa dele. "
+            "O tom só orienta: a Maria não muda o que diz por causa dele. "
             "A mensagem do atendimento humano aparece quando a Maria passar a gravá-la.",
             className="cnv-nota",
         )
@@ -215,12 +531,24 @@ def _conversa(chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None) -
     return pecas
 
 
-def abrir(chat_id: str, ve: QuemVe) -> Leitura[list[MensagemDaConversa]]:
-    """Registra quem abriu e lê a conversa. Só para a administração."""
+def abrir(chat_id: str, ve: QuemVe, registrar: bool = True) -> Leitura[list[MensagemDaConversa]]:
+    """Lê a conversa e, ao abrir (não ao trocar de modo), registra quem abriu. Só para a administração."""
     if not ve.administracao:
         raise PermissionError("só a administração abre conversas")
-    login.registrar_quem(EVENTO_DA_ABERTURA, chat_id, conector_ia.ADMINISTRACAO, ve.email)
+    if registrar:
+        login.registrar_quem(EVENTO_DA_ABERTURA, chat_id, conector_ia.ADMINISTRACAO, ve.email)
     return ler_conversa(chat_id)
+
+
+def rodar_o_classificador(chat_id: str, ve: QuemVe) -> dict[str, Any]:
+    """Roda o classificador nas mensagens da pessoa atendida e devolve só os rótulos, para o navegador."""
+    if not ve.administracao:
+        raise PermissionError("só a administração roda o classificador")
+    mensagens = _ok(ler_conversa(chat_id)) or []
+    da_pessoa = [(m.seq, texto) for m in mensagens if m.autor == "assistido" and (texto := m.texto)]
+    login.registrar_quem(EVENTO_DO_CLASSIFICADOR, chat_id, conector_ia.ADMINISTRACAO, ve.email)
+    lidas = classificador.classificar(da_pessoa)
+    return {"chat": chat_id, "itens": [lida._asdict() for lida in lidas]}
 
 
 # ── A tela ───────────────────────────────────────────────────────────────────
@@ -245,7 +573,7 @@ def corpo(ve: QuemVe, escolhida: str, leitura_da_lista: Leitura[list[ConversaRec
         html.Div(
             [
                 html.Section(
-                    _lista(leitura_da_lista, escolhida, agora),
+                    _lista(leitura_da_lista, escolhida, TODOS, agora),
                     id=ID_DA_LISTA,
                     className="quadro cnv-quadro cnv-quadro-lista",
                     **aria(label="Conversas recentes"),
@@ -273,6 +601,9 @@ def layout(**_: str) -> html.Div:
                 className="gov-cabecalho",
             ),
             dcc.Store(id=ID_DA_ESCOLHA, data=""),
+            dcc.Store(id=ID_DO_MODO, data=BALOES),
+            dcc.Store(id=ID_DO_FILTRO, data=TODOS),
+            dcc.Store(id=ID_DO_CLASSIFICADO, data={}),
             html.Div(corpo(ve, "", leitura, agora), className="cnv-corpo"),
             html.Div(lista_de_fontes([leitura] if leitura is not None else [], agora), id=ID_DAS_FONTES),
         ],
@@ -282,35 +613,64 @@ def layout(**_: str) -> html.Div:
 
 @callback(
     Output(ID_DA_ESCOLHA, "data"),
+    Output(ID_DO_MODO, "data"),
+    Output(ID_DO_FILTRO, "data"),
+    Output(ID_DO_CLASSIFICADO, "data"),
     Input({"tipo": CLIQUE, "chat": ALL}, "n_clicks"),
+    Input({"tipo": ACAO, "acao": ALL, "v": ALL}, "n_clicks"),
     Input(ID_DO_BOTAO, "n_clicks"),
     Input(ID_DO_CAMPO, "n_submit"),
     State(ID_DO_CAMPO, "value"),
+    State(ID_DA_ESCOLHA, "data"),
+    State(ID_DO_FILTRO, "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], _botao: Any, _enter: Any, digitado: Any) -> str:
+def agir(_cliques: Any, _acoes: Any, _botao: Any, _enter: Any, digitado: Any, aberta: Any, filtro: Any) -> tuple[Any, Any, Any, Any]:
     gatilho = dash.ctx.triggered_id
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
-    # Um botão que acabou de nascer na lista redesenhada também dispara, sem clique.
+    # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
     if not valor:
         raise PreventUpdate
+    nada = dash.no_update
     if isinstance(gatilho, dict) and gatilho.get("tipo") == CLIQUE:
-        return str(gatilho.get("chat") or "")
+        return str(gatilho.get("chat") or ""), nada, nada, {}
+    if isinstance(gatilho, dict) and gatilho.get("tipo") == ACAO:
+        acao, v = gatilho.get("acao"), str(gatilho.get("v") or "")
+        if acao == "fechar":
+            return "", nada, nada, {}
+        if acao == "modo" and v in dict(MODOS):
+            return nada, v, nada, nada
+        if acao == "filtro":
+            return nada, nada, TODOS if v == (filtro or TODOS) else v, nada
+        if acao == "classificar" and aberta:
+            ve = quem_ve()
+            if not ve.administracao:
+                raise PreventUpdate
+            return nada, nada, nada, rodar_o_classificador(str(aberta), ve)
+        raise PreventUpdate
     texto = str(digitado or "").strip()
     if not texto:
         raise PreventUpdate
-    return texto
+    return texto, nada, nada, {}
 
 
-@callback(Output(ID_DA_CONVERSA, "children"), Input(ID_DA_ESCOLHA, "data"), prevent_initial_call=True)
-def mostrar(chat_id: Any) -> list[Any]:
+@callback(
+    Output(ID_DA_CONVERSA, "children"),
+    Input(ID_DA_ESCOLHA, "data"),
+    Input(ID_DO_MODO, "data"),
+    Input(ID_DO_CLASSIFICADO, "data"),
+    prevent_initial_call=True,
+)
+def mostrar(chat_id: Any, modo: Any, classificado: Any) -> list[Any]:
     ve = quem_ve()
     if not ve.administracao:
         return [_so_administracao(ve)]
     chat_id = str(chat_id or "").strip()
     if not chat_id:
         return _conversa("", None)
-    return _conversa(chat_id, abrir(chat_id, ve))
+    # Registra só quando a conversa é aberta, não quando se troca o modo ou se roda o classificador.
+    leitura = abrir(chat_id, ve, registrar=dash.ctx.triggered_id == ID_DA_ESCOLHA)
+    return _conversa(chat_id, leitura, modo if modo in dict(MODOS) else BALOES, _lidas_de(classificado, chat_id))
 
 
 @callback(
@@ -318,12 +678,13 @@ def mostrar(chat_id: Any) -> list[Any]:
     Output(ID_DAS_FONTES, "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DA_ESCOLHA, "data"),
+    Input(ID_DO_FILTRO, "data"),
     prevent_initial_call=True,
 )
-def atualizar_a_lista(_: Any, escolhida: Any) -> tuple[Any, Any]:
+def atualizar_a_lista(_: Any, escolhida: Any, filtro: Any) -> tuple[Any, Any]:
     ve = quem_ve()
     if not ve.administracao:
         raise PreventUpdate
     agora = datetime.now(FUSO)
     leitura = ler_conversas_recentes()
-    return _lista(leitura, str(escolhida or ""), agora), lista_de_fontes([leitura], agora)
+    return _lista(leitura, str(escolhida or ""), str(filtro or ""), agora), lista_de_fontes([leitura], agora)

@@ -934,49 +934,83 @@ CONVERSAS = Tela(
     quadros=(
         Quadro(
             nome="Conversas recentes",
-            mostra="As conversas do release dos últimos 7 dias, da mais recente: o dia e a hora, o fluxo e o começo e o fim do chatId.",
-            como_ler="Clicar numa conversa abre o texto ao lado. O campo do alto abre pelo chatId colado. A lista não tem texto.",
+            mostra="As conversas do release dos últimos 7 dias, separadas por dia (Hoje, Ontem, a data): a hora, quanto durou, o fluxo e o chatId.",
+            como_ler=(
+                "Clicar numa conversa abre ao lado. Os botões do alto filtram por fluxo, com quantas conversas cada um tem; clicar de novo volta a "
+                "Todos. O campo abre pelo chatId colado. A lista não tem texto."
+            ),
             de_onde="Dos logs do release: as linhas que têm chatId, juntas por conversa.",
-            por_dentro="real.conversas_recentes(): Logs Insights no grupo do release, stats por chatId, as 30 mais recentes; guardada por 1 minuto.",
+            por_dentro="dados/conversas.py, ler_conversas_recentes(): Logs Insights no grupo do release, stats por chatId, as 30 mais recentes; 1 minuto na memória.",
         ),
         Quadro(
             nome="Conversa",
             mostra=(
-                "As mensagens em ordem: a pessoa atendida em branco, à esquerda; a Maria em verde e o atendimento humano em dourado, à direita. "
-                "Embaixo de cada mensagem da pessoa, o tom que a Maria leu e, se houver, a violência."
+                "No alto, quando começou, quanto durou, quantas rodadas, quantas mensagens de cada um e os fluxos por onde passou. Embaixo, as "
+                "mensagens em dois modos: Conversa, em balões separados por rodada (a pessoa atendida em branco, à esquerda; a Maria em verde e "
+                "o atendimento humano em dourado, à direita), ou Tabela, uma linha por mensagem."
             ),
             como_ler=(
-                "O tom só orienta: a Maria não muda o que diz por causa dele. Relato de violência aparece em vermelho e com um aviso no alto. "
-                "Texto indisponível quer dizer que o texto expirou ou não foi gravado."
+                "Cada mensagem da pessoa mostra o tom gravado pela Maria e, se rodou, o do classificador. Relato de violência aparece em vermelho, "
+                "com um aviso no alto. Texto indisponível quer dizer que o texto expirou ou não foi gravado. Fechar conversa volta à lista."
             ),
             de_onde="Da API do release, que devolve a conversa que a Maria gravou. O texto é lido na hora e não fica no Visor.",
             por_dentro=(
                 "dados/conversas.py, fora do cache em disco: GET /conversas/:chatId com a chave do segredo visor-maria/api-do-release. "
-                "Cada abertura grava visor_quem evento=conversa_aberta com o email e o chatId."
+                "Cada abertura grava visor_quem evento=conversa_aberta com o email e o chatId; trocar de modo não grava de novo."
+            ),
+        ),
+        Quadro(
+            nome="Classificador de tom",
+            mostra=(
+                "O classificador da Maria (o mesmo prompt, modelo e cuidados da gravação) rodado ali mesmo, sob pedido, nas mensagens da pessoa "
+                "atendida: quantas leu, as emoções e a violência que achou, quantas bateram com o tom gravado, os tokens e o tempo."
+            ),
+            como_ler=(
+                "Embaixo de cada mensagem, o rótulo do classificador, com tracejado, e a saída crua do modelo (por exemplo V2: vulnerável e "
+                "relata violência). Serve para ver como ele se comporta, inclusive onde erra: num teste de 07/12, um irmão preso com medo "
+                "saiu como relato de violência."
+            ),
+            de_onde="Do Bedrock em São Paulo, o modelo qwen.qwen3-32b-v1:0, uma mensagem por vez, sem email e sem números longos.",
+            por_dentro=(
+                "dados/classificador.py: cópia do prompt v1 de src/maria/ia/sentimento.py (#649). Até 40 mensagens, 4 ao mesmo tempo. "
+                "Cerca de 230 tokens por mensagem. Nada é gravado; o log guarda evento=conversa_classificada com o email e o chatId."
             ),
         ),
     ),
     tarefas=(
-        Tarefa("Ler uma conversa", ("Clique na conversa, na lista da esquerda.", "Para outra, clique em outra conversa.")),
+        Tarefa("Ler uma conversa", ("Clique na conversa, na lista da esquerda.", "Troque entre Conversa e Tabela, acima das mensagens.")),
         Tarefa("Abrir uma conversa que não está na lista", ("Cole o chatId no campo do alto.", "Clique em Abrir.")),
+        Tarefa(
+            "Ver como o classificador leria a conversa",
+            ("Abra a conversa.", "Clique em Rodar o classificador.", "Compare o rótulo de cada mensagem com o gravado e com o que você leria."),
+        ),
+        Tarefa("Fechar a conversa", ("Clique em Fechar conversa, no alto da conversa.",)),
     ),
     perguntas=(
         Pergunta("Por que só o release?", "A produção não grava a conversa até as decisões de proteção de dados da gravação na Maria (#649)."),
         Pergunta(
             "Por que uma conversa abre sem mensagens?", "A Maria grava as conversas do release desde 04/12. As anteriores só existem nos logs, sem o texto."
         ),
-        Pergunta("Quem vê que eu abri uma conversa?", "A administração, pelo log do Visor: cada abertura fica registrada com o email e o chatId."),
+        Pergunta(
+            "Por que não há tom gravado?",
+            "A Maria só grava o tom com a classificação ligada (CLASSIFICAR_TOM), e no release ela ainda está desligada. O botão roda o mesmo classificador ali.",
+        ),
+        Pergunta("Rodar o classificador custa?", "Pouco: cerca de 230 tokens por mensagem no Bedrock, centavos de dólar por mil mensagens."),
+        Pergunta(
+            "Quem vê que eu abri uma conversa?", "A administração, pelo log do Visor: cada abertura e cada vez que o classificador roda ficam registradas."
+        ),
         Pergunta("A mensagem do atendimento humano aparece?", "Quando a Maria passar a gravar. Hoje ela grava a pessoa atendida e a Maria."),
     ),
-    termos=("conversa", "release", "atendimento_humano", "tom_da_ia", "log", "segredo", "papel"),
+    termos=("conversa", "release", "atendimento_humano", "tom_da_ia", "modelo_de_ia", "bedrock", "log", "segredo", "papel"),
     cuidados=(
         "O texto é dado sensível: não copie conversas para issue, pedido, chat ou documento.",
+        "O classificador manda o texto ao modelo sem email e sem números longos, mas com os nomes, como a Maria faz.",
         "Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",
         "Sem o segredo da API do release, a lista aparece e a conversa diz o que falta.",
     ),
     codigo=(
-        "src/painel/pages/conversas.py (quem_ve, abrir, _lista, _conversa, escolher, mostrar) e src/painel/dados/conversas.py "
-        "(LeitorDeConversas, mensagens_de, ler_conversa). Leitura da lista: fonte.conversas_recentes()."
+        "src/painel/pages/conversas.py (quem_ve, abrir, rodar_o_classificador, _lista, _conversa, _baloes, _tabela, agir, mostrar), "
+        "src/painel/dados/conversas.py (LeitorDeConversas, ler_conversa, ler_conversas_recentes) e src/painel/dados/classificador.py."
     ),
     apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento"),
 )

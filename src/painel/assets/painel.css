@@ -3181,6 +3181,48 @@ span.sis-zona { cursor: default; }
 .cnv-tom-normal { background: #f1f3ee; color: #55605a; }
 .cnv-tom-vulneravel, .cnv-violencia-possivel { background: #fdf4e3; color: #7a4f00; }
 .cnv-violencia-relata { background: #fdeceb; color: #8c1d18; }
+.cnv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cnv-chip { min-height: 30px; border: 1px solid #e6e9e2; background: #ffffff; color: #1d2a24; border-radius: 999px; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cnv-chip-escolhido { background: #114e2f; border-color: #114e2f; color: #ffffff; }
+.cnv-itens > li { display: flex; flex-direction: column; gap: 6px; }
+.cnv-itens-do-dia { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cnv-dia { margin: 6px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #55605a; }
+.cnv-item-linha { display: flex; justify-content: space-between; gap: 8px; }
+.cnv-item-duracao { font-size: 11px; color: #55605a; }
+.cnv-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cnv-fechar { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; border: 1px solid #e6e9e2; background: #ffffff; color: #1d2a24; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cnv-fechar:hover { border-color: #114e2f; color: #114e2f; }
+.cnv-fechar .icone, .cnv-botao-cls .icone { width: 14px; height: 14px; }
+.cnv-fichas { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.cnv-ficha { display: flex; flex-direction: column; gap: 2px; background: #f7f8f5; border-radius: 12px; padding: 8px 12px; min-width: 0; }
+.cnv-ficha-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #55605a; }
+.cnv-ficha-valor { font-size: 13px; font-weight: 600; color: #114e2f; overflow-wrap: anywhere; }
+.cnv-fichas-cls .cnv-ficha { background: #ffffff; }
+.cnv-barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.cnv-modos { display: flex; gap: 3px; padding: 3px; border: 1px solid #e3e6de; border-radius: 12px; }
+.cnv-modo { min-height: 30px; border: 0; background: transparent; color: #1d2a24; border-radius: 9px; padding: 0 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cnv-modo-escolhido { background: #114e2f; color: #ffffff; font-weight: 700; }
+.cnv-rodada { align-self: center; font-size: 11px; font-weight: 700; color: #55605a; background: #f1f3ee; border-radius: 999px; padding: 2px 10px; margin-top: 4px; }
+.cnv-tom-origem { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; opacity: 0.75; align-self: center; }
+.cnv-tom.cnv-cls { background: #f5f4e9; color: #5c4f1f; border: 1px dashed #9b8748; }
+.cnv-tom.cnv-cls.cnv-violencia-relata { background: #fdeceb; color: #8c1d18; border-color: #b3261e; }
+.cnv-tom.cnv-cls.cnv-violencia-possivel, .cnv-tom.cnv-cls.cnv-tom-vulneravel { background: #fdf4e3; color: #7a4f00; }
+.cnv-cls-falha { background: #f1f3ee; color: #55605a; }
+.cnv-cls-detalhe { font-family: var(--fonte-mono); font-size: 11px; opacity: 0.8; align-self: center; }
+.cnv-balao.cnv-maria .cnv-tom-origem { color: #ffffff; }
+.cnv-classificador { border: 1px dashed #9b8748; background: #fbfaf3; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.cnv-classificador h3 { margin: 0; font-family: var(--fonte-titulo); font-size: 15px; font-weight: 700; color: #114e2f; }
+.cnv-titulo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cnv-botao-cls { display: inline-flex; align-items: center; gap: 6px; }
+.cnv-botao-cls:disabled { opacity: 0.5; cursor: default; }
+.cnv-escala { margin: 0; padding-left: 18px; font-size: 12px; color: #1d2a24; display: flex; flex-direction: column; gap: 2px; }
+.cnv-rolagem { overflow-x: auto; }
+.cnv-tabela { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px; }
+.cnv-tabela th { text-align: left; color: #55605a; font-size: 11px; letter-spacing: 0.4px; font-weight: 600; padding: 8px; white-space: nowrap; }
+.cnv-tabela td { padding: 8px; border-top: 1px solid #f1f3ee; vertical-align: top; }
+.cnv-tabela td .cnv-tom { display: inline-block; margin: 0 4px 4px 0; }
+.cnv-tabela-texto { min-width: 240px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cnv-tabela td.cnv-mono, .cnv-tabela .cnv-legenda { white-space: nowrap; }
 @media (max-width: 1279px) {
   .cnv-par { grid-template-columns: minmax(0, 1fr); }
   .cnv-itens { max-height: 320px; }

@@ -227,18 +227,18 @@ def test_os_baloes_dizem_quem_escreveu_o_tom_e_a_violencia() -> None:
     texto = " ".join(_textos(conversas._conversa("chat-1", Leitura(mensagens, Estado.OK, fontes.fonte_conversa(), agora))))
     assert "Pessoa atendida" in texto and "Maria" in texto
     assert "vulnerável" in texto and "relata violência" in texto
-    assert "A Maria leu relato de violência nesta conversa." in texto
+    assert "Relato de violência nesta conversa" in texto
     assert "texto indisponível" in texto
-    assert "3 mensagens" in texto
+    assert "3: 1 da pessoa atendida e 2 da Maria, 1 sem texto" in texto and "Fechar conversa" in texto
 
 
 def test_conversa_sem_rotulo_diz_que_o_tom_esta_desligado() -> None:
     sem_rotulo = {"mensagens": [{**m, "rotulos": []} for m in RESPOSTA["mensagens"]]}
     agora = datetime.now(FUSO)
     texto = " ".join(_textos(conversas._conversa("chat-1", Leitura(mensagens_de(sem_rotulo), Estado.OK, fontes.fonte_conversa(), agora))))
-    assert "Sem tom nesta conversa" in texto
+    assert "Sem tom gravado nesta conversa" in texto
     com_rotulo = " ".join(_textos(conversas._conversa("chat-1", Leitura(mensagens_de(RESPOSTA), Estado.OK, fontes.fonte_conversa(), agora))))
-    assert "Sem tom nesta conversa" not in com_rotulo
+    assert "Sem tom gravado nesta conversa" not in com_rotulo
 
 
 def test_conversa_nao_gravada_mostra_o_motivo() -> None:

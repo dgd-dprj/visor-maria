@@ -12,6 +12,14 @@ data "aws_iam_policy_document" "conversas" {
     actions   = ["secretsmanager:GetSecretValue"]
     resources = ["arn:aws:secretsmanager:sa-east-1:${local.conta}:secret:visor-maria/api-do-release-*"]
   }
+
+  # O classificador de tom da Maria (#649), rodado sob pedido na tela (src/painel/dados/classificador.py): só este
+  # modelo, só em São Paulo, onde a Maria roda o mesmo classificador. Cerca de 230 tokens por mensagem (medido em 07/12).
+  statement {
+    sid       = "ClassificadorDeTom"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:sa-east-1::foundation-model/qwen.qwen3-32b-v1:0"]
+  }
 }
 
 resource "aws_iam_role_policy" "conversas" {
