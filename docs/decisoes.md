@@ -35,6 +35,15 @@ rótulo aparece ao lado do tom gravado, com a saída crua do modelo; nada é gra
 medo, saiu como "relata violência" (V2): o tipo de erro que a tela serve para mostrar. O prompt é uma cópia
 de `src/maria/ia/sentimento.py`: se mudar lá, muda aqui (`dados/classificador.py`, `VERSAO_PROMPT`).
 
+**A Análise do tom (`/conversas/tom`, pedido de 07/12: "a análise de sentimento não está completa, mas
+podemos puxar para já rodar; quando estiver completa, mexer mais").** Uma tela dentro de Conversas, só
+para a administração, com três partes: o que a Maria já fez (o tom gravado nas conversas e as falhas do
+classificador nos logs do release), rodar o classificador em todas as conversas recentes do release (3 por
+volta do relógio da tela, com gráficos da emoção e da violência, uma tabela por fluxo e outra por conversa)
+e um chat de teste, com exemplos inventados. O navegador guarda só os rótulos, na aba; o Visor não grava
+nada. Os gráficos usam uma cor só para a emoção e as cores de estado, com o nome escrito, para a violência,
+sem paleta de categorias. Uma chamada real de conferência, com frase inventada: "A1", 953 ms, 221 tokens.
+
 **O histórico organizado.** A lista fica por dia, com filtro por fluxo e a duração; a conversa abre com o
 resumo (começo, duração, rodadas, mensagens de cada um, fluxos), em balões por rodada ou em tabela, e fecha
 pelo botão Fechar conversa.
