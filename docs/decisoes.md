@@ -2,6 +2,35 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-07: a tela Conversas, a exceção à regra 4, só para a administração
+
+**Decisão (Nicole).** O Visor mostra a conversa inteira de um atendimento, como a Maria grava desde 04/12
+(maria-langgraph-pp #649 e #653): a pessoa atendida, a Maria e o atendimento humano, cada um com o seu
+balão, e o tom que a Maria leu. É a primeira tela que identifica uma conversa, contra a regra 4 de
+10/11 ("nunca identificar a conversa"). A regra continua valendo para todo o resto do Visor.
+
+**Como a exceção fica fechada.**
+
+- Só a administração (a lista `/visor-maria/emails-administracao`) vê a lista e o texto. A tela confere a
+  cada pedido, não só ao abrir. Sem a lista, ninguém com login vê.
+- Cada abertura grava `visor_quem evento=conversa_aberta`, com o email e o chatId, no log do Visor.
+- Nada da conversa passa pelo modelo (`dados/modelo.py`, cujo teste proíbe chatId e texto) nem pelo
+  cache em disco: tudo fica em `dados/conversas.py`. A lista das recentes (chatId, hora e fluxo, dos logs
+  do release) fica 1 minuto na memória; o texto é lido na API a cada abertura e não fica guardado.
+- Só o release, que é onde a Maria grava e devolve o texto (`LER_HISTORICO`). A produção espera as
+  decisões de LGPD da #649 (retenção, quem lê, base legal e RIPD com o encarregado da DPRJ).
+
+**Sem desenho no canvas.** A tela segue o padrão das outras e entrou no fim do menu da Técnica.
+
+**O que depende de fora.** O segredo `visor-maria/api-do-release` (o endereço e a chave da API do
+release) e a permissão de o Visor lê-lo (`infra/painel/conversas.tf`). Para não depender do Ícaro a
+cada mudança no Visor, `governanca.tf` cria a política `visor-maria-terraform`: o Ícaro aplica uma vez e
+a anexa ao usuário da Nicole, e daí em diante ela aplica o Terraform do Visor. A política nega anexar
+política gerenciada e criar ou mudar política de IAM, para ninguém aumentar a própria permissão.
+
+**Custo.** O Logs Insights cobra pelo que varre: a lista lê 7 dias dos logs do release, no máximo uma vez
+por minuto por processo, e o release tem pouco movimento.
+
 ## 2026-12-04: o Visor sai da conta depois de 30 minutos sem uso
 
 **Decisão (Nicole).** Quem deixa o Visor aberto sem mexer sai da conta sozinho, para não voltar depois
