@@ -12,7 +12,11 @@ balão, e o tom que a Maria leu. É a primeira tela que identifica uma conversa,
 **Como a exceção fica fechada.**
 
 - Só a administração (a lista `/visor-maria/emails-administracao`) vê a lista e o texto. A tela confere a
-  cada pedido, não só ao abrir. Sem a lista, ninguém com login vê.
+  cada pedido, não só ao abrir. Sem a lista, ninguém com login vê. A administração, pedido de 07/12: o
+  Ícaro, a Nicole e a Marcelle (os emails ficam só no Parameter Store e no `*.auto.tfvars` local).
+- A tela segue o contrato da rota no Swagger do release (#653): chatId de até 100 caracteres, sem `/`,
+  `?`, `#` nem espaço; o tom só vem com `CLASSIFICAR_TOM` ligado, desligado no release em 07/12, e a
+  tela diz isso; a mensagem do atendimento humano ainda não é gravada.
 - Cada abertura grava `visor_quem evento=conversa_aberta`, com o email e o chatId, no log do Visor.
 - Nada da conversa passa pelo modelo (`dados/modelo.py`, cujo teste proíbe chatId e texto) nem pelo
   cache em disco: tudo fica em `dados/conversas.py`. A lista das recentes (chatId, hora e fluxo, dos logs
