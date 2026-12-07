@@ -79,3 +79,13 @@ def test_o_pe_escreve_de_onde_vem_com_setas() -> None:
     dados = hist.ler()
     pe = " ".join(t for t in _textos(hist._tabela(dados, Escolha())))
     assert "GitHub" in pe and "→" in pe and "lido " in pe
+
+
+def test_o_que_mudou_fica_curto_como_no_desenho() -> None:
+    assert hist.limpar(":rocket: release: Promove staging para main (aviso do Verde fora do Telegram)") == "Aviso do Verde fora do Telegram"
+    assert hist.limpar("Promover staging para main: aviso de versão de fluxo (#586) e de drift (#584)") == "Aviso de versão de fluxo e de drift"
+    assert hist.limpar("Promoção para a produção: painel em /hoje e /mes") == "Painel em /hoje e /mes"
+    assert hist.limpar(":sparkles: feat: Resumo diário em imagem de painel (#587)") == "Resumo diário em imagem de painel"
+    assert hist.limpar("release: Promove staging para main") == "Promoção da staging para a produção"
+    assert hist.limpar("Painel do resumo diário mostra todas as linhas") == "Painel do resumo diário mostra todas as linhas"
+    assert hist.limpar("release: Promove staging para main (variáveis da Lambda de e-mail)") == "Variáveis da Lambda de email"

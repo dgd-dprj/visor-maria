@@ -133,6 +133,35 @@ uma distribuição própria apontando para o IP da instância também chega à p
 conferido na instância, ou um WAF. Quem chegar por esse caminho cai no mesmo login, que é conferido pelo próprio painel.
 Com um domínio da Defensoria, o certificado fica no lugar certo.
 
+## Conversas (07/12)
+
+A tela Conversas lê a conversa gravada pela Maria em `GET /conversas/:chatId` do release. O endereço e a
+chave ficam no segredo `visor-maria/api-do-release` (São Paulo), criado fora do Terraform para o valor
+nunca entrar no state:
+
+```bash
+aws secretsmanager create-secret --region sa-east-1 --name visor-maria/api-do-release \
+  --description "Endereço e chave da API do release da Maria, para a tela Conversas do Visor" \
+  --secret-string file://api-do-release.json   # {"endereco": "https://<release>", "chave": "<API_KEY do release>"}
+```
+
+Apague o arquivo depois. O segredo foi criado em 07/12, com o endereço do release
+(`d29e2r1w5lfmic.cloudfront.net`, a distribuição `E1ZY4LVRDV8EK3`) e a `API_KEY` do segredo
+`maria-langgraph-pp-release/app`. Se a chave do release mudar, troque também aqui (`put-secret-value`).
+A permissão de o painel ler o segredo está em `conversas.tf`. Sem o segredo ou sem a permissão, a lista
+aparece e a conversa diz o que falta.
+
+O botão Rodar o classificador chama o Bedrock em São Paulo (`qwen.qwen3-32b-v1:0`, o classificador de
+tom da Maria). A permissão, só desse modelo, está em `conversas.tf`; cerca de 230 tokens por mensagem.
+
+Quem vê: a lista da administração (`emails_da_administracao`, no `administracao.auto.tfvars` local, fora
+do git). Pedido de 07/12: o Ícaro, a Nicole e a Marcelle.
+
+**Aplicar sem o Ícaro.** `governanca.tf` cria a política `visor-maria-terraform` (o state do Visor e os
+recursos `visor-maria`). Depois que o Ícaro a aplicar e anexar ao usuário da Nicole, ela aplica o
+Terraform do Visor sozinha. A política não deixa criar nem mudar política de IAM: uma política nova
+de usuário (como as `visor-maria-editar-*`) continua com o Ícaro.
+
 ## Custo (estimativa, sem conferir os preços de São Paulo)
 
 Com a instância ligada 13 h por dia: EC2 `t3.micro` cerca de US$ 8, disco cerca de US$ 1, IPv4 público fixo cerca de

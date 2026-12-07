@@ -43,11 +43,28 @@ MESES_NOS_CARTOES = 4
 SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 RESULTADOS = (("todas", "Todas"), ("ok", "Deram certo"), ("falha", "Com erro"))
 GITMOJI = re.compile(r"^(:[a-z_]+:\s*)+")
+# O tipo do commit no começo do título ("release:", "feat(api):", "fix:").
+TIPO = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*", re.IGNORECASE)
+# A promoção de um ramo para outro, como o Ícaro escreve: o que entrou vem entre parênteses ou depois de ":".
+PROMOCAO = re.compile(
+    r"^(?:promove|promover|promoção)\b.*?\bpara\s+(?:a\s+)?(?:staging|main|produção)\s*(?:\((?P<entre>.*)\)|:\s*(?P<depois>.*))?$",
+    re.IGNORECASE,
+)
+NUMERO_DE_ISSUE = re.compile(r"\s*\(#\d+\)")
+PROMOCAO_SEM_DESCRICAO = "Promoção da staging para a produção"
 
 
 def limpar(titulo: str) -> str:
-    """O título como se lê: sem o código de emoji e sem hífen (regra de texto)."""
-    return sem_hifen(GITMOJI.sub("", titulo)).strip()
+    """O título como se lê, como no desenho (PublicacoesHistorico.dc.html): sem o emoji, sem o tipo do commit,
+    sem "Promove staging para main" (fica o que entrou), sem os números de issue e sem hífen (regra de texto)."""
+    texto = TIPO.sub("", GITMOJI.sub("", titulo).strip()).strip()
+    promocao = PROMOCAO.match(texto)
+    if promocao:
+        texto = (promocao.group("entre") or promocao.group("depois") or "").strip() or PROMOCAO_SEM_DESCRICAO
+    texto = NUMERO_DE_ISSUE.sub("", texto).strip()
+    texto = texto[:1].upper() + texto[1:]
+    # "e-mail" vira "email" (a forma do Visor), e não "e mail".
+    return sem_hifen(re.sub(r"\b([eE])-mail", r"\1mail", texto)).strip()
 
 
 def _nome_do_mes(mes: date) -> str:
@@ -359,7 +376,7 @@ def _tabela(dados: Leituras, escolha: Escolha) -> html.Section:
     pecas: list[Any] = [topo, html.Div(html.Table([cabeca, html.Tbody(corpo)], className="hpub-tabela"), className="hpub-rolagem")]
     if not corpo:
         pecas.append(html.Span("Nenhuma publicação com esse filtro.", className="ver-vazio"))
-    pecas.append(html.Span("Hora de Brasília.", className="ver-nota"))
+    pecas.append(html.Span("Fonte: as publicações da main no GitHub e a rotina de deploy da produção. Hora de Brasília.", className="ver-nota"))
     pecas.append(_pe(dados, dados.do_mes))
     return html.Section(pecas, className="quadro ver-quadro hpub-tabela-quadro", **aria(label="Publicações"))
 

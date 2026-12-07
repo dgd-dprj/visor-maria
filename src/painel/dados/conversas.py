@@ -1,0 +1,382 @@
+"""As conversas da tela Conversas: a lista das recentes do release e a conversa inteira de um atendimento,
+como a Maria gravou (#649), lida na API do release (#653).
+
+É a única parte do Visor que identifica uma conversa (a exceção à regra 4, docs/decisoes.md, 07/12), e por
+isso fica fora da `FonteDeDados` e do modelo (dados/modelo.py, que nenhum tipo com chatId ou texto pode
+usar): o cache das leituras grava em disco (dados/cache.py), e aqui nada vai para o disco.
+
+- A lista (chatId, primeira e última linha, fluxo) vem dos logs do release e fica só na memória do
+  processo, por 1 minuto, para a tela aberta não varrer os logs a cada volta.
+- O texto é lido na API a cada abertura, vai para a tela e não fica guardado em lugar nenhum do Visor. Em
+  memória, por alguns minutos, fica só o endereço e a chave da API (segredo `visor-maria/api-do-release`).
+
+Quem chama é a tela Conversas, só para a administração (pages/conversas.py confere a cada pedido). Nada do
+texto vai para o log: o log do Visor guarda quem abriu e qual chatId (login.registrar_quem), e o log da
+Maria guarda a leitura (`historico_lido`, com a contagem).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any, NamedTuple
+
+from painel.dados import fonte_simulada_ligada, fontes
+from painel.dados.modelo import FUSO, Ambiente, Estado, Leitura
+
+registro = logging.getLogger(__name__)
+
+
+class ConversaRecente(NamedTuple):
+    """Uma conversa do release que passou pelos logs: o chatId, a primeira e a última linha, o fluxo da
+    última linha e quantas linhas deixou. Sem texto."""
+
+    chat_id: str
+    inicio: datetime
+    fim: datetime
+    fluxo: str
+    linhas: int
+
+
+class MensagemDaConversa(NamedTuple):
+    """Uma mensagem gravada pela Maria (#649), como a API devolve (#653): quem escreveu (assistido, maria ou
+    humano), o turno, a hora, o texto (None quando não há: sem chave, expirado ou nunca gravado) e o tom
+    que a Maria leu (None sem rótulo)."""
+
+    seq: int
+    turno: int
+    autor: str
+    fluxo: str
+    quando: datetime
+    texto: str | None
+    emocao: str | None = None
+    violencia: str | None = None
+
+
+AUTORES = ("assistido", "maria", "humano")
+# Como a API do release aceita (Swagger da #653): até 100 caracteres, sem /, ?, # nem espaço.
+TAMANHO_MAXIMO_DO_CHAT_ID = 100
+PROIBIDOS_NO_CHAT_ID = frozenset("/?# ")
+RELER_O_SEGREDO_S = 300.0
+PRAZO_DA_API_S = 15.0
+
+SEM_SEGREDO = (
+    f"O Visor ainda não tem o endereço e a chave da API do release (segredo {fontes.SEGREDO_DA_API_DO_RELEASE}). "
+    "Falta criar o segredo ou dar ao Visor a permissão de lê-lo (infra/painel/conversas.tf)."
+)
+NAO_GRAVADA = "Esta conversa não tem mensagens gravadas. A Maria grava as conversas do release desde 04/12; as anteriores não aparecem."
+
+
+class Acesso(NamedTuple):
+    endereco: str
+    chave: str
+
+
+class FalhaDaConversa(Exception):
+    """A conversa não veio: o texto diz o porquê, sem nada da conversa."""
+
+
+class NaoGravada(FalhaDaConversa):
+    """A API respondeu 404: a conversa não tem mensagens gravadas (anterior a 04/12). Não é falha."""
+
+
+def _ler_o_segredo_na_aws() -> str:
+    import boto3
+
+    cliente = boto3.client("secretsmanager", region_name=fontes.REGIAO_DA_API_DO_RELEASE)
+    return str(cliente.get_secret_value(SecretId=fontes.SEGREDO_DA_API_DO_RELEASE)["SecretString"])
+
+
+def acesso_de(bruto: str) -> Acesso:
+    """O JSON do segredo: {"endereco": "https://...", "chave": "..."}."""
+    try:
+        dados = json.loads(bruto)
+        endereco, chave = str(dados["endereco"]).strip().rstrip("/"), str(dados["chave"]).strip()
+    except (ValueError, KeyError, TypeError) as erro:
+        raise FalhaDaConversa(f"O segredo {fontes.SEGREDO_DA_API_DO_RELEASE} está fora do formato (endereco e chave).") from erro
+    if not endereco.startswith("https://") or not chave:
+        raise FalhaDaConversa(f"O segredo {fontes.SEGREDO_DA_API_DO_RELEASE} está incompleto (endereco com https e chave).")
+    return Acesso(endereco, chave)
+
+
+def _quando(texto: str) -> datetime:
+    """A hora da API (ISO, em UTC quando vem sem fuso), na hora de Brasília."""
+    momento = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    return (momento if momento.tzinfo else momento.replace(tzinfo=UTC)).astimezone(FUSO)
+
+
+def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
+    """As mensagens da resposta de `GET /conversas/:chatId`, em ordem de `seq`. O rótulo mostrado é o da
+    versão de prompt mais nova (o último da lista)."""
+    mensagens = []
+    for m in resposta.get("mensagens") or []:
+        rotulos = [r for r in (m.get("rotulos") or []) if isinstance(r, dict)]
+        rotulo = rotulos[-1] if rotulos else {}
+        texto = m.get("texto") if m.get("textoDisponivel", m.get("texto") is not None) else None
+        autor = str(m.get("autor") or "")
+        mensagens.append(
+            MensagemDaConversa(
+                int(m.get("seq") or 0),
+                int(m.get("turno") or 0),
+                autor if autor in AUTORES else "maria",
+                str(m.get("fluxoId") or ""),
+                _quando(str(m["criadoEm"])),
+                None if texto is None else str(texto),
+                str(rotulo["emocao"]) if rotulo.get("emocao") else None,
+                str(rotulo["violencia"]) if rotulo.get("violencia") else None,
+            )
+        )
+    return sorted(mensagens, key=lambda m: (m.seq, m.turno))
+
+
+class LeitorDeConversas:
+    """Lê uma conversa na API do release. `pedir` recebe o endereço completo e a chave e devolve
+    (status, corpo); nos testes, entra um falso."""
+
+    def __init__(
+        self,
+        ler_segredo: Callable[[], str] = _ler_o_segredo_na_aws,
+        pedir: Callable[[str, str], tuple[int, bytes]] | None = None,
+        relogio: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._ler_segredo = ler_segredo
+        self._pedir = pedir or _pedir_na_api
+        self._relogio = relogio
+        self._trava = threading.Lock()
+        self._acesso: tuple[float, Acesso] | None = None
+
+    def _acesso_agora(self) -> Acesso:
+        with self._trava:
+            if self._acesso is None or self._relogio() - self._acesso[0] >= RELER_O_SEGREDO_S:
+                try:
+                    bruto = self._ler_segredo()
+                except FalhaDaConversa:
+                    raise
+                except Exception as erro:  # noqa: BLE001  (sem o segredo ou sem permissão: o motivo é o mesmo para a tela)
+                    registro.warning("Conversas: não li o segredo da API do release (%s)", type(erro).__name__)
+                    raise FalhaDaConversa(SEM_SEGREDO) from erro
+                self._acesso = (self._relogio(), acesso_de(bruto))
+            return self._acesso[1]
+
+    def ler(self, chat_id: str) -> list[MensagemDaConversa]:
+        chat_id = chat_id.strip()
+        if not chat_id or len(chat_id) > TAMANHO_MAXIMO_DO_CHAT_ID or PROIBIDOS_NO_CHAT_ID & set(chat_id):
+            raise FalhaDaConversa("Esse chatId não é válido.")
+        acesso = self._acesso_agora()
+        endereco = f"{acesso.endereco}/conversas/{urllib.parse.quote(chat_id, safe='')}"
+        try:
+            status, corpo = self._pedir(endereco, acesso.chave)
+        except (OSError, TimeoutError) as erro:
+            registro.warning("Conversas: a API do release não respondeu (%s)", type(erro).__name__)
+            raise FalhaDaConversa("A API do release não respondeu. Tente de novo em alguns minutos.") from erro
+        if status == 404:
+            raise NaoGravada(NAO_GRAVADA)
+        if status == 401:
+            with self._trava:
+                self._acesso = None
+            raise FalhaDaConversa(f"A API do release recusou a chave do segredo {fontes.SEGREDO_DA_API_DO_RELEASE}.")
+        if status != 200:
+            registro.warning("Conversas: a API do release respondeu %s", status)
+            raise FalhaDaConversa(f"A API do release respondeu {status}. Tente de novo em alguns minutos.")
+        try:
+            return mensagens_de(json.loads(corpo))
+        except (ValueError, KeyError, TypeError) as erro:
+            registro.warning("Conversas: resposta da API fora do formato (%s)", type(erro).__name__)
+            raise FalhaDaConversa("A resposta da API do release veio num formato que o Visor não conhece.") from erro
+
+
+def _pedir_na_api(endereco: str, chave: str) -> tuple[int, bytes]:
+    pedido = urllib.request.Request(endereco, headers={"Authorization": f"Bearer {chave}", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=PRAZO_DA_API_S) as resposta:
+            return int(resposta.status), resposta.read()
+    except urllib.error.HTTPError as erro:
+        return int(erro.code), b""
+
+
+# ── A conversa simulada ──────────────────────────────────────────────────────
+
+# Texto inventado, para conferir o desenho sem dado de ninguém.
+_SIMULADA: tuple[tuple[str, str, str | None, str | None], ...] = (
+    ("maria", "Olá! Sou a Maria, da Defensoria Pública. Sobre o que você quer falar?", None, None),
+    ("assistido", "Meu irmão foi preso ontem e ninguém da família sabe para onde levaram ele.", "ansioso", "nenhuma"),
+    ("maria", "Entendi. Vou te ajudar a saber onde ele está. Você tem o RG dele?", None, None),
+    ("assistido", "Tenho sim, mas estou com muito medo do que pode acontecer.", "vulneravel", "possivel"),
+    ("maria", "Obrigada por me contar. Me envie o RG dele, só os números.", None, None),
+    ("assistido", "[número]", None, None),
+    ("maria", "Não achei o processo pelo RG. Vou passar a conversa para o atendimento humano.", None, None),
+    ("humano", "Oi, aqui é da Defensoria. Já estou vendo o caso do seu irmão.", None, None),
+)
+
+
+def conversa_simulada(chat_id: str, agora: datetime) -> list[MensagemDaConversa]:
+    inicio = agora - timedelta(minutes=40)
+    mensagens = []
+    for i, (autor, texto, emocao, violencia) in enumerate(_SIMULADA):
+        turno = (i + 1) // 2
+        sem_texto = i == 5
+        mensagens.append(
+            MensagemDaConversa(
+                i + 1,
+                turno,
+                autor,
+                "3df874f2-675a-4c43-9ec7-480f7c702f50",
+                inicio + timedelta(minutes=3 * i),
+                None if sem_texto else texto,
+                emocao,
+                violencia,
+            )
+        )
+    return mensagens
+
+
+# ── Para a tela ──────────────────────────────────────────────────────────────
+
+_LEITOR: LeitorDeConversas | None = None
+_TRAVA = threading.Lock()
+
+
+def _leitor() -> LeitorDeConversas:
+    global _LEITOR
+    with _TRAVA:
+        if _LEITOR is None:
+            _LEITOR = LeitorDeConversas()
+        return _LEITOR
+
+
+GUARDAR_A_LISTA_S = 60.0
+ESPERA_DA_LISTA_S = 30.0
+CONSULTA_DA_LISTA = (
+    "filter ispresent(chatId) | stats count(*) as linhas, min(@timestamp) as inicio, max(@timestamp) as fim, "
+    f"latest(fluxoId) as fluxo by chatId | sort fim desc | limit {fontes.CONVERSAS_NA_LISTA}"
+)
+
+
+def _instante(texto: str) -> datetime:
+    """A hora do Logs Insights ("2026-12-04 20:03:53.725", em UTC), na hora de Brasília."""
+    return datetime.strptime(texto[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC).astimezone(FUSO)
+
+
+def conversas_das_linhas(linhas: list[dict[str, str]]) -> list[ConversaRecente]:
+    conversas = [
+        ConversaRecente(linha["chatId"], _instante(linha["inicio"]), _instante(linha["fim"]), linha.get("fluxo") or "", int(float(linha.get("linhas") or 0)))
+        for linha in linhas
+        if linha.get("chatId") and linha.get("inicio") and linha.get("fim")
+    ]
+    return sorted(conversas, key=lambda c: c.fim, reverse=True)
+
+
+def _consultar_os_logs_do_release(inicio: datetime, fim: datetime, consulta: str = CONSULTA_DA_LISTA) -> list[dict[str, str]]:
+    import boto3
+
+    logs = boto3.client("logs", region_name=fontes.REGIAO[Ambiente.RELEASE])
+    qid = logs.start_query(logGroupNames=[fontes.GRUPO_RELEASE], startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=consulta)[
+        "queryId"
+    ]
+    prazo, espera = time.monotonic() + ESPERA_DA_LISTA_S, 0.5
+    while time.monotonic() < prazo:
+        resposta = logs.get_query_results(queryId=qid)
+        if resposta["status"] == "Complete":
+            return [{c["field"]: c["value"] for c in linha if c["field"] != "@ptr"} for linha in resposta["results"]]
+        if resposta["status"] in ("Failed", "Cancelled", "Timeout"):
+            raise RuntimeError("consulta falhou")
+        time.sleep(espera)
+        espera = min(espera * 1.5, 3.0)
+    raise TimeoutError("consulta passou do prazo")
+
+
+def conversas_simuladas(agora: datetime) -> list[ConversaRecente]:
+    # Conversas inventadas: o chatId diz que é simulado, e o texto também é inventado.
+    fluxos = ("3df874f2-675a-4c43-9ec7-480f7c702f50", "cabb2495-4e12-4f4a-9956-3d20649059bc", "", "84433c84-4776-4b05-a5a0-af8012d8eced")
+    return [
+        ConversaRecente(
+            f"simulado{i + 1:02d}",
+            agora - timedelta(hours=3 * i + 1, minutes=7),
+            agora - timedelta(hours=3 * i, minutes=40),
+            fluxos[i % len(fluxos)],
+            6 + (i * 5) % 11,
+        )
+        for i in range(8)
+    ]
+
+
+_LISTA_GUARDADA: tuple[float, Leitura[list[ConversaRecente]]] | None = None
+
+
+def ler_conversas_recentes(consultar: Callable[[datetime, datetime], list[dict[str, str]]] | None = None) -> Leitura[list[ConversaRecente]]:
+    """As conversas recentes do release, só em memória, por 1 minuto. A falha não fica guardada."""
+    global _LISTA_GUARDADA
+    agora = datetime.now(FUSO)
+    fonte = fontes.fonte_conversas_recentes()
+    if fonte_simulada_ligada():
+        return Leitura(conversas_simuladas(agora), Estado.OK, fonte, agora)
+    with _TRAVA:
+        if consultar is None and _LISTA_GUARDADA is not None and time.monotonic() - _LISTA_GUARDADA[0] < GUARDAR_A_LISTA_S:
+            return _LISTA_GUARDADA[1]
+    try:
+        linhas = (consultar or _consultar_os_logs_do_release)(agora - timedelta(days=fontes.DIAS_DAS_CONVERSAS), agora)
+    except Exception as erro:  # noqa: BLE001  (sem permissão, sem credencial ou sem resposta: a tela diz e segue)
+        registro.warning("Conversas: não li a lista do release (%s)", type(erro).__name__)
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release não responderam agora. Tente de novo em alguns minutos.")
+    conversas = conversas_das_linhas(linhas)
+    leitura = Leitura(conversas or None, Estado.OK if conversas else Estado.VAZIO, fonte, agora)
+    with _TRAVA:
+        _LISTA_GUARDADA = (time.monotonic(), leitura)
+    return leitura
+
+
+# O que o classificador da Maria deixou nos logs do release (sentimento.py, #649): só as falhas viram linha
+# (sentimento_nao_classificou e sentimento_saida_invalida); o rótulo bom vai para o banco, e a tela o lê pela API.
+CONSULTA_DO_TOM = "filter evento like /^sentimento_/ | stats count(*) as n by evento"
+EVENTOS_DO_TOM = {"sentimento_nao_classificou": "não classificou (falha ou prazo)", "sentimento_saida_invalida": "saída fora do formato"}
+_EVENTOS_GUARDADOS: tuple[float, Leitura[dict[str, int]]] | None = None
+
+
+def ler_eventos_do_tom(consultar: Callable[[datetime, datetime, str], list[dict[str, str]]] | None = None) -> Leitura[dict[str, int]]:
+    """As falhas do classificador da Maria nos logs do release, nos últimos dias, por evento. 5 minutos na memória."""
+    global _EVENTOS_GUARDADOS
+    agora = datetime.now(FUSO)
+    fonte = fontes.fonte_eventos_do_tom()
+    if fonte_simulada_ligada():
+        return Leitura({"sentimento_nao_classificou": 0, "sentimento_saida_invalida": 0}, Estado.OK, fonte, agora)
+    with _TRAVA:
+        if consultar is None and _EVENTOS_GUARDADOS is not None and time.monotonic() - _EVENTOS_GUARDADOS[0] < 300:
+            return _EVENTOS_GUARDADOS[1]
+    try:
+        chamar = consultar or _consultar_os_logs_do_release
+        linhas = chamar(agora - timedelta(days=fontes.DIAS_DAS_CONVERSAS), agora, CONSULTA_DO_TOM)
+    except Exception as erro:  # noqa: BLE001
+        registro.warning("Análise do tom: não li os eventos do classificador (%s)", type(erro).__name__)
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release não responderam agora.")
+    contagem = {evento: 0 for evento in EVENTOS_DO_TOM}
+    for linha in linhas:
+        if linha.get("evento") in contagem:
+            contagem[linha["evento"]] = int(float(linha.get("n") or 0))
+    leitura = Leitura(contagem, Estado.OK, fonte, agora)
+    with _TRAVA:
+        _EVENTOS_GUARDADOS = (time.monotonic(), leitura)
+    return leitura
+
+
+def ler_conversa(chat_id: str) -> Leitura[list[MensagemDaConversa]]:
+    """A conversa, como `Leitura` (para a nota de fonte da tela), lida na hora e nunca guardada."""
+    agora = datetime.now(FUSO)
+    fonte = fontes.fonte_conversa()
+    if fonte_simulada_ligada():
+        return Leitura(conversa_simulada(chat_id, agora), Estado.OK, fonte, agora)
+    try:
+        mensagens = _leitor().ler(chat_id)
+    except NaoGravada:
+        return Leitura(None, Estado.VAZIO, fonte, agora, NAO_GRAVADA)
+    except FalhaDaConversa as erro:
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, str(erro))
+    if not mensagens:
+        return Leitura(None, Estado.VAZIO, fonte, agora, NAO_GRAVADA)
+    return Leitura(mensagens, Estado.OK, fonte, agora)

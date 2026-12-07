@@ -733,6 +733,51 @@ def fonte_publicacoes_da_maria() -> Fonte:
     )
 
 
+# A tela Conversas (07/12, #649 e #653 da Maria): a conversa inteira, como a Maria gravou. Só o release grava e
+# devolve o texto (LER_HISTORICO); a produção espera as decisões de LGPD da #649. O endereço e a chave da API do
+# release ficam neste segredo, como JSON {"endereco": "https://...", "chave": "..."}, preenchido fora do git.
+SEGREDO_DA_API_DO_RELEASE = "visor-maria/api-do-release"
+REGIAO_DA_API_DO_RELEASE = "sa-east-1"
+DIAS_DAS_CONVERSAS = 7
+CONVERSAS_NA_LISTA = 30
+
+
+def fonte_conversas_recentes() -> Fonte:
+    return Fonte(
+        curto="logs do release",
+        nome=f"As conversas do release nos últimos {DIAS_DAS_CONVERSAS} dias: o chatId, a primeira e a última linha e o fluxo",
+        identificador=f"{GRUPO_RELEASE}, linhas com chatId, agrupadas por chatId (as {CONVERSAS_NA_LISTA} mais recentes)",
+        atraso="segundos",
+    )
+
+
+def fonte_eventos_do_tom() -> Fonte:
+    return Fonte(
+        curto="logs do release",
+        nome=f"As falhas do classificador de tom da Maria no release, nos últimos {DIAS_DAS_CONVERSAS} dias",
+        identificador=f"{GRUPO_RELEASE}, eventos sentimento_nao_classificou e sentimento_saida_invalida",
+        atraso="segundos",
+    )
+
+
+def fonte_classificador() -> Fonte:
+    return Fonte(
+        curto="Bedrock em São Paulo",
+        nome="O classificador de tom da Maria rodado pelo Visor, sob pedido: o rótulo de cada mensagem, os tokens e o tempo",
+        identificador="Bedrock Converse, qwen.qwen3-32b-v1:0, sa-east-1, prompt v1 de src/maria/ia/sentimento.py (#649); nada é gravado",
+        atraso="na hora",
+    )
+
+
+def fonte_conversa() -> Fonte:
+    return Fonte(
+        curto="API do release",
+        nome="A conversa inteira, como a Maria gravou: quem escreveu cada mensagem, o texto e o tom que a Maria leu",
+        identificador=f"GET /conversas/:chatId do release (LER_HISTORICO), com a chave do segredo {SEGREDO_DA_API_DO_RELEASE}; lida na hora, nunca guardada",
+        atraso="na hora",
+    )
+
+
 def fonte_versoes() -> Fonte:
     return Fonte(
         curto="GitHub",

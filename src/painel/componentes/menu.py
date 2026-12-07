@@ -45,6 +45,8 @@ TECNICA = (
     ("QA", "QA", "certo"),
     ("Versões e publicações", "Versões e publicações", "ramo"),
     ("Acessos e mudanças", "Acessos e mudanças", "escudo"),
+    # 07/12, sem desenho no canvas: a conversa inteira de cada atendimento do release, só para a administração.
+    ("Conversas", "Conversas", "conversa"),
 )
 # A tela de entrada, que o seletor de aplicação no topo do menu abre. Desde 01/12, a marca
 # VISOR (e "Visor Maria", no topo do celular) também volta para ela, de qualquer tela.

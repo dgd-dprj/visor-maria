@@ -38,6 +38,7 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 # A Conectores de IA do canvas (03/12) só usa o período, na coluna das chamadas de cada ferramenta.
 # A Acessos e mudanças do canvas (04/12) só escolhe o mês das mudanças, o papel e a aplicação.
 # A Versões e publicações do canvas (04/12) tem o próprio dia: as colunas do mês, clicáveis.
+# A Conversas (07/12) escolhe uma conversa, não um período: a lista é dos últimos 7 dias do release.
 COM_FILTRO_DE_DIA = [
     nome
     for nome, _, _ in TELAS
@@ -52,6 +53,7 @@ COM_FILTRO_DE_DIA = [
         "Conectores de IA",
         "Acessos e mudanças",
         "Versões e publicações",
+        "Conversas",
     )
 ]
 # A Visão geral do canvas não tem gráfico (01/12): o dia chega pelo período ou pelo link com ?dia=.

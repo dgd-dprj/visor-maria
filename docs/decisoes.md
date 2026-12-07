@@ -2,6 +2,61 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-07: a tela Conversas, a exceção à regra 4, só para a administração
+
+**Decisão (Nicole).** O Visor mostra a conversa inteira de um atendimento, como a Maria grava desde 04/12
+(maria-langgraph-pp #649 e #653): a pessoa atendida, a Maria e o atendimento humano, cada um com o seu
+balão, e o tom que a Maria leu. É a primeira tela que identifica uma conversa, contra a regra 4 de
+10/11 ("nunca identificar a conversa"). A regra continua valendo para todo o resto do Visor.
+
+**Como a exceção fica fechada.**
+
+- Só a administração (a lista `/visor-maria/emails-administracao`) vê a lista e o texto. A tela confere a
+  cada pedido, não só ao abrir. Sem a lista, ninguém com login vê. A administração, pedido de 07/12: o
+  Ícaro, a Nicole e a Marcelle (os emails ficam só no Parameter Store e no `*.auto.tfvars` local).
+- A tela segue o contrato da rota no Swagger do release (#653): chatId de até 100 caracteres, sem `/`,
+  `?`, `#` nem espaço; o tom só vem com `CLASSIFICAR_TOM` ligado, desligado no release em 07/12, e a
+  tela diz isso; a mensagem do atendimento humano ainda não é gravada.
+- Cada abertura grava `visor_quem evento=conversa_aberta`, com o email e o chatId, no log do Visor.
+- Nada da conversa passa pelo modelo (`dados/modelo.py`, cujo teste proíbe chatId e texto) nem pelo
+  cache em disco: tudo fica em `dados/conversas.py`. A lista das recentes (chatId, hora e fluxo, dos logs
+  do release) fica 1 minuto na memória; o texto é lido na API a cada abertura e não fica guardado.
+- Só o release, que é onde a Maria grava e devolve o texto (`LER_HISTORICO`). A produção espera as
+  decisões de LGPD da #649 (retenção, quem lê, base legal e RIPD com o encarregado da DPRJ).
+
+**Sem desenho no canvas.** A tela segue o padrão das outras e entrou no fim do menu da Técnica.
+
+**O classificador de tom na tela (pedido de 07/12, "para ver como ele se comporta").** Um botão roda o
+classificador da Maria (#649: o mesmo prompt v1, o `qwen.qwen3-32b-v1:0` em São Paulo, temperatura 0, uma
+mensagem por vez, sem email nem números longos) nas mensagens da pessoa atendida da conversa aberta. O
+rótulo aparece ao lado do tom gravado, com a saída crua do modelo; nada é gravado, e o log guarda
+`conversa_classificada` com o email e o chatId. Custo medido em 07/12, com uma chamada de texto inventado:
+224 tokens de entrada e 3 de saída por mensagem, cerca de 1 segundo. Na mesma chamada, um irmão preso, com
+medo, saiu como "relata violência" (V2): o tipo de erro que a tela serve para mostrar. O prompt é uma cópia
+de `src/maria/ia/sentimento.py`: se mudar lá, muda aqui (`dados/classificador.py`, `VERSAO_PROMPT`).
+
+**A Análise do tom (`/conversas/tom`, pedido de 07/12: "a análise de sentimento não está completa, mas
+podemos puxar para já rodar; quando estiver completa, mexer mais").** Uma tela dentro de Conversas, só
+para a administração, com três partes: o que a Maria já fez (o tom gravado nas conversas e as falhas do
+classificador nos logs do release), rodar o classificador em todas as conversas recentes do release (3 por
+volta do relógio da tela, com gráficos da emoção e da violência, uma tabela por fluxo e outra por conversa)
+e um chat de teste, com exemplos inventados. O navegador guarda só os rótulos, na aba; o Visor não grava
+nada. Os gráficos usam uma cor só para a emoção e as cores de estado, com o nome escrito, para a violência,
+sem paleta de categorias. Uma chamada real de conferência, com frase inventada: "A1", 953 ms, 221 tokens.
+
+**O histórico organizado.** A lista fica por dia, com filtro por fluxo e a duração; a conversa abre com o
+resumo (começo, duração, rodadas, mensagens de cada um, fluxos), em balões por rodada ou em tabela, e fecha
+pelo botão Fechar conversa.
+
+**O que depende de fora.** O segredo `visor-maria/api-do-release` (o endereço e a chave da API do
+release) e a permissão de o Visor lê-lo (`infra/painel/conversas.tf`). Para não depender do Ícaro a
+cada mudança no Visor, `governanca.tf` cria a política `visor-maria-terraform`: o Ícaro aplica uma vez e
+a anexa ao usuário da Nicole, e daí em diante ela aplica o Terraform do Visor. A política nega anexar
+política gerenciada e criar ou mudar política de IAM, para ninguém aumentar a própria permissão.
+
+**Custo.** O Logs Insights cobra pelo que varre: a lista lê 7 dias dos logs do release, no máximo uma vez
+por minuto por processo, e o release tem pouco movimento.
+
 ## 2026-12-04: o Visor sai da conta depois de 30 minutos sem uso
 
 **Decisão (Nicole).** Quem deixa o Visor aberto sem mexer sai da conta sozinho, para não voltar depois
