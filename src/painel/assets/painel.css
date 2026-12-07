@@ -3249,3 +3249,15 @@ span.sis-zona { cursor: default; }
   .cnv-itens { max-height: 320px; }
   .cnv-balao { max-width: 92%; }
 }
+/* ── Todas as mudanças (MudancasHistorico.dc.html, 07/12) ─────────── */
+.gov-acoes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.tmud-cabecalho-direita { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.tmud-filtros { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+.tmud-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tmud-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; color: #55605a; }
+.tmud-tabela { min-width: 820px; }
+.tmud-app { font-weight: 700; }
+.tmud-quem { font-weight: 600; white-space: nowrap; }
+.tmud-onde { color: #55605a; white-space: nowrap; }
+.tmud-tabela code { font-family: var(--fonte-mono); font-size: 12px; background: #f5f4e9; border-radius: 6px; padding: 1px 5px; }
+.tmud-quadro { gap: 14px; }
