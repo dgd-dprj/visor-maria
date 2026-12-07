@@ -18,6 +18,30 @@ from painel.dados.modelo import Estado, Leitura, MudancaNaAplicacao, MudancaNaCo
 # O prefixo dos títulos dos pedidos: ":rocket: release:", ":sparkles: feat:", "fix:".
 PREFIXO_DO_TITULO = re.compile(r"^((:[a-z_]+:\s*)+)?([a-z]+(\([^)]*\))?!?:\s*)?", re.IGNORECASE)
 
+GITMOJI = re.compile(r"^(:[a-z_]+:\s*)+")
+# O tipo do commit no começo do título ("release:", "feat(api):", "fix:").
+TIPO = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*", re.IGNORECASE)
+# A promoção de um ramo para outro, como o Ícaro escreve: o que entrou vem entre parênteses ou depois de ":".
+PROMOCAO = re.compile(
+    r"^(?:promove|promover|promoção)\b.*?\bpara\s+(?:a\s+)?(?:staging|main|produção)\s*(?:\((?P<entre>.*)\)|:\s*(?P<depois>.*))?$",
+    re.IGNORECASE,
+)
+NUMERO_DE_ISSUE = re.compile(r"\s*\(#\d+\)")
+PROMOCAO_SEM_DESCRICAO = "Promoção da staging para a produção"
+
+
+def titulo_curto(titulo: str) -> str:
+    """O título como se lê, como no desenho (PublicacoesHistorico.dc.html): sem o emoji, sem o tipo do commit,
+    sem "Promove staging para main" (fica o que entrou), sem os números de issue e sem hífen (regra de texto)."""
+    texto = TIPO.sub("", GITMOJI.sub("", titulo).strip()).strip()
+    promocao = PROMOCAO.match(texto)
+    if promocao:
+        texto = (promocao.group("entre") or promocao.group("depois") or "").strip() or PROMOCAO_SEM_DESCRICAO
+    texto = NUMERO_DE_ISSUE.sub("", texto).strip()
+    texto = texto[:1].upper() + texto[1:]
+    # "e-mail" vira "email" (a forma do Visor), e não "e mail".
+    return sem_hifen(re.sub(r"\b([eE])-mail", r"\1mail", texto)).strip()
+
 
 class Mudanca(NamedTuple):
     quando: datetime
@@ -81,7 +105,7 @@ def _ok[T](leitura: Leitura[T] | None) -> T | None:
 def mudancas_de(pedidos: Leitura[list[MudancaNaAplicacao]] | None, conta: Leitura[list[MudancaNaConta]] | None) -> list[Mudanca]:
     """As do mês, das duas fontes, da mais nova para a mais velha."""
     linhas = [
-        Mudanca(p.quando, p.aplicacao, [f"{titulo_do_pedido(p.titulo)} (#{p.numero})"], fontes.NOMES_NO_GITHUB.get(p.quem, p.quem), "GitHub")
+        Mudanca(p.quando, p.aplicacao, [f"{titulo_curto(p.titulo)} (#{p.numero})"], fontes.NOMES_NO_GITHUB.get(p.quem, p.quem), "GitHub")
         for p in _ok(pedidos) or []
     ]
     linhas += [
