@@ -685,7 +685,7 @@ OBSERVATORIO = Tela(
 QA = Tela(
     chave="/qa",
     nome="QA",
-    onde_fica="No menu, na visão Técnica (botão Técnica no topo do menu), o item QA.",
+    onde_fica="Desde 07/12, o item QA do menu da Técnica está como em breve, até ganhar o desenho novo; a tela antiga abre pelo endereço /qa.",
     em_uma_frase=("Mostra se as conferências feitas antes da produção estão pegando defeitos, o que falta acertar e quanto cada rodada gastou de IA."),
     para_quem=(
         "A equipe técnica, para acertar os defeitos antes de uma mudança chegar a quem procura a Defensoria. A gestão, para ver "

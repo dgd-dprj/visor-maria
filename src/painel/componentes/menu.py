@@ -44,6 +44,8 @@ TECNICA = (
     ("Conectores de IA", "Conectores de IA", "elo"),
     ("QA", "QA", "certo"),
     ("Versões e publicações", "Versões e publicações", "ramo"),
+    # 07/12: o histórico ganhou item próprio (pedido da Nicole); o desenho só o abria pelo botão Histórico completo.
+    ("Histórico de publicações", "Histórico de publicações", "calendario"),
     ("Acessos e mudanças", "Acessos e mudanças", "escudo"),
     # 07/12, sem desenho no canvas: a conversa inteira de cada atendimento do release, só para a administração.
     ("Conversas", "Conversas", "conversa"),
@@ -58,6 +60,8 @@ EM_BREVE = frozenset(
         # Pedido de 30/11: as duas ficam no menu, mas como "em breve", até virarem telas do canvas.
         "Atendimento",
         "Relatório do dia",
+        # 07/12: o QA volta a "em breve" até ganhar o desenho no canvas (pedido da Nicole).
+        "QA",
         # Conectores de IA saiu daqui em 03/12, com a tela do canvas (pages/conectores.py), e Acessos e
         # mudanças em 04/12 (pages/acessos.py).
     }
