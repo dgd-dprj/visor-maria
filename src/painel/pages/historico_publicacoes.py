@@ -13,7 +13,6 @@ A tela fica dentro de Versões e publicações (/versoes/historico): o menu acen
 from __future__ import annotations
 
 import calendar
-import re
 from concurrent.futures import Future
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -25,7 +24,8 @@ from dash.exceptions import PreventUpdate
 
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
 from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
-from painel.componentes.formato import MESES, hora_curta, numero, sem_hifen
+from painel.componentes.formato import MESES, hora_curta, numero
+from painel.componentes.mudancas import titulo_curto
 from painel.dados import obter_fonte
 from painel.dados.fontes import NOMES_NO_GITHUB, REPOSITORIOS
 from painel.dados.modelo import FUSO, Ambiente, Estado, IncidenteDeCredencial, Leitura, PublicacaoNoMes
@@ -42,29 +42,8 @@ REPOSITORIO = REPOSITORIOS["Maria"]
 MESES_NOS_CARTOES = 4
 SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 RESULTADOS = (("todas", "Todas"), ("ok", "Deram certo"), ("falha", "Com erro"))
-GITMOJI = re.compile(r"^(:[a-z_]+:\s*)+")
-# O tipo do commit no começo do título ("release:", "feat(api):", "fix:").
-TIPO = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*", re.IGNORECASE)
-# A promoção de um ramo para outro, como o Ícaro escreve: o que entrou vem entre parênteses ou depois de ":".
-PROMOCAO = re.compile(
-    r"^(?:promove|promover|promoção)\b.*?\bpara\s+(?:a\s+)?(?:staging|main|produção)\s*(?:\((?P<entre>.*)\)|:\s*(?P<depois>.*))?$",
-    re.IGNORECASE,
-)
-NUMERO_DE_ISSUE = re.compile(r"\s*\(#\d+\)")
-PROMOCAO_SEM_DESCRICAO = "Promoção da staging para a produção"
-
-
-def limpar(titulo: str) -> str:
-    """O título como se lê, como no desenho (PublicacoesHistorico.dc.html): sem o emoji, sem o tipo do commit,
-    sem "Promove staging para main" (fica o que entrou), sem os números de issue e sem hífen (regra de texto)."""
-    texto = TIPO.sub("", GITMOJI.sub("", titulo).strip()).strip()
-    promocao = PROMOCAO.match(texto)
-    if promocao:
-        texto = (promocao.group("entre") or promocao.group("depois") or "").strip() or PROMOCAO_SEM_DESCRICAO
-    texto = NUMERO_DE_ISSUE.sub("", texto).strip()
-    texto = texto[:1].upper() + texto[1:]
-    # "e-mail" vira "email" (a forma do Visor), e não "e mail".
-    return sem_hifen(re.sub(r"\b([eE])-mail", r"\1mail", texto)).strip()
+# A limpeza do título é comum ao Histórico e a Todas as mudanças (componentes/mudancas.py).
+limpar = titulo_curto
 
 
 def _nome_do_mes(mes: date) -> str:

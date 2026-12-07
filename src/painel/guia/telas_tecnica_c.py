@@ -1077,7 +1077,46 @@ ANALISE_DO_TOM = Tela(
     apelidos=("análise de sentimento", "sentimento", "simulador", "chat de teste", "classificador"),
 )
 
-TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS, ANALISE_DO_TOM)
+# ── Todas as mudanças ────────────────────────────────────────────────────────
+
+TODAS_AS_MUDANCAS = Tela(
+    chave="/acessos/mudancas",
+    nome="Todas as mudanças",
+    onde_fica="Em Acessos e mudanças, o botão Todas as mudanças, ao lado do mês de O que mudou. A volta é o link Acessos e mudanças, no alto.",
+    em_uma_frase="Mostra tudo o que mudou em cada aplicação no mês, com quem fez e onde ficou registrado.",
+    para_quem="Só para a administração, como diz o alto da tela.",
+    quando_usar="Quando a mudança procurada não está entre as 8 mais recentes de Acessos e mudanças, ou para ver um mês inteiro.",
+    quadros=(
+        Quadro(
+            nome="Meses",
+            mostra="O mês anterior e o corrente, cada um com quantas mudanças houve e quem fez.",
+            como_ler="Clicar num mês escolhe aquele mês, como o calendário do alto. O mês escolhido fica em verde.",
+            de_onde="Do GitHub e do CloudTrail, como a tabela.",
+        ),
+        Quadro(
+            nome="Mudanças do mês",
+            mostra="A tabela: dia, hora, aplicação, o que mudou, quem fez e onde ficou registrado (GitHub, CloudTrail ou GitHub Actions).",
+            como_ler="Os botões de aplicação e de quem fez filtram a tabela. Nunca aparece o valor de segredo ou de parâmetro, só o nome.",
+            de_onde="Dos pedidos que entraram na main no GitHub e das mudanças na conta da AWS pelo CloudTrail, que guarda 90 dias.",
+            por_dentro="componentes/mudancas.py, mudancas_de(): fonte.pedidos_do_mes(mês) e fonte.mudancas_na_conta(mês); o mês que passou fica guardado.",
+        ),
+    ),
+    tarefas=(
+        Tarefa("Achar quem mudou uma permissão", ("Escolha o mês.", "Clique em Conta ou na aplicação, e procure na tabela.")),
+        Tarefa("Ver só o que uma pessoa mudou", ("Clique no nome dela, em Quem fez.", "Para voltar, clique em Todos.")),
+    ),
+    perguntas=(
+        Pergunta("Por que um mês antigo não mostra mudanças na conta?", "O CloudTrail guarda 90 dias. Os pedidos do GitHub continuam aparecendo."),
+        Pergunta("Aparece a senha ou o token que mudou?", "Não. O CloudTrail não guarda o valor, e o Visor mostra só o nome do segredo ou do parâmetro."),
+        Pergunta("O que quer dizer GitHub Actions em Onde?", "A mudança foi feita por uma rotina automática, como a renovação da credencial do Verde."),
+    ),
+    termos=("cloudtrail", "pull_request", "github_actions", "segredo", "parameter_store", "papel"),
+    cuidados=("Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",),
+    codigo="src/painel/pages/todas_as_mudancas.py (ler, filtradas, pessoas, _cartoes, _tabela, Escolha) e src/painel/componentes/mudancas.py.",
+    apelidos=("todas as mudanças", "histórico de mudanças", "auditoria completa"),
+)
+
+TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS, ANALISE_DO_TOM, TODAS_AS_MUDANCAS)
 
 TERMOS: dict[str, Termo] = {
     "skill": Termo(

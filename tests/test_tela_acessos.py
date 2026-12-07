@@ -12,6 +12,7 @@ import pytest
 from flask import Flask
 
 from painel import login
+from painel.componentes import mudancas as mudancas_comum
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import FUSO, MudancaNaConta
 from painel.pages import acessos
@@ -100,22 +101,22 @@ def test_o_mes_do_calendario(texto: str | None, mes: date) -> None:
     [("visor-maria-painel", "Visor"), ("maria-langgraph-pp-prod/app", "Maria"), ("coilab-web", "CoiLab"), ("AmazonBedrockS3Policy", "Conta")],
 )
 def test_a_aplicacao_pelo_nome_do_recurso(recurso: str, app: str) -> None:
-    assert acessos.aplicacao_de(recurso) == app
+    assert mudancas_comum.aplicacao_de(recurso) == app
 
 
 def test_o_titulo_do_pedido_sai_sem_emoji_nem_tipo() -> None:
-    assert acessos.titulo_do_pedido(":rocket: release: Promove staging para main") == "Promove staging para main"
-    assert acessos.titulo_do_pedido("fix(login): sessão de 8 horas") == "Sessão de 8 horas"
-    assert acessos.titulo_do_pedido("Tela Custos no layout novo") == "Tela Custos no layout novo"
+    assert mudancas_comum.titulo_do_pedido(":rocket: release: Promove staging para main") == "Promove staging para main"
+    assert mudancas_comum.titulo_do_pedido("fix(login): sessão de 8 horas") == "Sessão de 8 horas"
+    assert mudancas_comum.titulo_do_pedido("Tela Custos no layout novo") == "Tela Custos no layout novo"
 
 
 def test_a_mudanca_da_conta_nunca_mostra_valor_e_diz_a_rotina() -> None:
     gravado = MudancaNaConta(AGORA, "PutSecretValue", "maria-langgraph-pp-prod/app", "", "Ícaro", False)
-    assert " ".join(_textos(acessos.texto_da_conta(gravado))) == "Segredo  maria-langgraph-pp-prod/app  gravado"
+    assert " ".join(_textos(mudancas_comum.texto_da_conta(gravado))) == "Segredo  maria-langgraph-pp-prod/app  gravado"
     rotina = MudancaNaConta(AGORA, "PutSecretValue", "maria-langgraph-pp-prod/app", "", "rotina automática", True)
-    assert "renovada pela rotina" in " ".join(_textos(acessos.texto_da_conta(rotina)))
+    assert "renovada pela rotina" in " ".join(_textos(mudancas_comum.texto_da_conta(rotina)))
     permissao = MudancaNaConta(AGORA, "PutRolePolicy", "visor-maria-painel", "conector-de-ia", "Ícaro", False)
-    assert _textos(acessos.texto_da_conta(permissao)) == ["Permissão", " ", "conector-de-ia", " gravada no papel ", "visor-maria-painel"]
+    assert _textos(mudancas_comum.texto_da_conta(permissao)) == ["Permissão", " ", "conector-de-ia", " gravada no papel ", "visor-maria-painel"]
 
 
 @pytest.mark.parametrize(

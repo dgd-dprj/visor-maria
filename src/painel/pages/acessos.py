@@ -20,7 +20,6 @@ mudanças). Clicar de novo, ou no x do filtro, tira. Trocar o mês tira a aplica
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import Future
@@ -36,7 +35,8 @@ from dash.exceptions import PreventUpdate
 from painel import conector_ia, login
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
 from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
-from painel.componentes.formato import MESES, data_curta, data_e_hora_curta, dinheiro, hora_curta, lista, numero, sem_hifen
+from painel.componentes.formato import MESES, data_curta, data_e_hora_curta, dinheiro, hora_curta, lista, numero
+from painel.componentes.mudancas import Mudanca, mudancas_de
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import (
     FUSO,
@@ -86,8 +86,6 @@ RECUSAS_NA_TABELA = 30
 # O token do GitHub perto de vencer pede atenção.
 DIAS_PARA_O_TOKEN = 15
 SERVICO_DO_COST_EXPLORER = "AWS Cost Explorer"
-# O prefixo dos títulos dos pedidos: ":rocket: release:", ":sparkles: feat:", "fix:".
-PREFIXO_DO_TITULO = re.compile(r"^((:[a-z_]+:\s*)+)?([a-z]+(\([^)]*\))?!?:\s*)?", re.IGNORECASE)
 
 
 # ── O que se escolheu ────────────────────────────────────────────────────────
@@ -267,72 +265,9 @@ def publicadas_na_maria(dados: Leituras) -> list[MudancaNaAplicacao] | None:
     return [m for m in dados.publicadas.valor or [] if m.aplicacao == "Maria" and m.quando.astimezone(FUSO).date() >= desde]
 
 
-def aplicacao_de(texto: str) -> str:
-    baixo = texto.lower()
-    if "visor" in baixo:
-        return "Visor"
-    if "maria" in baixo:
-        return "Maria"
-    if "coilab" in baixo:
-        return "CoiLab"
-    return "Conta"
-
-
-def titulo_do_pedido(titulo: str) -> str:
-    """Sem o código de emoji e o tipo do começo (":rocket: release:"), e sem hífen."""
-    limpo = sem_hifen(PREFIXO_DO_TITULO.sub("", titulo, count=1)).strip()
-    return (limpo[:1].upper() + limpo[1:]) if limpo else sem_hifen(titulo)
-
-
-def _codigo(nome: str) -> html.Code:
-    return html.Code(nome)
-
-
-def texto_da_conta(m: MudancaNaConta) -> list[Any]:
-    """A mudança da conta em palavras, com os nomes técnicos em código. Nunca o valor."""
-    r, d = _codigo(m.recurso), _codigo(m.detalhe) if m.detalhe else None
-    com = [" ", d] if d is not None else []
-    textos: dict[str, list[Any]] = {
-        "CreateRole": ["Papel ", r, " criado"],
-        "DeleteRole": ["Papel ", r, " apagado"],
-        "PutRolePolicy": ["Permissão", *com, " gravada no papel ", r],
-        "DeleteRolePolicy": ["Permissão", *com, " tirada do papel ", r],
-        "AttachRolePolicy": ["Política", *com, " ligada ao papel ", r],
-        "DetachRolePolicy": ["Política", *com, " desligada do papel ", r],
-        "PutUserPolicy": ["Permissão", *com, f" dada a {m.recurso}"],
-        "AttachUserPolicy": ["Política", *com, f" ligada a {m.recurso}"],
-        "DetachUserPolicy": ["Política", *com, f" tirada de {m.recurso}"],
-        "CreatePolicyVersion": ["Política ", r, " mudou"],
-        "CreateUserPoolClient": ["Cliente do login ", r, " criado"],
-        "UpdateUserPoolClient": ["Cliente do login ", r, " mudou"],
-        "CreateSecret": ["Segredo ", r, " criado"],
-        "PutSecretValue": ["Credencial renovada pela rotina, no segredo ", r] if m.rotina else ["Segredo ", r, " gravado"],
-        "UpdateSecret": ["Segredo ", r, " mudou"],
-        "PutParameter": ["Parâmetro ", r, " gravado"],
-        "DeleteParameter": ["Parâmetro ", r, " apagado"],
-    }
-    return textos.get(m.evento, [m.evento, " em ", r])
-
-
-class Mudanca(NamedTuple):
-    quando: datetime
-    app: str
-    texto: list[Any]
-    quem: str
-    onde: str
-
-
 def mudancas(dados: Leituras) -> list[Mudanca]:
-    """As do mês, das duas fontes, da mais nova para a mais velha."""
-    linhas = [
-        Mudanca(p.quando, p.aplicacao, [f"{titulo_do_pedido(p.titulo)} (#{p.numero})"], fontes.NOMES_NO_GITHUB.get(p.quem, p.quem), "GitHub")
-        for p in _ok(dados.pedidos) or []
-    ]
-    linhas += [
-        Mudanca(m.quando, aplicacao_de(f"{m.recurso} {m.detalhe}"), texto_da_conta(m), m.quem, "GitHub Actions" if m.rotina else "CloudTrail")
-        for m in _ok(dados.conta) or []
-    ]
-    return sorted(linhas, key=lambda m: m.quando, reverse=True)
+    """As do mês, das duas fontes, da mais nova para a mais velha (componentes/mudancas.py)."""
+    return mudancas_de(dados.pedidos, dados.conta)
 
 
 class Pessoa(NamedTuple):
@@ -742,7 +677,25 @@ def layout(**_: str) -> html.Div:
                 [html.H2("O que mudou, em todas as aplicações"), html.Span(resumo_das_mudancas(dados), id="gov-resumo", className="gov-sub")],
                 className="gov-titulo",
             ),
-            html.Div([html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, dados.mes)], className="gov-mes"),
+            html.Div(
+                [
+                    html.Div([html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, dados.mes)], className="gov-mes"),
+                    # A tabela inteira (MudancasHistorico.dc.html, 07/12), só para a administração.
+                    *(
+                        [
+                            dcc.Link(
+                                ["Todas as mudanças", icone("seguir")],
+                                href="/acessos/mudancas",
+                                className="ver-historico",
+                                title="Ver todas as mudanças do mês",
+                            )
+                        ]
+                        if ve.administracao
+                        else []
+                    ),
+                ],
+                className="gov-acoes",
+            ),
         ],
         className="gov-quadro-topo gov-topo-mudancas",
     )
