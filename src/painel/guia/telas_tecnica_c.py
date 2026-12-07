@@ -922,7 +922,66 @@ HISTORICO_DE_PUBLICACOES = Tela(
     apelidos=("histórico completo", "histórico das publicações", "publicações antigas"),
 )
 
-TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES)
+# ── Conversas ────────────────────────────────────────────────────────────────
+
+CONVERSAS = Tela(
+    chave="/conversas",
+    nome="Conversas",
+    onde_fica="No menu da Técnica, o último item, Conversas.",
+    em_uma_frase="Mostra a conversa inteira de um atendimento do release, mensagem a mensagem, com quem escreveu e o tom que a Maria leu.",
+    para_quem="Só para a administração: o texto é dado sensível, inclusive de vítimas de violência. Quem não está na lista vê só o aviso.",
+    quando_usar="Para entender um caso antes de assumir no atendimento humano, conferir um teste no release ou ver como a Maria leu o tom.",
+    quadros=(
+        Quadro(
+            nome="Conversas recentes",
+            mostra="As conversas do release dos últimos 7 dias, da mais recente: o dia e a hora, o fluxo e o começo e o fim do chatId.",
+            como_ler="Clicar numa conversa abre o texto ao lado. O campo do alto abre pelo chatId colado. A lista não tem texto.",
+            de_onde="Dos logs do release: as linhas que têm chatId, juntas por conversa.",
+            por_dentro="real.conversas_recentes(): Logs Insights no grupo do release, stats por chatId, as 30 mais recentes; guardada por 1 minuto.",
+        ),
+        Quadro(
+            nome="Conversa",
+            mostra=(
+                "As mensagens em ordem: a pessoa atendida em branco, à esquerda; a Maria em verde e o atendimento humano em dourado, à direita. "
+                "Embaixo de cada mensagem da pessoa, o tom que a Maria leu e, se houver, a violência."
+            ),
+            como_ler=(
+                "O tom só orienta: a Maria não muda o que diz por causa dele. Relato de violência aparece em vermelho e com um aviso no alto. "
+                "Texto indisponível quer dizer que o texto expirou ou não foi gravado."
+            ),
+            de_onde="Da API do release, que devolve a conversa que a Maria gravou. O texto é lido na hora e não fica no Visor.",
+            por_dentro=(
+                "dados/conversas.py, fora do cache em disco: GET /conversas/:chatId com a chave do segredo visor-maria/api-do-release. "
+                "Cada abertura grava visor_quem evento=conversa_aberta com o email e o chatId."
+            ),
+        ),
+    ),
+    tarefas=(
+        Tarefa("Ler uma conversa", ("Clique na conversa, na lista da esquerda.", "Para outra, clique em outra conversa.")),
+        Tarefa("Abrir uma conversa que não está na lista", ("Cole o chatId no campo do alto.", "Clique em Abrir.")),
+    ),
+    perguntas=(
+        Pergunta("Por que só o release?", "A produção não grava a conversa até as decisões de proteção de dados da gravação na Maria (#649)."),
+        Pergunta(
+            "Por que uma conversa abre sem mensagens?", "A Maria grava as conversas do release desde 04/12. As anteriores só existem nos logs, sem o texto."
+        ),
+        Pergunta("Quem vê que eu abri uma conversa?", "A administração, pelo log do Visor: cada abertura fica registrada com o email e o chatId."),
+        Pergunta("A mensagem do atendimento humano aparece?", "Quando a Maria passar a gravar. Hoje ela grava a pessoa atendida e a Maria."),
+    ),
+    termos=("conversa", "release", "atendimento_humano", "tom_da_ia", "log", "segredo", "papel"),
+    cuidados=(
+        "O texto é dado sensível: não copie conversas para issue, pedido, chat ou documento.",
+        "Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",
+        "Sem o segredo da API do release, a lista aparece e a conversa diz o que falta.",
+    ),
+    codigo=(
+        "src/painel/pages/conversas.py (quem_ve, abrir, _lista, _conversa, escolher, mostrar) e src/painel/dados/conversas.py "
+        "(LeitorDeConversas, mensagens_de, ler_conversa). Leitura da lista: fonte.conversas_recentes()."
+    ),
+    apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento"),
+)
+
+TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS)
 
 TERMOS: dict[str, Termo] = {
     "skill": Termo(

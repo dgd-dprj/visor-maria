@@ -3138,3 +3138,51 @@ span.sis-zona { cursor: default; }
 .hpub-data { font-family: var(--fonte-mono); font-weight: 700; color: #114e2f; white-space: nowrap; }
 .hpub-hora { font-family: var(--fonte-mono); color: #55605a; }
 .hpub-tabela .ver-res { white-space: nowrap; }
+/* ── Conversas (07/12, sem desenho no canvas: o padrão das outras telas) ─────────── */
+.cnv-corpo { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 100%; }
+.cnv-corpo > *, .cnv-par > *, .cnv-quadro > * { min-width: 0; max-width: 100%; }
+.cnv-par { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.cnv-quadro { min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.cnv-quadro h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.cnv-quadro-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cnv-sub, .cnv-nota, .cnv-vazio { font-size: 12px; color: #55605a; }
+.cnv-vazio { font-size: 13px; margin: 0; }
+.cnv-mono { font-family: var(--fonte-mono); overflow-wrap: anywhere; }
+.cnv-abrir { display: flex; flex-direction: column; gap: 6px; }
+.cnv-campo-linha { display: flex; gap: 8px; }
+.cnv-campo { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; border: 1px solid #e3e6de; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 13px; color: #1d2a24; }
+.cnv-campo:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
+.cnv-botao { min-height: 40px; border: 0; border-radius: 12px; padding: 0 16px; background: #114e2f; color: #ffffff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cnv-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; }
+.cnv-item { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid #e6e9e2; background: #ffffff; border-radius: 12px; padding: 10px 12px; font: inherit; color: #1d2a24; cursor: pointer; }
+.cnv-item:hover { border-color: #114e2f; }
+.cnv-item-escolhido { background: #e7eee9; border-color: #114e2f; }
+.cnv-item-quando { font-family: var(--fonte-mono); font-size: 12px; font-weight: 700; color: #114e2f; }
+.cnv-item-fluxo { font-size: 13px; font-weight: 600; }
+.cnv-item-chat { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; }
+.cnv-legendas { display: flex; flex-wrap: wrap; gap: 8px; }
+.cnv-legenda { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid #e6e9e2; }
+.cnv-legenda.cnv-assistido { background: #ffffff; color: #1d2a24; }
+.cnv-legenda.cnv-maria { background: #114e2f; border-color: #114e2f; color: #ffffff; }
+.cnv-legenda.cnv-humano { background: #f5f4e9; border-color: #9b8748; color: #5c4f1f; }
+.cnv-resumo { margin: 0; font-size: 13px; color: #1d2a24; }
+.cnv-alerta { margin: 0; font-size: 13px; font-weight: 700; color: #8c1d18; background: #fdeceb; border: 1px solid #f2c2bd; border-radius: 12px; padding: 8px 12px; }
+.cnv-baloes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cnv-balao { max-width: min(78%, 620px); box-sizing: border-box; border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; border: 1px solid #e6e9e2; }
+.cnv-balao.cnv-assistido { align-self: flex-start; background: #ffffff; border-bottom-left-radius: 4px; }
+.cnv-balao.cnv-maria { align-self: flex-end; background: #114e2f; border-color: #114e2f; color: #ffffff; border-bottom-right-radius: 4px; }
+.cnv-balao.cnv-humano { align-self: flex-end; background: #f5f4e9; border-color: #9b8748; border-bottom-right-radius: 4px; }
+.cnv-balao-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; }
+.cnv-hora { font-family: var(--fonte-mono); font-size: 11px; opacity: 0.8; }
+.cnv-texto { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cnv-sem-texto { font-style: italic; opacity: 0.75; }
+.cnv-tons { display: flex; flex-wrap: wrap; gap: 6px; }
+.cnv-tom { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #e7eee9; color: #114e2f; }
+.cnv-tom-normal { background: #f1f3ee; color: #55605a; }
+.cnv-tom-vulneravel, .cnv-violencia-possivel { background: #fdf4e3; color: #7a4f00; }
+.cnv-violencia-relata { background: #fdeceb; color: #8c1d18; }
+@media (max-width: 1279px) {
+  .cnv-par { grid-template-columns: minmax(0, 1fr); }
+  .cnv-itens { max-height: 320px; }
+  .cnv-balao { max-width: 92%; }
+}
