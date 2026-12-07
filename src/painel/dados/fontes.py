@@ -751,6 +751,24 @@ def fonte_conversas_recentes() -> Fonte:
     )
 
 
+def fonte_eventos_do_tom() -> Fonte:
+    return Fonte(
+        curto="logs do release",
+        nome=f"As falhas do classificador de tom da Maria no release, nos últimos {DIAS_DAS_CONVERSAS} dias",
+        identificador=f"{GRUPO_RELEASE}, eventos sentimento_nao_classificou e sentimento_saida_invalida",
+        atraso="segundos",
+    )
+
+
+def fonte_classificador() -> Fonte:
+    return Fonte(
+        curto="Bedrock em São Paulo",
+        nome="O classificador de tom da Maria rodado pelo Visor, sob pedido: o rótulo de cada mensagem, os tokens e o tempo",
+        identificador="Bedrock Converse, qwen.qwen3-32b-v1:0, sa-east-1, prompt v1 de src/maria/ia/sentimento.py (#649); nada é gravado",
+        atraso="na hora",
+    )
+
+
 def fonte_conversa() -> Fonte:
     return Fonte(
         curto="API do release",

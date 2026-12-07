@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
+from painel.componentes.administracao import QuemVe
 from painel.dados import classificador, fontes
 from painel.dados.conversas import ConversaRecente, MensagemDaConversa
 from painel.dados.modelo import FUSO, Estado, Leitura
 from painel.pages import conversas
-from painel.pages.conversas import QuemVe
 
 AGORA = datetime(2026, 12, 7, 11, 0, tzinfo=FUSO)
 PRESA = "3df874f2-675a-4c43-9ec7-480f7c702f50"

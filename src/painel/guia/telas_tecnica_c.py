@@ -1015,7 +1015,69 @@ CONVERSAS = Tela(
     apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento"),
 )
 
-TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS)
+# ── Análise do tom ───────────────────────────────────────────────────────────
+
+ANALISE_DO_TOM = Tela(
+    chave="/conversas/tom",
+    nome="Análise do tom",
+    onde_fica="Em Conversas, o botão Análise do tom, ao lado do selo da administração. A volta é o link Conversas, no alto.",
+    em_uma_frase="Mostra como o classificador de tom da Maria está respondendo: nas conversas do release, em gráficos, e num chat de teste.",
+    para_quem="Só para a administração, como Conversas.",
+    quando_usar=(
+        "Para entender a análise de sentimento enquanto ela não está completa: o que ela diz das conversas reais, onde erra e como "
+        "reage a frases escritas de propósito."
+    ),
+    quadros=(
+        Quadro(
+            nome="O que a Maria já fez",
+            mostra="Quantas mensagens lidas têm tom gravado pela Maria e quantas vezes o classificador dela falhou ou respondeu fora do formato.",
+            como_ler="Sem tom gravado, a classificação da Maria está desligada no release (CLASSIFICAR_TOM); a tela avisa.",
+            de_onde="Da API do release (o tom gravado em cada mensagem) e dos logs do release (as falhas).",
+            por_dentro="dados/conversas.py, ler_eventos_do_tom(): eventos sentimento_nao_classificou e sentimento_saida_invalida, 7 dias.",
+        ),
+        Quadro(
+            nome="Rodar nas conversas do release",
+            mostra=(
+                "O classificador passa por cada conversa recente e a tela cresce enquanto ele lê: a barra de progresso, os números, o "
+                "gráfico da emoção, o da violência, a tabela por fluxo e a tabela por conversa, com o rótulo de cada mensagem em ordem."
+            ),
+            como_ler=(
+                "Na tabela por conversa, cada rótulo tem duas posições: a letra é a emoção (N normal, T triste, A ansiedade, I irritação, "
+                "V vulnerável) e o número a violência (0 nenhuma, 1 possível, 2 relata). ? é saída fora do formato; x, sem resposta."
+            ),
+            de_onde="Da API do release (as conversas) e do Bedrock em São Paulo (o classificador). Nada é gravado; o resultado fica na aba.",
+            por_dentro="pages/analise_do_tom.py: ler_uma() por conversa, 3 por volta de 2,5 s; o navegador guarda só os rótulos.",
+        ),
+        Quadro(
+            nome="Chat de teste",
+            mostra="Um chat para escrever frases inventadas, ou usar os exemplos, e ver o rótulo do classificador em cada uma, com os gráficos do teste.",
+            como_ler="Cada envio é uma chamada ao classificador. Serve para achar onde ele erra, como a prisão lida como violência.",
+            de_onde="Do Bedrock em São Paulo, o mesmo classificador da Maria.",
+        ),
+    ),
+    tarefas=(
+        Tarefa("Ver como o classificador lê as conversas", ("Clique em Rodar nas conversas recentes.", "Acompanhe os gráficos e as tabelas crescendo.")),
+        Tarefa("Testar uma frase", ("Escreva a frase no chat de teste, ou clique num exemplo.", "Clique em Enviar e veja o rótulo.")),
+        Tarefa("Parar a leitura", ("Clique em Parar. O que já foi lido continua na tela.",)),
+    ),
+    perguntas=(
+        Pergunta("Quanto custa rodar?", "Cerca de 230 tokens por mensagem no Bedrock: centavos de dólar por mil mensagens."),
+        Pergunta("O resultado fica guardado?", "Só na aba do navegador, até fechar a aba. O Visor não grava; o log guarda quem rodou e em qual conversa."),
+        Pergunta("Por que é igual ao que a Maria faria?", "É o mesmo prompt, o mesmo modelo e os mesmos cuidados do classificador da Maria (#649)."),
+    ),
+    termos=("tom_da_ia", "modelo_de_ia", "bedrock", "release", "conversa", "log"),
+    cuidados=(
+        "No chat de teste, só texto inventado: ele vai ao modelo.",
+        "A análise de sentimento ainda não está completa: os números servem para entender, não para decidir atendimento.",
+    ),
+    codigo=(
+        "src/painel/pages/analise_do_tom.py (ler_uma, totais, por_fluxo, analise, chat_de_teste, grafico_de_barras, comecar_ou_parar, "
+        "ler_a_proxima, simular) e src/painel/dados/classificador.py."
+    ),
+    apelidos=("análise de sentimento", "sentimento", "simulador", "chat de teste", "classificador"),
+)
+
+TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS, ANALISE_DO_TOM)
 
 TERMOS: dict[str, Termo] = {
     "skill": Termo(

@@ -25,11 +25,10 @@ from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
 import dash
-import flask
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
-from painel import conector_ia, login
+from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
 from painel.componentes.formato import data_curta, data_e_hora_curta, hora_curta, lista, numero
 from painel.dados import classificador, fontes
@@ -68,21 +67,6 @@ VALIDACAO = (
 
 
 # ── Quem está vendo ──────────────────────────────────────────────────────────
-
-
-class QuemVe(NamedTuple):
-    administracao: bool
-    email: str
-    # Os primeiros nomes da administração, para o selo; None sem a lista (antes do apply).
-    nomes: tuple[str, ...] | None
-
-
-def quem_ve() -> QuemVe:
-    """Fora de uma requisição (testes), como na máquina sem login: administração, sem a lista."""
-    email = str(flask.session.get("email") or "") if flask.has_request_context() and login.login_ligado() else ""
-    lista_da_adm = conector_ia.lista_da_administracao() if flask.has_request_context() and login.login_ligado() else None
-    nomes = tuple(sorted(fontes.primeiro_nome(e) for e in lista_da_adm)) if lista_da_adm else None
-    return QuemVe(conector_ia.eh_administracao(email or None), email, nomes)
 
 
 def _ok[T](leitura: Leitura[T] | None) -> T | None:
@@ -531,12 +515,12 @@ def _conversa(
     return pecas
 
 
-def abrir(chat_id: str, ve: QuemVe, registrar: bool = True) -> Leitura[list[MensagemDaConversa]]:
+def abrir(chat_id: str, ve: QuemVe, no_log: bool = True) -> Leitura[list[MensagemDaConversa]]:
     """Lê a conversa e, ao abrir (não ao trocar de modo), registra quem abriu. Só para a administração."""
     if not ve.administracao:
         raise PermissionError("só a administração abre conversas")
-    if registrar:
-        login.registrar_quem(EVENTO_DA_ABERTURA, chat_id, conector_ia.ADMINISTRACAO, ve.email)
+    if no_log:
+        registrar(EVENTO_DA_ABERTURA, chat_id, ve)
     return ler_conversa(chat_id)
 
 
@@ -546,7 +530,7 @@ def rodar_o_classificador(chat_id: str, ve: QuemVe) -> dict[str, Any]:
         raise PermissionError("só a administração roda o classificador")
     mensagens = _ok(ler_conversa(chat_id)) or []
     da_pessoa = [(m.seq, texto) for m in mensagens if m.autor == "assistido" and (texto := m.texto)]
-    login.registrar_quem(EVENTO_DO_CLASSIFICADOR, chat_id, conector_ia.ADMINISTRACAO, ve.email)
+    registrar(EVENTO_DO_CLASSIFICADOR, chat_id, ve)
     lidas = classificador.classificar(da_pessoa)
     return {"chat": chat_id, "itens": [lida._asdict() for lida in lidas]}
 
@@ -555,15 +539,25 @@ def rodar_o_classificador(chat_id: str, ve: QuemVe) -> dict[str, Any]:
 
 
 def _so_administracao(ve: QuemVe) -> html.Section:
-    texto = "As conversas aparecem só para a administração: o texto é dado sensível, inclusive de vítimas de violência."
-    if ve.nomes is None and login.login_ligado():
-        texto += " A lista da administração ainda não existe no Parameter Store (infra/painel/governanca.tf)."
-    return html.Section([html.H2("Conversas"), html.P(texto, className="cnv-vazio")], className="cnv-quadro", **aria(label="Conversas"))
+    return so_administracao(ve, "Conversas")
 
 
-def _selo(ve: QuemVe) -> html.Span:
-    texto = f"Só administração: {lista(list(ve.nomes))}" if ve.nomes else "Só administração"
-    return html.Span([icone("cadeado"), texto], className="gov-selo")
+ANALISE_DO_TOM = "/conversas/tom"
+
+
+def _acoes_do_cabecalho(ve: QuemVe) -> html.Div:
+    pecas: list[Any] = [selo(ve)]
+    if ve.administracao:
+        pecas.insert(
+            0,
+            dcc.Link(
+                [icone("ia"), "Análise do tom"],
+                href=ANALISE_DO_TOM,
+                className="cnv-ir-para",
+                title="Rodar o classificador em todas as conversas e no chat de teste",
+            ),
+        )
+    return html.Div(pecas, className="cnv-cabecalho-acoes")
 
 
 def corpo(ve: QuemVe, escolhida: str, leitura_da_lista: Leitura[list[ConversaRecente]] | None, agora: datetime) -> list[Any]:
@@ -596,7 +590,7 @@ def layout(**_: str) -> html.Div:
             html.Header(
                 [
                     html.Div([html.H1("Conversas", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"),
-                    _selo(ve),
+                    _acoes_do_cabecalho(ve),
                 ],
                 className="gov-cabecalho",
             ),
@@ -669,7 +663,7 @@ def mostrar(chat_id: Any, modo: Any, classificado: Any) -> list[Any]:
     if not chat_id:
         return _conversa("", None)
     # Registra só quando a conversa é aberta, não quando se troca o modo ou se roda o classificador.
-    leitura = abrir(chat_id, ve, registrar=dash.ctx.triggered_id == ID_DA_ESCOLHA)
+    leitura = abrir(chat_id, ve, no_log=dash.ctx.triggered_id == ID_DA_ESCOLHA)
     return _conversa(chat_id, leitura, modo if modo in dict(MODOS) else BALOES, _lidas_de(classificado, chat_id))
 
 

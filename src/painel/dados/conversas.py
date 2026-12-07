@@ -273,13 +273,13 @@ def conversas_das_linhas(linhas: list[dict[str, str]]) -> list[ConversaRecente]:
     return sorted(conversas, key=lambda c: c.fim, reverse=True)
 
 
-def _consultar_os_logs_do_release(inicio: datetime, fim: datetime) -> list[dict[str, str]]:
+def _consultar_os_logs_do_release(inicio: datetime, fim: datetime, consulta: str = CONSULTA_DA_LISTA) -> list[dict[str, str]]:
     import boto3
 
     logs = boto3.client("logs", region_name=fontes.REGIAO[Ambiente.RELEASE])
-    qid = logs.start_query(
-        logGroupNames=[fontes.GRUPO_RELEASE], startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=CONSULTA_DA_LISTA
-    )["queryId"]
+    qid = logs.start_query(logGroupNames=[fontes.GRUPO_RELEASE], startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=consulta)[
+        "queryId"
+    ]
     prazo, espera = time.monotonic() + ESPERA_DA_LISTA_S, 0.5
     while time.monotonic() < prazo:
         resposta = logs.get_query_results(queryId=qid)
@@ -329,6 +329,39 @@ def ler_conversas_recentes(consultar: Callable[[datetime, datetime], list[dict[s
     leitura = Leitura(conversas or None, Estado.OK if conversas else Estado.VAZIO, fonte, agora)
     with _TRAVA:
         _LISTA_GUARDADA = (time.monotonic(), leitura)
+    return leitura
+
+
+# O que o classificador da Maria deixou nos logs do release (sentimento.py, #649): só as falhas viram linha
+# (sentimento_nao_classificou e sentimento_saida_invalida); o rótulo bom vai para o banco, e a tela o lê pela API.
+CONSULTA_DO_TOM = "filter evento like /^sentimento_/ | stats count(*) as n by evento"
+EVENTOS_DO_TOM = {"sentimento_nao_classificou": "não classificou (falha ou prazo)", "sentimento_saida_invalida": "saída fora do formato"}
+_EVENTOS_GUARDADOS: tuple[float, Leitura[dict[str, int]]] | None = None
+
+
+def ler_eventos_do_tom(consultar: Callable[[datetime, datetime, str], list[dict[str, str]]] | None = None) -> Leitura[dict[str, int]]:
+    """As falhas do classificador da Maria nos logs do release, nos últimos dias, por evento. 5 minutos na memória."""
+    global _EVENTOS_GUARDADOS
+    agora = datetime.now(FUSO)
+    fonte = fontes.fonte_eventos_do_tom()
+    if fonte_simulada_ligada():
+        return Leitura({"sentimento_nao_classificou": 0, "sentimento_saida_invalida": 0}, Estado.OK, fonte, agora)
+    with _TRAVA:
+        if consultar is None and _EVENTOS_GUARDADOS is not None and time.monotonic() - _EVENTOS_GUARDADOS[0] < 300:
+            return _EVENTOS_GUARDADOS[1]
+    try:
+        chamar = consultar or _consultar_os_logs_do_release
+        linhas = chamar(agora - timedelta(days=fontes.DIAS_DAS_CONVERSAS), agora, CONSULTA_DO_TOM)
+    except Exception as erro:  # noqa: BLE001
+        registro.warning("Análise do tom: não li os eventos do classificador (%s)", type(erro).__name__)
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release não responderam agora.")
+    contagem = {evento: 0 for evento in EVENTOS_DO_TOM}
+    for linha in linhas:
+        if linha.get("evento") in contagem:
+            contagem[linha["evento"]] = int(float(linha.get("n") or 0))
+    leitura = Leitura(contagem, Estado.OK, fonte, agora)
+    with _TRAVA:
+        _EVENTOS_GUARDADOS = (time.monotonic(), leitura)
     return leitura
 
 

@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
+from painel.componentes.administracao import QuemVe
 from painel.dados import conversas as dados_das_conversas
 from painel.dados import fontes, obter_fonte
 from painel.dados.consultas import CONSULTAS
 from painel.dados.conversas import NAO_GRAVADA, SEM_SEGREDO, FalhaDaConversa, LeitorDeConversas, MensagemDaConversa, mensagens_de
 from painel.dados.modelo import FUSO, Estado, Leitura
 from painel.pages import conversas
-from painel.pages.conversas import QuemVe
 
 SEGREDO = json.dumps({"endereco": "https://release.exemplo.org/", "chave": "chave-de-teste"})
 RESPOSTA: dict[str, Any] = {
