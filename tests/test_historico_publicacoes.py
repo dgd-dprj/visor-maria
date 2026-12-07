@@ -88,3 +88,4 @@ def test_o_que_mudou_fica_curto_como_no_desenho() -> None:
     assert hist.limpar(":sparkles: feat: Resumo diário em imagem de painel (#587)") == "Resumo diário em imagem de painel"
     assert hist.limpar("release: Promove staging para main") == "Promoção da staging para a produção"
     assert hist.limpar("Painel do resumo diário mostra todas as linhas") == "Painel do resumo diário mostra todas as linhas"
+    assert hist.limpar("release: Promove staging para main (variáveis da Lambda de e-mail)") == "Variáveis da Lambda de email"

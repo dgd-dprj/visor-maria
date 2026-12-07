@@ -63,7 +63,8 @@ def limpar(titulo: str) -> str:
         texto = (promocao.group("entre") or promocao.group("depois") or "").strip() or PROMOCAO_SEM_DESCRICAO
     texto = NUMERO_DE_ISSUE.sub("", texto).strip()
     texto = texto[:1].upper() + texto[1:]
-    return sem_hifen(texto).strip()
+    # "e-mail" vira "email" (a forma do Visor), e não "e mail".
+    return sem_hifen(re.sub(r"\b([eE])-mail", r"\1mail", texto)).strip()
 
 
 def _nome_do_mes(mes: date) -> str:
