@@ -164,7 +164,7 @@ def test_fim_do_mes_vira_o_ano() -> None:
     assert fim_do_mes(date(2026, 2, 1)) == datetime(2026, 3, 1, 1, 0, tzinfo=FUSO)
 
 
-def test_as_outras_telas_sao_montadas_por_tras_no_maximo_a_cada_meia_hora(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_as_outras_telas_sao_montadas_por_tras_no_maximo_uma_vez_por_prazo(monkeypatch: pytest.MonkeyPatch) -> None:
     from painel.dados import telas
 
     monkeypatch.setattr(telas, "_aquecido_em", None)
@@ -176,7 +176,7 @@ def test_as_outras_telas_sao_montadas_por_tras_no_maximo_a_cada_meia_hora(monkey
     agora = datetime(2026, 11, 5, 8, 0, tzinfo=FUSO)
     assert telas.aquecer([lambda: montadas.append("credencial"), falha, lambda: montadas.append("fluxos")], agora)
     assert not telas.aquecer([lambda: montadas.append("de novo")], agora + VENCIDA_AINDA_SERVE - timedelta(seconds=1))
-    assert telas.aquecer([lambda: montadas.append("meia hora depois")], agora + VENCIDA_AINDA_SERVE)
+    assert telas.aquecer([lambda: montadas.append("depois do prazo")], agora + VENCIDA_AINDA_SERVE)
     telas._AQUECIMENTO.submit(lambda: None).result()
     # Uma tela que falha não impede as outras.
-    assert montadas == ["credencial", "fluxos", "meia hora depois"]
+    assert montadas == ["credencial", "fluxos", "depois do prazo"]

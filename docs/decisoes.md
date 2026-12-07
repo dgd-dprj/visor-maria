@@ -2,6 +2,28 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-07: a lentidão depois de cada subida, e a administração antes do apply
+
+**O que a produção mostrou (log do Visor, 7 dias).** As telas lentas (de 3 a 99,6 s) vieram todas logo depois
+de uma subida: a publicação e a ligada das 8h começam com o cache vazio, porque ele fica no `/tmp` do
+contêiner, que roda com `--rm`. Na subida, o aquecimento montava todas as telas, inclusive a QA, que lê os
+jobs de todas as execuções do CI desde 13/11, e a tela que a pessoa abria esperava as mesmas 3 vagas do
+GitHub. Um 502 do GitHub numa execução derrubava a QA inteira.
+
+**O que mudou no código.** O aquecimento pula as telas "em breve" do menu (a QA). A leitura vencida aparece
+por até 12 horas, com o "lido às" de sempre, enquanto a nova é lida por trás (antes, 30 minutos), o que
+também espaça o aquecimento das outras telas. A QA guarda em disco cada execução terminada e deixa de fora,
+só naquela leitura, a execução em que o GitHub falhou.
+
+**O que falta, na infra.** Guardar o cache fora do contêiner (uma pasta da máquina no `docker run`), para a
+publicação e a ligada das 8h não começarem do zero. Muda o script de subida da máquina (`iniciar.sh.tftpl`).
+
+**A administração antes do apply (decisão da Nicole, "o administrador tech").** Enquanto a lista
+`/visor-maria/emails-administracao` não existe, a administração é a lista da Técnica
+(`/visor-maria/emails-tecnica`), que já existe e que a Nicole edita. Assim Conversas, Análise do tom e Todas as
+mudanças passam a abrir em produção para quem está na Técnica, sem esperar o apply do `governanca.tf`. Quando a
+lista da administração existir, vale só ela.
+
 ## 2026-12-07: a tela Conversas, a exceção à regra 4, só para a administração
 
 **Decisão (Nicole).** O Visor mostra a conversa inteira de um atendimento, como a Maria grava desde 04/12

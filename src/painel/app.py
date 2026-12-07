@@ -19,7 +19,7 @@ from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
 from painel import conector_ia, login, navegador
-from painel.componentes.menu import menu
+from painel.componentes.menu import EM_BREVE, menu
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.cache import pasta_padrao
 from painel.dados.telas import aquecer
@@ -212,9 +212,17 @@ clientside_callback(
 
 # Ao abrir o painel, e ao trocar de tela, as outras telas são montadas por trás
 # (dados/telas.py, `aquecer`): o primeiro clique em cada uma não espera consulta.
+def paginas_para_aquecer() -> list[dict[str, Any]]:
+    """As telas que o aquecimento monta, a entrada primeiro. As "em breve" do menu ficam de fora (07/12): a QA lê
+    os jobs de todas as execuções do CI desde 13/11, e montá-la na subida ocupava as vagas do GitHub enquanto a
+    primeira pessoa esperava a tela dela (99 s logo depois da publicação de 07/12, às 11:24)."""
+    paginas = [p for p in dash.page_registry.values() if callable(p.get("layout")) and p.get("name") not in EM_BREVE]
+    return sorted(paginas, key=lambda p: p["path"] != "/")
+
+
 @callback(Input("url", "pathname"))
 def aquecer_as_outras_telas(caminho: str | None) -> None:
-    aquecer(pagina["layout"] for pagina in dash.page_registry.values() if pagina["path"] != caminho)
+    aquecer(pagina["layout"] for pagina in paginas_para_aquecer() if pagina["path"] != caminho)
 
 
 ARQUIVO_DO_AQUECIMENTO = "aquecimento-na-subida"
@@ -232,8 +240,7 @@ def aquecer_na_subida(pasta: Path | None = None) -> bool:
         os.close(os.open(marca, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     except FileExistsError:
         return False
-    paginas = sorted((p for p in dash.page_registry.values() if callable(p.get("layout"))), key=lambda p: p["path"] != "/")
-    return aquecer(pagina["layout"] for pagina in paginas)
+    return aquecer(pagina["layout"] for pagina in paginas_para_aquecer())
 
 
 # Só na imagem Docker (PAINEL_AQUECER_NA_SUBIDA=1): na máquina e nos testes, o painel sobe sem consultar.

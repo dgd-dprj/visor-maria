@@ -352,9 +352,14 @@ ADMINISTRACAO = "administracao"
 
 
 def lista_da_administracao() -> frozenset[str] | None:
-    """Os emails da administração; None enquanto o parâmetro não existe ou não responde (antes do apply)."""
+    """Os emails da administração. Enquanto o parâmetro dela não existe (antes do apply do governanca.tf), a
+    administração é a lista da Técnica (pedido de 07/12: "o administrador tech"); None se nenhuma das duas responde."""
     try:
         return _leitor().administracao()
+    except login.FalhaDoLogin:
+        pass
+    try:
+        return _leitor().tecnica()
     except login.FalhaDoLogin:
         return None
 

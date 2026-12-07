@@ -45,7 +45,10 @@ registro = logging.getLogger(__name__)
 # 7 (02/12): a duração das conversas guarda também a soma dos minutos (o tempo médio da tela Fluxos).
 # 8 (03/12): a infraestrutura por hora ganhou o balanceador, as médias, a IA, o email e os minutos fora (tela Sistema).
 VERSAO = 8
-VENCIDA_AINDA_SERVE = timedelta(minutes=30)
+# 07/12: de 30 minutos para 12 horas. Com o cache guardado entre as subidas, a primeira tela da manhã aparece na
+# hora com a leitura da véspera (cada número diz quando foi lido) e é relida por trás, em vez de esperar de 20 a
+# 100 s. Também espaça o aquecimento das outras telas (dados/telas.py), que disputava as vagas do GitHub.
+VENCIDA_AINDA_SERVE = timedelta(hours=12)
 # As leituras por trás têm o seu próprio conjunto, abaixo do limite de consultas
 # simultâneas do Logs Insights, como as leituras das telas (dados/telas.py).
 _POR_TRAS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="por-tras")

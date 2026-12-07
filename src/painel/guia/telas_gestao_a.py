@@ -277,7 +277,7 @@ VISAO_GERAL = Tela(
         "Regras em painel/aplicacoes.py (ler, cartoes, cartao_da_maria, numeros_da_maria, cartao_do_email, cartao_do_coilab, "
         "cartao_dos_paineis, cartao_da_autoriza). Leituras de dados/real.py: atendimentos_por_dia e encaminhamentos_por_dia (produção), "
         "aplicacoes_da_dgd, saude_servico (os dois ambientes), credencial, resumo_do_dia, gasto_da_conta, grupos_de_log; todas em paralelo "
-        "por dados/telas.ler_ja, com cache em disco (dados/cache.py: a leitura vencida aparece por até 30 minutos enquanto a nova é lida por "
+        "por dados/telas.ler_ja, com cache em disco (dados/cache.py: a leitura vencida aparece por até 12 horas enquanto a nova é lida por "
         "trás). O callback atualizar roda a cada minuto (dcc.Interval 'relogio', 60 s) e quando muda o período, o tema ou o filtro de dia."
     ),
     apelidos=("gestão geral", "resumo das aplicações", "cartões das aplicações", "todas na gestão"),
@@ -893,7 +893,7 @@ TERMOS: dict[str, Termo] = {
         "Leitura",
         "Cada vez que o Visor busca um dado na fonte. Ao lado do número aparecem a fonte e a hora em que foi lido.",
         "Leitura[T] (dados/modelo.py) com estado OK, VAZIO ou INDISPONIVEL, a Fonte e lido_em; cache em disco (dados/cache.py), "
-        "e a leitura vencida aparece por até 30 minutos enquanto a nova é lida por trás.",
+        "e a leitura vencida aparece por até 12 horas enquanto a nova é lida por trás.",
     ),
     "cinza_sem_leitura": Termo(
         "Cinza, [n] ou sem leitura",
