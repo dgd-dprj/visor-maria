@@ -1351,11 +1351,12 @@ class FonteReal:
             'filter evento in ["verde_chamada", "atendimento_finalizado"]'
             ' | stats sum(evento = "verde_chamada" and resultado = "sucesso") as aceitas,'
             ' sum(evento = "verde_chamada" and (status = 401 or status = 403)) as recusadas,'
-            ' sum(evento = "verde_chamada" and tipoErro = "auth_ou_infra") as infra,'
+            ' sum(evento = "verde_chamada" and (tipoErro = "auth_ou_infra" or tipoErro = "timeout")) as infra,'
             ' sum(motivoHandoff = "rg_nao_encontrado") as nao_achou',
         )
         recusadas = _inteiro(linha, "recusadas")
-        # As recusas da credencial também saem como auth_ou_infra: o erro do Verde é o resto.
+        # As recusas da credencial também saem como auth_ou_infra: o erro do Verde é o resto. A demora (prazo
+        # estourado) sai como timeout desde a maria-langgraph-pp #344; antes saía como auth_ou_infra.
         return ResultadoDoVerde(_inteiro(linha, "aceitas"), recusadas, max(_inteiro(linha, "infra") - recusadas, 0), _inteiro(linha, "nao_achou"))
 
     def resultado_do_verde(self, ambiente: Ambiente, dia: date | None = None) -> Leitura[ResultadoDoVerde]:
