@@ -23,14 +23,19 @@ from datetime import datetime
 from typing import Any
 
 import dash
-import plotly.graph_objects as go
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
 from painel.componentes.formato import data_e_hora_curta, hora_curta, numero
-from painel.componentes.graficos import caixa, cores, layout_base
+from painel.componentes.graficos_do_tom import (
+    NOME_DA_EMOCAO,
+    NOME_DA_VIOLENCIA,
+    ORDEM_DA_VIOLENCIA,
+    bons,
+    graficos,
+)
 from painel.dados import classificador, fontes
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
@@ -56,16 +61,6 @@ POR_VOLTA = 3
 INTERVALO_MS = 2500
 MAXIMO_NO_CHAT = 30
 
-EMOCOES = (
-    ("normal", "Normal"),
-    ("triste", "Triste"),
-    ("ansioso", "Ansiedade"),
-    ("irritado", "Irritação"),
-    ("vulneravel", "Vulnerável"),
-)
-VIOLENCIAS = (("nenhuma", "Sem violência"), ("possivel", "Possível violência"), ("relata", "Relata violência"))
-NOME_DA_EMOCAO, NOME_DA_VIOLENCIA = dict(EMOCOES), dict(VIOLENCIAS)
-ORDEM_DA_VIOLENCIA = {chave: i for i, (chave, _) in enumerate(VIOLENCIAS)}
 # Frases inventadas para o chat de teste, uma para cada canto da escala (e uma que o classificador erra).
 EXEMPLOS = (
     "Bom dia, queria saber como funciona o atendimento da Defensoria.",
@@ -108,13 +103,9 @@ def _itens(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [i for r in resultados for i in r.get("itens") or []]
 
 
-def _bons(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [i for i in itens if not i.get("falhou") and i.get("emocao")]
-
-
 def totais(resultados: list[dict[str, Any]]) -> dict[str, int]:
     itens = _itens(resultados)
-    bons = _bons(itens)
+    lidos = bons(itens)
     gravados = [i for i in itens if i.get("gravada_emocao")]
     iguais = [
         i for i in gravados if i.get("emocao") == i.get("gravada_emocao") and (i.get("violencia") or "nenhuma") == (i.get("gravada_violencia") or "nenhuma")
@@ -124,7 +115,7 @@ def totais(resultados: list[dict[str, Any]]) -> dict[str, int]:
         "com_mensagens": sum(1 for r in resultados if r.get("itens")),
         "nao_gravadas": sum(1 for r in resultados if r.get("erro") == "nao_gravada"),
         "mensagens": len(itens),
-        "classificadas": len(bons),
+        "classificadas": len(lidos),
         "fora_do_formato": sum(1 for i in itens if not i.get("falhou") and not i.get("emocao")),
         "sem_resposta": sum(1 for i in itens if i.get("falhou")),
         "gravadas": len(gravados),
@@ -134,19 +125,9 @@ def totais(resultados: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
-def contagem_de_emocoes(itens: list[dict[str, Any]]) -> list[tuple[str, int]]:
-    conta = Counter(i["emocao"] for i in _bons(itens))
-    return [(chave, conta[chave]) for chave, _ in EMOCOES]
-
-
-def contagem_de_violencia(itens: list[dict[str, Any]]) -> list[tuple[str, int]]:
-    conta = Counter(i.get("violencia") or "nenhuma" for i in _bons(itens))
-    return [(chave, conta[chave]) for chave, _ in VIOLENCIAS]
-
-
 def pior_violencia(itens: list[dict[str, Any]]) -> str:
-    bons = _bons(itens)
-    return max((i.get("violencia") or "nenhuma" for i in bons), key=lambda v: ORDEM_DA_VIOLENCIA.get(v, 0), default="nenhuma")
+    lidos = bons(itens)
+    return max((i.get("violencia") or "nenhuma" for i in lidos), key=lambda v: ORDEM_DA_VIOLENCIA.get(v, 0), default="nenhuma")
 
 
 def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -158,13 +139,13 @@ def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
             grupos.setdefault(r.get("fluxo") or "", []).append(r)
     linhas = []
     for fluxo, rs in grupos.items():
-        bons = _bons(_itens(rs))
-        emocoes = Counter(i["emocao"] for i in bons)
+        lidos = bons(_itens(rs))
+        emocoes = Counter(i["emocao"] for i in lidos)
         linhas.append(
             {
                 "fluxo": fluxo,
                 "conversas": len(rs),
-                "mensagens": len(bons),
+                "mensagens": len(lidos),
                 "mais_comum": emocoes.most_common(1)[0][0] if emocoes else "",
                 "vulneraveis": emocoes["vulneravel"],
                 "com_relato": sum(1 for r in rs if pior_violencia(r["itens"]) == "relata"),
@@ -178,64 +159,6 @@ def codigo(item: dict[str, Any]) -> str:
     if item.get("falhou"):
         return "x"
     return str(item.get("saida") or "?") if item.get("emocao") else "?"
-
-
-# ── Os gráficos ──────────────────────────────────────────────────────────────
-
-
-def grafico_de_barras(pares: list[tuple[str, int]], nomes: dict[str, str], cor_de: dict[str, str], titulo: str) -> Any:
-    """Barras deitadas, uma cor por barra só onde a cor diz algo (violência); o nome e o número escritos."""
-    c = cores(None)
-    rotulos = [nomes[chave] for chave, _ in pares]
-    valores = [n for _, n in pares]
-    total = sum(valores) or 1
-    figura = go.Figure(
-        go.Bar(
-            x=valores,
-            y=rotulos,
-            orientation="h",
-            marker={"color": [cor_de.get(chave, c["bom"]) for chave, _ in pares], "cornerradius": 4},
-            text=[f"{numero(n)} ({round(100 * n / total)}%)" if n else "0" for n in valores],
-            textposition="outside",
-            cliponaxis=False,
-            hovertemplate="%{y}: %{x} mensagens<extra></extra>",
-        )
-    )
-    figura.update_layout(
-        **layout_base(None),
-        height=44 * len(pares) + 30,
-        bargap=0.35,
-        xaxis={"visible": False, "range": [0, max(valores + [1]) * 1.35]},
-        yaxis={"autorange": "reversed", "tickfont": {"color": c["texto"], "size": 12}, "ticksuffix": "  "},
-    )
-    figura.update_layout(margin={"l": 0, "r": 8, "t": 4, "b": 0})
-    return html.Div(caixa(figure=figura, config={"displayModeBar": False}, className="tom-grafico"), role="img", **aria(label=titulo))
-
-
-def _cor_da_violencia() -> dict[str, str]:
-    c = cores(None)
-    return {"nenhuma": c["outro"], "possivel": c["atencao"], "relata": c["ruim"]}
-
-
-def _graficos(itens: list[dict[str, Any]], vazio: str) -> list[Any]:
-    if not _bons(itens):
-        return [html.P(vazio, className="cnv-vazio")]
-    verde = {chave: cores(None)["bom"] for chave, _ in EMOCOES}
-    return [
-        html.Div(
-            [
-                html.Div(
-                    [html.H3("Emoção nas mensagens"), grafico_de_barras(contagem_de_emocoes(itens), NOME_DA_EMOCAO, verde, "Emoção nas mensagens")],
-                    className="tom-grafico-caixa",
-                ),
-                html.Div(
-                    [html.H3("Violência"), grafico_de_barras(contagem_de_violencia(itens), NOME_DA_VIOLENCIA, _cor_da_violencia(), "Violência nas mensagens")],
-                    className="tom-grafico-caixa",
-                ),
-            ],
-            className="tom-graficos",
-        )
-    ]
 
 
 # ── As partes da tela ────────────────────────────────────────────────────────
@@ -365,7 +288,7 @@ def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora
         )
     )
     itens = _itens(resultados)
-    pecas += _graficos(itens, "Nenhuma mensagem classificada ainda.")
+    pecas += graficos(itens, "Nenhuma mensagem classificada ainda.")
     if por_fluxo(resultados):
         pecas += [html.H3("Por fluxo"), _tabela_por_fluxo(resultados)]
     pecas += [
@@ -424,7 +347,7 @@ def chat_de_teste(mensagens: list[dict[str, Any]]) -> list[Any]:
     pecas: list[Any] = []
     if baloes:
         pecas.append(html.Ol(baloes, className="cnv-baloes", **aria(label="Mensagens de teste")))
-        pecas += _graficos([{**m, "seq": i} for i, m in enumerate(mensagens)], "")
+        pecas += graficos([{**m, "seq": i} for i, m in enumerate(mensagens)], "", com_linha=True)
     else:
         pecas.append(html.P("Escreva uma frase inventada ou clique num exemplo. Cada envio chama o classificador uma vez.", className="cnv-vazio"))
     return pecas

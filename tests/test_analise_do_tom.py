@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from painel.componentes import graficos_do_tom
 from painel.componentes.administracao import QuemVe
 from painel.dados import classificador, fontes
 from painel.dados import conversas as dados_das_conversas
@@ -78,8 +79,8 @@ def test_os_totais_do_lote() -> None:
 
 def test_as_contagens_dos_graficos_seguem_a_escala() -> None:
     itens = [i for r in RESULTADOS for i in r["itens"]]
-    assert tom.contagem_de_emocoes(itens) == [("normal", 1), ("triste", 0), ("ansioso", 1), ("irritado", 0), ("vulneravel", 1)]
-    assert tom.contagem_de_violencia(itens) == [("nenhuma", 2), ("possivel", 0), ("relata", 1)]
+    assert graficos_do_tom.contagem_de_emocoes(itens) == [("normal", 1), ("triste", 0), ("ansioso", 1), ("irritado", 0), ("vulneravel", 1)]
+    assert graficos_do_tom.contagem_de_violencia(itens) == [("nenhuma", 2), ("possivel", 0), ("relata", 1)]
 
 
 def test_por_fluxo_e_por_conversa() -> None:

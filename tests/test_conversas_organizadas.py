@@ -149,3 +149,25 @@ def test_nome_do_dia() -> None:
     assert conversas.nome_do_dia(hoje, hoje) == "Hoje"
     assert conversas.nome_do_dia(date(2026, 12, 6), hoje) == "Ontem"
     assert conversas.nome_do_dia(date(2026, 12, 1), hoje) == "01/12"
+
+
+def test_a_conversa_real_com_o_classificador_tem_graficos_e_a_linha_do_tom() -> None:
+    lidas = {
+        2: classificador.Leitura(2, "ansioso", "nenhuma", "A0", 800, 224, 3),
+        4: classificador.Leitura(4, "vulneravel", "relata", "V2", 1000, 226, 3),
+    }
+    leitura = Leitura(CONVERSA, Estado.OK, fontes.fonte_conversa(), AGORA)
+    texto = " ".join(_textos(conversas._conversa("chat-1", leitura, conversas.BALOES, lidas)))
+    assert "Emoção nas mensagens" in texto and "O tom ao longo da conversa" in texto
+    assert "Relata violência" in texto, "a legenda dos pontos diz o nome de cada cor"
+    sem_rodar = " ".join(_textos(conversas._conversa("chat-1", leitura, conversas.BALOES, {})))
+    assert "Emoção nas mensagens" not in sem_rodar
+
+
+def test_a_linha_do_tom_so_aparece_com_duas_mensagens_ou_mais() -> None:
+    from painel.componentes import graficos_do_tom
+
+    um = [classificador.Leitura(2, "triste", "nenhuma", "T0", 1, 1, 1)._asdict()]
+    dois = [*um, classificador.Leitura(4, "normal", "nenhuma", "N0", 1, 1, 1)._asdict()]
+    assert "O tom ao longo da conversa" not in " ".join(_textos(graficos_do_tom.graficos(um, "", com_linha=True)))
+    assert "O tom ao longo da conversa" in " ".join(_textos(graficos_do_tom.graficos(dois, "", com_linha=True)))

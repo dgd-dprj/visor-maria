@@ -3240,6 +3240,10 @@ span.sis-zona { cursor: default; }
 .tom-texto:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
 .tom-chat { display: flex; flex-direction: column; gap: 12px; }
 .tom-chat .cnv-balao { max-width: min(100%, 640px); }
+.tom-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #1d2a24; }
+.tom-legenda-item { display: inline-flex; align-items: center; gap: 6px; }
+.tom-ponto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.cnv-classificador .tom-grafico-caixa { background: #ffffff; }
 @media (max-width: 1279px) {
   .cnv-par { grid-template-columns: minmax(0, 1fr); }
   .cnv-itens { max-height: 320px; }

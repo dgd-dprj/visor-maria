@@ -31,6 +31,7 @@ from dash.exceptions import PreventUpdate
 from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
 from painel.componentes.formato import data_curta, data_e_hora_curta, hora_curta, lista, numero
+from painel.componentes.graficos_do_tom import graficos
 from painel.dados import classificador, fontes
 from painel.dados.conversas import ConversaRecente, MensagemDaConversa, ler_conversa, ler_conversas_recentes
 from painel.dados.modelo import FUSO, Estado, Leitura, nome_do_fluxo
@@ -430,6 +431,7 @@ def _painel_do_classificador(mensagens: list[MensagemDaConversa], lidas: dict[in
             ("Tokens", f"{numero(r.tokens_entrada)} de entrada, {numero(r.tokens_saida)} de saída · {numero(r.ms_medio)} ms em média"),
         ]
         pecas.append(_fichas(numeros, "cnv-fichas cnv-fichas-cls"))
+        pecas += graficos([lidas[s]._asdict() for s in sorted(lidas)], "", com_linha=True)
     pecas.append(html.Span(VALIDACAO + " Nomes não são tirados antes de ir ao modelo.", className="cnv-nota"))
     return html.Section(pecas, className="cnv-classificador", **aria(label="Classificador de tom"))
 
