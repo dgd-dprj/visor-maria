@@ -19,7 +19,7 @@ from painel.pages import conversas
 from painel.pages.conversas import QuemVe
 
 SEGREDO = json.dumps({"endereco": "https://release.exemplo.org/", "chave": "chave-de-teste"})
-RESPOSTA = {
+RESPOSTA: dict[str, Any] = {
     "chatId": "chat-1",
     "mensagens": [
         {
@@ -83,7 +83,7 @@ def _leitor(status: int = 200, corpo: Any = RESPOSTA, segredo: Callable[[], str]
 
 def test_le_a_conversa_em_ordem_com_o_rotulo_mais_novo() -> None:
     leitor, pedidos = _leitor()
-    mensagens = leitor.ler("chat 1/ç")
+    mensagens = leitor.ler("chat1ç:x")
     assert [m.seq for m in mensagens] == [1, 2, 3]
     assert [m.autor for m in mensagens] == ["maria", "assistido", "maria"]
     assert (mensagens[1].emocao, mensagens[1].violencia) == ("vulneravel", "relata")
@@ -91,13 +91,21 @@ def test_le_a_conversa_em_ordem_com_o_rotulo_mais_novo() -> None:
     # A hora sem fuso é UTC; a tela mostra a de Brasília.
     assert mensagens[0].quando == datetime(2026, 12, 4, 17, 0, tzinfo=FUSO)
     # O chatId vai codificado no caminho, e a chave vai no cabeçalho, não no endereço.
-    assert pedidos == [("https://release.exemplo.org/conversas/chat%201%2F%C3%A7", "chave-de-teste")]
+    assert pedidos == [("https://release.exemplo.org/conversas/chat1%C3%A7%3Ax", "chave-de-teste")]
 
 
 def test_conversa_sem_gravacao_diz_que_nao_foi_gravada() -> None:
     leitor, _ = _leitor(status=404, corpo={"erro": "conversa não encontrada"})
     with pytest.raises(FalhaDaConversa, match="não tem mensagens gravadas"):
         leitor.ler("chat-1")
+
+
+def test_conversa_sem_gravacao_e_vazia_e_nao_falha(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PAINEL_FONTE", "real")
+    leitor, _ = _leitor(status=404, corpo={"erro": "conversa não encontrada"})
+    monkeypatch.setattr(dados_das_conversas, "_leitor", lambda: leitor)
+    leitura = dados_das_conversas.ler_conversa("chat-1")
+    assert leitura.estado is Estado.VAZIO and leitura.motivo == NAO_GRAVADA
 
 
 def test_sem_o_segredo_diz_o_que_falta() -> None:
@@ -131,7 +139,7 @@ def test_chave_recusada_relê_o_segredo_na_proxima() -> None:
     assert len(lidas) == 2
 
 
-@pytest.mark.parametrize("chat_id", ["", "   ", "x" * 201])
+@pytest.mark.parametrize("chat_id", ["", "   ", "x" * 101, "a/b", "a b", "a?b", "a#b"])
 def test_chat_id_invalido_nem_chama_a_api(chat_id: str) -> None:
     leitor, pedidos = _leitor()
     with pytest.raises(FalhaDaConversa, match="não é válido"):
@@ -222,6 +230,15 @@ def test_os_baloes_dizem_quem_escreveu_o_tom_e_a_violencia() -> None:
     assert "A Maria leu relato de violência nesta conversa." in texto
     assert "texto indisponível" in texto
     assert "3 mensagens" in texto
+
+
+def test_conversa_sem_rotulo_diz_que_o_tom_esta_desligado() -> None:
+    sem_rotulo = {"mensagens": [{**m, "rotulos": []} for m in RESPOSTA["mensagens"]]}
+    agora = datetime.now(FUSO)
+    texto = " ".join(_textos(conversas._conversa("chat-1", Leitura(mensagens_de(sem_rotulo), Estado.OK, fontes.fonte_conversa(), agora))))
+    assert "Sem tom nesta conversa" in texto
+    com_rotulo = " ".join(_textos(conversas._conversa("chat-1", Leitura(mensagens_de(RESPOSTA), Estado.OK, fontes.fonte_conversa(), agora))))
+    assert "Sem tom nesta conversa" not in com_rotulo
 
 
 def test_conversa_nao_gravada_mostra_o_motivo() -> None:

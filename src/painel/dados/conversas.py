@@ -61,7 +61,9 @@ class MensagemDaConversa(NamedTuple):
 
 
 AUTORES = ("assistido", "maria", "humano")
-TAMANHO_MAXIMO_DO_CHAT_ID = 200
+# Como a API do release aceita (Swagger da #653): até 100 caracteres, sem /, ?, # nem espaço.
+TAMANHO_MAXIMO_DO_CHAT_ID = 100
+PROIBIDOS_NO_CHAT_ID = frozenset("/?# ")
 RELER_O_SEGREDO_S = 300.0
 PRAZO_DA_API_S = 15.0
 
@@ -79,6 +81,10 @@ class Acesso(NamedTuple):
 
 class FalhaDaConversa(Exception):
     """A conversa não veio: o texto diz o porquê, sem nada da conversa."""
+
+
+class NaoGravada(FalhaDaConversa):
+    """A API respondeu 404: a conversa não tem mensagens gravadas (anterior a 04/12). Não é falha."""
 
 
 def _ler_o_segredo_na_aws() -> str:
@@ -161,7 +167,7 @@ class LeitorDeConversas:
 
     def ler(self, chat_id: str) -> list[MensagemDaConversa]:
         chat_id = chat_id.strip()
-        if not chat_id or len(chat_id) > TAMANHO_MAXIMO_DO_CHAT_ID:
+        if not chat_id or len(chat_id) > TAMANHO_MAXIMO_DO_CHAT_ID or PROIBIDOS_NO_CHAT_ID & set(chat_id):
             raise FalhaDaConversa("Esse chatId não é válido.")
         acesso = self._acesso_agora()
         endereco = f"{acesso.endereco}/conversas/{urllib.parse.quote(chat_id, safe='')}"
@@ -171,7 +177,7 @@ class LeitorDeConversas:
             registro.warning("Conversas: a API do release não respondeu (%s)", type(erro).__name__)
             raise FalhaDaConversa("A API do release não respondeu. Tente de novo em alguns minutos.") from erro
         if status == 404:
-            raise FalhaDaConversa(NAO_GRAVADA)
+            raise NaoGravada(NAO_GRAVADA)
         if status == 401:
             with self._trava:
                 self._acesso = None
@@ -334,6 +340,8 @@ def ler_conversa(chat_id: str) -> Leitura[list[MensagemDaConversa]]:
         return Leitura(conversa_simulada(chat_id, agora), Estado.OK, fonte, agora)
     try:
         mensagens = _leitor().ler(chat_id)
+    except NaoGravada:
+        return Leitura(None, Estado.VAZIO, fonte, agora, NAO_GRAVADA)
     except FalhaDaConversa as erro:
         return Leitura(None, Estado.INDISPONIVEL, fonte, agora, str(erro))
     if not mensagens:

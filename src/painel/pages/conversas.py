@@ -174,6 +174,15 @@ def violencia_relatada(mensagens: list[MensagemDaConversa]) -> bool:
     return any(m.violencia == "relata" for m in mensagens)
 
 
+# Os rótulos só vêm com CLASSIFICAR_TOM ligado na gravação (Swagger da #653); em 07/12 ele está desligado no release.
+SEM_TOM = "Sem tom nesta conversa: a Maria só lê o tom quando a classificação está ligada (CLASSIFICAR_TOM), e no release ela ainda está desligada."
+
+
+def sem_tom(mensagens: list[MensagemDaConversa]) -> bool:
+    """Nenhuma mensagem da pessoa atendida tem rótulo."""
+    return not any(m.emocao or m.violencia for m in mensagens if m.autor == "assistido")
+
+
 def _conversa(chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None) -> list[Any]:
     topo = html.Div([html.H2("Conversa"), html.Span(chat_id or "nenhuma aberta", className="cnv-sub cnv-mono")], className="cnv-quadro-topo")
     legenda = html.Div(
@@ -191,11 +200,14 @@ def _conversa(chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None) -
         pecas.append(html.P(resumo_da_conversa(mensagens), className="cnv-resumo"))
         if violencia_relatada(mensagens):
             pecas.append(html.P("A Maria leu relato de violência nesta conversa.", className="cnv-alerta", role="note"))
+        if sem_tom(mensagens):
+            pecas.append(html.P(SEM_TOM, className="cnv-vazio"))
         pecas.append(html.Ol([_balao(m) for m in mensagens], className="cnv-baloes", **aria(label="Mensagens, da primeira à última")))
     pecas.append(
         html.Span(
             "Cada abertura fica registrada com o seu email. O texto é lido na hora e não fica guardado no Visor. "
-            "O tom é o que a Maria leu, só para orientar: ela não muda o que diz por causa dele.",
+            "O tom é o que a Maria leu, só para orientar: ela não muda o que diz por causa dele. "
+            "A mensagem do atendimento humano aparece quando a Maria passar a gravá-la.",
             className="cnv-nota",
         )
     )
