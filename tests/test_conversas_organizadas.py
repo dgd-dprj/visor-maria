@@ -43,10 +43,10 @@ CONVERSA = [
 # ── O classificador ──────────────────────────────────────────────────────────
 
 
-def test_o_classificador_le_as_tres_posicoes_como_na_maria() -> None:
-    assert classificador.interpretar("V12") == ("vulneravel", 1, "relata")
-    assert classificador.interpretar("<think>pensando T30</think>\n\nA21") == ("ansioso", 2, "possivel")
-    assert classificador.interpretar("V2") is None, "a resposta do prompt v1 não serve mais"
+def test_o_classificador_le_os_tres_itens_como_na_maria() -> None:
+    assert classificador.interpretar("medo 2 0") == ("medo", 2, False)
+    assert classificador.interpretar("<think>talvez raiva 2 0</think>\n\nangustia 1 1") == ("angustia", 1, True)
+    assert classificador.interpretar("V12") is None, "a resposta do prompt v2 não serve mais"
     assert classificador.interpretar("não sei") is None
 
 
@@ -55,14 +55,14 @@ def test_o_classificador_tira_email_e_numeros_antes_do_modelo() -> None:
 
     def chamar(texto: str) -> tuple[str, int, int]:
         mandados.append(texto)
-        return "N30", 224, 3
+        return "neutra 3 0", 300, 6
 
     classificador.classificar([(1, "Meu CPF é 123.456.789-00 e o email ana@exemplo.org")], chamar)
     assert mandados == ["Meu CPF é [número] e o email [e-mail]"]
 
 
 def test_o_classificador_devolve_rotulo_saida_e_tokens_na_ordem() -> None:
-    respostas = {"um": ("V12", 230, 4), "dois": ("bla", 220, 5)}
+    respostas = {"um": ("medo 1 1", 230, 4), "dois": ("bla", 220, 5)}
 
     def chamar(texto: str) -> tuple[str, int, int]:
         if texto == "tres":
@@ -71,7 +71,14 @@ def test_o_classificador_devolve_rotulo_saida_e_tokens_na_ordem() -> None:
 
     lidas = classificador.classificar([(2, "um"), (4, "dois"), (6, "tres")], chamar)
     assert [lida.seq for lida in lidas] == [2, 4, 6]
-    assert (lidas[0].emocao, lidas[0].tom, lidas[0].violencia, lidas[0].saida, lidas[0].tokens_entrada) == ("vulneravel", 1, "relata", "V12", 230)
+    assert (lidas[0].emocao, lidas[0].tom, lidas[0].risco, lidas[0].violencia, lidas[0].saida, lidas[0].tokens_entrada) == (
+        "medo",
+        1,
+        True,
+        None,
+        "medo 1 1",
+        230,
+    )
     assert lidas[1].emocao is None and lidas[1].saida == "bla", "saída fora do formato fica sem rótulo"
     assert lidas[2].falhou
 

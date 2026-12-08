@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 from painel.dados import fonte_simulada_ligada, fontes
+from painel.dados.classificador import EMOCOES_ANTIGAS, EMOCOES_V4, VIOLENCIAS, sem_acento
 from painel.dados.modelo import FUSO, Ambiente, Estado, Leitura
 
 registro = logging.getLogger(__name__)
@@ -47,9 +48,9 @@ class ConversaRecente(NamedTuple):
 
 class MensagemDaConversa(NamedTuple):
     """Uma mensagem gravada pela Maria (#649), como a API devolve (#653): quem escreveu (assistido, maria ou
-    humano), o turno, a hora, o texto (None quando não há: sem chave, expirado ou nunca gravado) e o tom
-    que a Maria leu (None sem rótulo). O `tom` é o número de 1 (muito negativo) a 5 (muito positivo) do prompt
-    v2 (#662, #664); rótulo do prompt v1 vem sem ele."""
+    humano), o turno, a hora, o texto (None quando não há: sem chave, expirado ou nunca gravado) e o rótulo
+    que a Maria leu (None sem rótulo). No prompt v4 (#75): a emoção, o `tom` (o humor, de 1 muito negativo a 5
+    muito positivo) e o `risco` agora. O v3 traz só o `tom`; o v1 e o v2 trazem a emoção antiga e a `violencia`."""
 
     seq: int
     turno: int
@@ -60,6 +61,7 @@ class MensagemDaConversa(NamedTuple):
     emocao: str | None = None
     violencia: str | None = None
     tom: int | None = None
+    risco: bool | None = None
 
 
 AUTORES = ("assistido", "maria", "humano")
@@ -125,6 +127,24 @@ def tom_de(valor: Any) -> int | None:
     return tom if 1 <= tom <= 5 and str(valor).strip() == str(tom) else None
 
 
+def emocao_de(valor: Any) -> str | None:
+    """A emoção do rótulo, se for uma das conhecidas (v4 ou dos prompts antigos); outra coisa, None."""
+    if not isinstance(valor, str):
+        return None
+    emocao = sem_acento(valor.strip())
+    return emocao if emocao in EMOCOES_V4 or emocao in EMOCOES_ANTIGAS else None
+
+
+def violencia_de(valor: Any) -> str | None:
+    """A violência dos prompts v1 e v2, se for uma das três; outra coisa, None."""
+    return valor if isinstance(valor, str) and valor in VIOLENCIAS else None
+
+
+def risco_de(valor: Any) -> bool | None:
+    """O risco do v4: só verdadeiro ou falso conta; ausente ou outra coisa, None."""
+    return valor if isinstance(valor, bool) else None
+
+
 def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
     """As mensagens da resposta de `GET /conversas/:chatId`, em ordem de `seq`. O rótulo mostrado é o da
     versão de prompt mais nova (o último da lista)."""
@@ -142,9 +162,10 @@ def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
                 str(m.get("fluxoId") or ""),
                 _quando(str(m["criadoEm"])),
                 None if texto is None else str(texto),
-                str(rotulo["emocao"]) if rotulo.get("emocao") else None,
-                str(rotulo["violencia"]) if rotulo.get("violencia") else None,
+                emocao_de(rotulo.get("emocao")),
+                violencia_de(rotulo.get("violencia")),
                 tom_de(rotulo.get("tom")),
+                risco_de(rotulo.get("risco")),
             )
         )
     return sorted(mensagens, key=lambda m: (m.seq, m.turno))
@@ -218,11 +239,11 @@ def _pedir_na_api(endereco: str, chave: str) -> tuple[int, bytes]:
 # ── A conversa simulada ──────────────────────────────────────────────────────
 
 # Texto inventado, para conferir o desenho sem dado de ninguém.
-_SIMULADA: tuple[tuple[str, str, str | None, str | None, int | None], ...] = (
+_SIMULADA: tuple[tuple[str, str, str | None, int | None, bool | None], ...] = (
     ("maria", "Olá! Sou a Maria, da Defensoria Pública. Sobre o que você quer falar?", None, None, None),
-    ("assistido", "Meu irmão foi preso ontem e ninguém da família sabe para onde levaram ele.", "ansioso", "nenhuma", 2),
+    ("assistido", "Meu irmão foi preso ontem e ninguém da família sabe para onde levaram ele.", "angustia", 2, False),
     ("maria", "Entendi. Vou te ajudar a saber onde ele está. Você tem o RG dele?", None, None, None),
-    ("assistido", "Tenho sim, mas estou com muito medo do que pode acontecer.", "vulneravel", "possivel", 1),
+    ("assistido", "Tenho sim, mas estou com muito medo do que pode acontecer.", "medo", 1, False),
     ("maria", "Obrigada por me contar. Me envie o RG dele, só os números.", None, None, None),
     ("assistido", "[número]", None, None, None),
     ("maria", "Não achei o processo pelo RG. Vou passar a conversa para o atendimento humano.", None, None, None),
@@ -233,7 +254,7 @@ _SIMULADA: tuple[tuple[str, str, str | None, str | None, int | None], ...] = (
 def conversa_simulada(chat_id: str, agora: datetime) -> list[MensagemDaConversa]:
     inicio = agora - timedelta(minutes=40)
     mensagens = []
-    for i, (autor, texto, emocao, violencia, tom) in enumerate(_SIMULADA):
+    for i, (autor, texto, emocao, tom, risco) in enumerate(_SIMULADA):
         turno = (i + 1) // 2
         sem_texto = i == 5
         mensagens.append(
@@ -245,8 +266,9 @@ def conversa_simulada(chat_id: str, agora: datetime) -> list[MensagemDaConversa]
                 inicio + timedelta(minutes=3 * i),
                 None if sem_texto else texto,
                 emocao,
-                violencia,
+                None,
                 tom,
+                risco,
             )
         )
     return mensagens

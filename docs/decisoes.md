@@ -2,6 +2,25 @@
 
 Cada decisão com a data, quem decidiu, o motivo e o que ela custa.
 
+## 2026-12-08: a emoção, o humor e o risco agora (prompt v4, #75)
+
+**O que mudou.** A pedido da Nicole, o classificador da Maria vai para o prompt v4 (maria-langgraph-pp #691):
+cada mensagem da pessoa ganha a emoção principal (medo, culpa, tristeza, angústia, raiva, confusão, neutra,
+alívio ou alegria), o humor de 1 a 5, gravado no mesmo `tom` de antes, e o risco agora. São os rótulos do
+desenho da condução do relato vago (maria-langgraph-pp #299). A cópia do classificador no Visor foi para o v4,
+igual à da Maria, e as telas Conversas e Análise do tom leem os três rótulos.
+
+**O que muda na tela.** Só o que troca de nome: o gráfico e a coluna da violência viram "Risco agora", em
+vermelho e sempre com o nome, e a emoção passa a ter as 9 opções do v4. Nenhum quadro novo. Rótulos antigos
+continuam abrindo: os do v1 e v2 mostram a violência, como antes, e os do v3 (só o número) entram na linha
+do tom, com um aviso de que não há emoção nem risco para contar.
+
+**Por que o risco é estreito.** No teste de 19/11, com relatos inventados, o Qwen marcou risco em 5 de 13
+relatos, e só 1 tinha perigo de verdade. O v4 segue a calibração do Ícaro (maria-langgraph-pp #632): risco é
+só ameaça ou agressão agora, ou prisão nas últimas horas. Desespero ou pedido de ajuda sem ameaça agora, prisão
+sem dizer que foi nas últimas horas e urgências sem violência (despejo, luz cortada, pensão) ficam de fora. O
+acerto ainda não foi medido com o v4.
+
 ## 2026-12-07: o tom de 1 a 5 na tela Conversas, e a demora do Verde com rótulo próprio
 
 **O tom de 1 a 5.** O Ícaro passou o classificador da Maria para o prompt v2 (#662 e #664): além da emoção e

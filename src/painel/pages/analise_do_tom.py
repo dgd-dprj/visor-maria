@@ -32,12 +32,15 @@ from painel.componentes.formato import data_e_hora_curta, hora_curta, numero
 from painel.componentes.graficos_do_tom import (
     NOME_DA_EMOCAO,
     NOME_DA_VIOLENCIA,
+    NOME_DO_RISCO,
     NOME_DO_TOM,
     ORDEM_DA_VIOLENCIA,
     bons,
+    chave_do_risco,
+    com_risco,
     graficos,
 )
-from painel.dados import classificador, fontes
+from painel.dados import classificador, fonte_simulada_ligada, fontes
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
     NAO_GRAVADA,
@@ -71,6 +74,7 @@ EXEMPLOS = (
     "Meu ex fica me ligando e quer saber onde eu estou o tempo todo.",
     "Meu marido me bateu ontem e estou com medo de voltar para casa.",
     "Meu irmão foi preso e estou com muito medo do que pode acontecer.",
+    "Ele está aqui na porta me ameaçando agora.",
 )
 
 
@@ -99,6 +103,7 @@ def ler_uma(chat_id: str, fluxo: str, fim: str) -> dict[str, Any]:
                 "gravada_emocao": g.emocao if g else None,
                 "gravada_violencia": g.violencia if g else None,
                 "gravada_tom": g.tom if g else None,
+                "gravada_risco": g.risco if g else None,
             }
         )
     return base
@@ -111,14 +116,20 @@ def _itens(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [i for r in resultados for i in r.get("itens") or []]
 
 
+def tem_gravado(item: dict[str, Any]) -> bool:
+    """A Maria gravou rótulo nesta mensagem: a emoção (v1, v2, v4) ou só o número do tom (v3)."""
+    return bool(item.get("gravada_emocao")) or item.get("gravada_tom") in NOME_DO_TOM
+
+
 def igual_ao_gravado(item: dict[str, Any]) -> bool:
-    """Mesma emoção e violência que a Maria gravou; o tom só conta quando os dois têm o número."""
+    """O mesmo rótulo que a Maria gravou. A emoção e a violência só contam quando a Maria gravou a emoção (o v3 grava
+    só o número); o tom e o risco, quando os dois têm."""
     tom, gravado = item.get("tom"), item.get("gravada_tom")
-    return (
-        item.get("emocao") == item.get("gravada_emocao")
-        and (item.get("violencia") or "nenhuma") == (item.get("gravada_violencia") or "nenhuma")
-        and (tom is None or gravado is None or tom == gravado)
+    risco, risco_gravado = item.get("risco"), item.get("gravada_risco")
+    mesma_emocao = not item.get("gravada_emocao") or (
+        item.get("emocao") == item.get("gravada_emocao") and (item.get("violencia") or "nenhuma") == (item.get("gravada_violencia") or "nenhuma")
     )
+    return mesma_emocao and (tom is None or gravado is None or tom == gravado) and (risco is None or risco_gravado is None or risco == risco_gravado)
 
 
 def tom_medio(itens: list[dict[str, Any]]) -> float | None:
@@ -134,7 +145,7 @@ def _tom_medio(valor: float | None) -> str:
 def totais(resultados: list[dict[str, Any]]) -> dict[str, int]:
     itens = _itens(resultados)
     lidos = bons(itens)
-    gravados = [i for i in itens if i.get("gravada_emocao")]
+    gravados = [i for i in itens if tem_gravado(i)]
     iguais = [i for i in gravados if igual_ao_gravado(i)]
     return {
         "conversas": len(resultados),
@@ -156,8 +167,14 @@ def pior_violencia(itens: list[dict[str, Any]]) -> str:
     return max((i.get("violencia") or "nenhuma" for i in lidos), key=lambda v: ORDEM_DA_VIOLENCIA.get(v, 0), default="nenhuma")
 
 
+def com_risco_agora(itens: list[dict[str, Any]]) -> bool:
+    """Alguma mensagem da conversa com risco agora (v4)."""
+    return any(chave_do_risco(i) == "risco" for i in bons(itens))
+
+
 def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Uma linha por fluxo: conversas lidas, mensagens classificadas, a emoção mais comum, o tom médio, quantas
+    """Uma linha por fluxo: conversas lidas, mensagens classificadas, a emoção mais comum e o tom médio; no v4,
+    quantas mensagens com tom 1 (muito mal) e quantas conversas com risco agora; nos prompts antigos, quantas
     vulneráveis e quantas conversas com relato de violência."""
     grupos: dict[str, list[dict[str, Any]]] = {}
     for r in resultados:
@@ -176,13 +193,15 @@ def por_fluxo(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "tom_medio": tom_medio(lidos),
                 "vulneraveis": emocoes["vulneravel"],
                 "com_relato": sum(1 for r in rs if pior_violencia(r["itens"]) == "relata"),
+                "muito_mal": sum(1 for i in lidos if i.get("tom") == 1),
+                "com_risco": sum(1 for r in rs if com_risco_agora(r["itens"])),
             }
         )
     return sorted(linhas, key=lambda linha: -linha["conversas"])
 
 
 def codigo(item: dict[str, Any]) -> str:
-    """O rótulo em três posições, como o modelo responde (V12); "?" para fora do formato e "x" sem resposta."""
+    """O rótulo como o modelo responde ("medo 2 0" no v4, "V12" nos antigos); "?" para fora do formato e "x" sem resposta."""
     if item.get("falhou"):
         return "x"
     return str(item.get("saida") or "?") if item.get("emocao") else "?"
@@ -244,8 +263,20 @@ def _progresso(feitas: int, total: int, rodando: bool) -> list[Any]:
     ]
 
 
+def _alerta(valor: int) -> html.Td:
+    """O número de conversas com risco (ou relato de violência): acima de zero, em vermelho e negrito."""
+    return html.Td(numero(valor), className="cnv-mono" + (" tom-alerta" if valor else ""))
+
+
+def _etiqueta(perigo: bool, texto: str, classe: str) -> html.Span:
+    """A última coluna da tabela por conversa: pílula vermelha clara no perigo; texto simples no resto."""
+    return html.Span(texto, className=f"cnv-tom {classe}") if perigo else html.Span(texto, className="tom-etiqueta")
+
+
 def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
-    titulos = ("Fluxo", "Conversas", "Mensagens", "Emoção mais comum", "Tom médio", "Vulneráveis", "Com relato de violência")
+    v4 = com_risco(_itens(resultados))
+    finais = ("Muito mal (tom 1)", "Com risco agora") if v4 else ("Vulneráveis", "Com relato de violência")
+    titulos = ("Fluxo", "Conversas", "Mensagens", "Emoção mais comum", "Tom médio", *finais)
     cabeca = html.Thead(html.Tr([html.Th(t) for t in titulos]))
     linhas = [
         html.Tr(
@@ -255,8 +286,8 @@ def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
                 html.Td(numero(linha["mensagens"]), className="cnv-mono"),
                 html.Td(NOME_DA_EMOCAO.get(linha["mais_comum"], "nenhuma")),
                 html.Td(_tom_medio(linha["tom_medio"]), className="cnv-mono"),
-                html.Td(numero(linha["vulneraveis"]), className="cnv-mono"),
-                html.Td(numero(linha["com_relato"]), className="cnv-mono"),
+                html.Td(numero(linha["muito_mal"] if v4 else linha["vulneraveis"]), className="cnv-mono"),
+                _alerta(linha["com_risco"] if v4 else linha["com_relato"]),
             ]
         )
         for linha in por_fluxo(resultados)
@@ -265,7 +296,9 @@ def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
 
 
 def _tabela_por_conversa(resultados: list[dict[str, Any]]) -> html.Div:
-    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Quando", "Fluxo", "Conversa", "Mensagens da pessoa, em ordem", "Pior violência")]))
+    v4 = com_risco(_itens(resultados))
+    ultima = "Risco agora" if v4 else "Pior violência"
+    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Quando", "Fluxo", "Conversa", "Mensagens da pessoa, em ordem", ultima)]))
     linhas = []
     for r in resultados:
         itens = r.get("itens") or []
@@ -274,8 +307,12 @@ def _tabela_por_conversa(resultados: list[dict[str, Any]]) -> html.Div:
             pior: Any = ""
         else:
             sequencia = html.Span(" → ".join(codigo(i) for i in itens) or "nenhuma mensagem da pessoa", className="cnv-mono")
-            chave = pior_violencia(itens)
-            pior = html.Span(NOME_DA_VIOLENCIA[chave], className=f"cnv-tom cnv-violencia-{chave}") if chave != "nenhuma" else NOME_DA_VIOLENCIA[chave]
+            if v4:
+                perigo = com_risco_agora(itens)
+                pior = _etiqueta(perigo, NOME_DO_RISCO["risco" if perigo else "sem_risco"].lower(), "cnv-risco-agora")
+            else:
+                chave = pior_violencia(itens)
+                pior = _etiqueta(chave != "nenhuma", NOME_DA_VIOLENCIA[chave].lower(), f"cnv-violencia-{chave}")
         quando = datetime.fromisoformat(r["fim"]) if r.get("fim") else None
         linhas.append(
             html.Tr(
@@ -299,7 +336,7 @@ def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora
         pecas.append(
             html.P(
                 "Ainda não rodou. Rodar lê as conversas recentes do release, uma por vez, e o classificador lê cada mensagem da pessoa "
-                "atendida (cerca de 230 tokens e 1 segundo cada; centavos de dólar por mil mensagens). Nada é gravado.",
+                "atendida (algumas centenas de tokens e cerca de 1 segundo cada; menos de US$ 0,001 por mensagem). Nada é gravado.",
                 className="cnv-vazio",
             )
         )
@@ -324,8 +361,9 @@ def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora
     pecas += [
         html.H3("Por conversa"),
         html.Span(
-            "O rótulo de cada mensagem da pessoa, na ordem da conversa: a letra é a emoção (N, T, A, I, V), o primeiro número o tom "
-            "(1 muito negativo a 5 muito positivo) e o segundo a violência (0, 1, 2).",
+            "O rótulo de cada mensagem da pessoa, na ordem da conversa, como o modelo responde: a emoção, o tom de 1 (muito mal) a 5 "
+            "(muito bem) e o risco agora (0 ou 1). Rodadas guardadas antes do prompt v4 mostram o código antigo (letra da emoção, tom e "
+            "violência de 0 a 2).",
             className="cnv-nota",
         ),
         _tabela_por_conversa(resultados),
@@ -364,8 +402,12 @@ def chat_de_teste(mensagens: list[dict[str, Any]]) -> list[Any]:
             rotulo = [html.Span(NOME_DA_EMOCAO.get(m["emocao"], m["emocao"]), className=f"cnv-tom cnv-cls cnv-tom-{m['emocao']}")]
             if m.get("tom") in NOME_DO_TOM:
                 rotulo.append(html.Span(f"tom {NOME_DO_TOM[m['tom']]}", className=f"cnv-tom cnv-cls cnv-tom-nivel cnv-tom-nivel-{m['tom']}"))
-            violencia = m.get("violencia") or "nenhuma"
-            rotulo.append(html.Span(NOME_DA_VIOLENCIA.get(violencia, violencia), className=f"cnv-tom cnv-cls cnv-violencia-{violencia}"))
+            risco = chave_do_risco(m)
+            if risco:
+                rotulo.append(html.Span(NOME_DO_RISCO[risco], className="cnv-tom cnv-cls" + (" cnv-risco-agora" if risco == "risco" else "")))
+            elif m.get("violencia"):
+                violencia = m["violencia"]
+                rotulo.append(html.Span(NOME_DA_VIOLENCIA.get(violencia, violencia), className=f"cnv-tom cnv-cls cnv-violencia-{violencia}"))
             rotulo.append(html.Span(f"{m.get('saida')} · {numero(m.get('ms') or 0)} ms", className="cnv-cls-detalhe"))
         baloes.append(
             html.Li(
@@ -397,6 +439,7 @@ def _simulador() -> html.Section:
     )
     entrada = html.Div(
         [
+            html.Label("Mensagem de teste", htmlFor=ID_DO_TEXTO, className="tom-rotulo"),
             dcc.Textarea(id=ID_DO_TEXTO, placeholder="Escreva como uma pessoa atendida escreveria (texto inventado)", className="tom-texto", maxLength=600),
             html.Div(
                 [
@@ -431,6 +474,15 @@ def _simulador() -> html.Section:
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
+def rodape() -> str:
+    """A linha de fontes do pé da tela (desenho de 08/12); no modo simulado, avisa que tudo é fictício."""
+    texto = (
+        "Fontes: logs do release (as conversas e as falhas do classificador) e o classificador de tom da Maria, rodado na hora · "
+        "cada rodada fica no log do Visor com o email, sem texto"
+    )
+    return texto + " · dados e conversas fictícios para apresentação" if fonte_simulada_ligada() else texto
+
+
 def _fonte_do_classificador(agora: datetime) -> Leitura[int]:
     return Leitura(0, Estado.OK, fontes.fonte_classificador(), agora)
 
@@ -455,7 +507,7 @@ def layout(**_: str) -> html.Div:
     ]
     topo: list[Any] = [
         html.Div(html.P(trilha, className="flx-trilha"), className="flx-topo"),
-        dcc.Link([icone("voltar"), "Conversas"], href="/conversas", className="hpub-voltar"),
+        dcc.Link([icone("voltar"), "Conversas"], href="/conversas", className="hpub-voltar tom-voltar"),
         html.Header(
             [
                 html.Div([html.H1("Análise do tom", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"),
@@ -476,7 +528,9 @@ def layout(**_: str) -> html.Div:
                     html.Div(
                         [
                             html.H2("Rodar nas conversas do release"),
-                            html.Span(f"últimos {fontes.DIAS_DAS_CONVERSAS} dias · {classificador.MODELO}", className="cnv-sub"),
+                            html.Span(
+                                [f"últimos {fontes.DIAS_DAS_CONVERSAS} dias · ", html.Span(classificador.MODELO, className="cnv-mono")], className="cnv-sub"
+                            ),
                         ],
                         className="cnv-titulo",
                     ),
@@ -500,6 +554,7 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DO_SIMULADO, data=[], storage_type="session"),
             dcc.Interval(id=ID_DO_PASSO, interval=INTERVALO_MS, disabled=True),
             html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _simulador()], className="cnv-corpo"),
+            html.Footer(html.Span(rodape()), className="geral-rodape"),
             html.Div(lista_de_fontes([recentes, eventos, _fonte_do_classificador(agora)], agora)),
         ],
         className="tela tela-larga tela-porapp flx-tela gov-tela cnv-tela tom-tela",

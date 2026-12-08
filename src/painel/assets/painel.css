@@ -3178,9 +3178,9 @@ span.sis-zona { cursor: default; }
 .cnv-sem-texto { font-style: italic; opacity: 0.75; }
 .cnv-tons { display: flex; flex-wrap: wrap; gap: 6px; }
 .cnv-tom { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #e7eee9; color: #114e2f; }
-.cnv-tom-normal { background: #f1f3ee; color: #55605a; }
-.cnv-tom-vulneravel, .cnv-violencia-possivel { background: #fdf4e3; color: #7a4f00; }
-.cnv-violencia-relata { background: #fdeceb; color: #8c1d18; }
+.cnv-tom-normal, .cnv-tom-neutra { background: #f1f3ee; color: #55605a; }
+.cnv-tom-vulneravel, .cnv-tom-medo, .cnv-violencia-possivel { background: #fdf4e3; color: #7a4f00; }
+.cnv-violencia-relata, .cnv-risco-agora { background: #fdeceb; color: #8c1d18; }
 .cnv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cnv-chip { min-height: 30px; border: 1px solid #e6e9e2; background: #ffffff; color: #1d2a24; border-radius: 999px; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .cnv-chip-escolhido { background: #114e2f; border-color: #114e2f; color: #ffffff; }
@@ -3210,8 +3210,8 @@ span.sis-zona { cursor: default; }
 .cnv-rodada { align-self: center; font-size: 11px; font-weight: 700; color: #55605a; background: #f1f3ee; border-radius: 999px; padding: 2px 10px; margin-top: 4px; }
 .cnv-tom-origem { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; opacity: 0.75; align-self: center; }
 .cnv-tom.cnv-cls { background: #f5f4e9; color: #5c4f1f; border: 1px dashed #9b8748; }
-.cnv-tom.cnv-cls.cnv-violencia-relata { background: #fdeceb; color: #8c1d18; border-color: #b3261e; }
-.cnv-tom.cnv-cls.cnv-violencia-possivel, .cnv-tom.cnv-cls.cnv-tom-vulneravel { background: #fdf4e3; color: #7a4f00; }
+.cnv-tom.cnv-cls.cnv-violencia-relata, .cnv-tom.cnv-cls.cnv-risco-agora { background: #fdeceb; color: #8c1d18; border-color: #b3261e; }
+.cnv-tom.cnv-cls.cnv-violencia-possivel, .cnv-tom.cnv-cls.cnv-tom-vulneravel, .cnv-tom.cnv-cls.cnv-tom-medo { background: #fdf4e3; color: #7a4f00; }
 .cnv-cls-falha { background: #f1f3ee; color: #55605a; }
 .cnv-cls-detalhe { font-family: var(--fonte-mono); font-size: 11px; opacity: 0.8; align-self: center; }
 .cnv-balao.cnv-maria .cnv-tom-origem { color: #ffffff; }
@@ -3250,6 +3250,23 @@ span.sis-zona { cursor: default; }
 .tom-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #1d2a24; }
 .tom-legenda-item { display: inline-flex; align-items: center; gap: 6px; }
 .tom-ponto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+/* Análise do tom no layout do desenho (08/12, #75): barras compactas em HTML, o voltar em chip, as etiquetas e o rótulo do chat. */
+.tom-graficos { align-items: stretch; }
+.tom-bc { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tom-bc-linha { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 20px; font-size: 12.5px; color: #1d2a24; }
+.tom-bc-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tom-bc-trilho { height: 10px; border-radius: 999px; background: #eef0ec; overflow: hidden; }
+.tom-bc-cheio { display: block; height: 100%; border-radius: 999px; }
+.tom-bc-valor { font-family: var(--fonte-mono); font-size: 12px; color: #55605a; min-width: 64px; text-align: right; white-space: nowrap; }
+.tom-tela .tom-voltar { min-height: 32px; padding: 0 14px; border-radius: 999px; background: #f1ede0; font-weight: 700; }
+.tom-tela .tom-voltar:hover, .tom-tela .tom-voltar:focus-visible { background: #e8e1cb; }
+.tom-alerta { color: #b3261e; font-weight: 700; }
+.tom-etiqueta { font-size: 11px; font-weight: 700; color: #1d2a24; white-space: nowrap; }
+.tom-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #9b8748; }
+.tom-chat .cnv-balao { width: fit-content; }
+.tom-tela .quadro-pe { display: block; padding: 0; }
+.tom-tela .quadro-pe .fonte-curta { margin: 0; padding-top: 2px; }
+@media (max-width: 480px) { .tom-bc-linha { grid-template-columns: 100px minmax(0, 1fr) auto; gap: 8px; } }
 .cnv-classificador .tom-grafico-caixa { background: #ffffff; }
 @media (max-width: 1279px) {
   .cnv-par { grid-template-columns: minmax(0, 1fr); }
