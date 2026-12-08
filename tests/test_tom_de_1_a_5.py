@@ -76,9 +76,9 @@ def test_a_conversa_simulada_tem_o_numero_do_tom() -> None:
 # ── O classificador do Visor ─────────────────────────────────────────────────
 
 
-def test_o_prompt_do_visor_e_o_v2_da_maria() -> None:
-    assert classificador.VERSAO_PROMPT == "v2"
-    assert "três posições" in classificador.PROMPT and "de 1 a 5" in classificador.PROMPT
+def test_o_prompt_do_visor_e_o_v4_da_maria() -> None:
+    assert classificador.VERSAO_PROMPT == "v4"
+    assert "três itens" in classificador.PROMPT and "humor de 1 a 5" in classificador.PROMPT and "3º o risco:" in classificador.PROMPT
 
 
 def test_a_leitura_guardada_antes_do_v2_continua_abrindo() -> None:

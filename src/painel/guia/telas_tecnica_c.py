@@ -950,8 +950,8 @@ CONVERSAS = Tela(
                 "o atendimento humano em dourado, à direita), ou Tabela, uma linha por mensagem."
             ),
             como_ler=(
-                "Cada mensagem da pessoa mostra o tom gravado pela Maria e, se rodou, o do classificador. Relato de violência aparece em vermelho, "
-                "com um aviso no alto. Texto indisponível quer dizer que o texto expirou ou não foi gravado. Fechar conversa volta à lista."
+                "Cada mensagem da pessoa mostra o tom gravado pela Maria e, se rodou, o do classificador: a emoção, o tom de 1 a 5 e, em "
+                "vermelho, o risco agora (no prompt v4; nos rótulos antigos, o relato de violência). Texto indisponível quer dizer que o texto expirou ou não foi gravado. Fechar conversa volta à lista."
             ),
             de_onde="Da API do release, que devolve a conversa que a Maria gravou. O texto é lido na hora e não fica no Visor.",
             por_dentro=(
@@ -963,17 +963,17 @@ CONVERSAS = Tela(
             nome="Classificador de tom",
             mostra=(
                 "O classificador da Maria (o mesmo prompt, modelo e cuidados da gravação) rodado ali mesmo, sob pedido, nas mensagens da pessoa "
-                "atendida: quantas leu, as emoções e a violência que achou, quantas bateram com o tom gravado, os tokens e o tempo."
+                "atendida: quantas leu, as emoções, o tom e o risco agora que achou, quantas bateram com o tom gravado, os tokens e o tempo."
             ),
             como_ler=(
-                "Embaixo de cada mensagem, o rótulo do classificador, com tracejado, e a saída crua do modelo (por exemplo V2: vulnerável e "
-                "relata violência). Serve para ver como ele se comporta, inclusive onde erra: num teste de 07/12, um irmão preso com medo "
-                "saiu como relato de violência."
+                "Embaixo de cada mensagem, o rótulo do classificador, com tracejado, e a saída crua do modelo (por exemplo medo 2 0: medo, "
+                "tom 2 e sem risco agora). Serve para ver como ele se comporta, inclusive onde erra: num teste de 07/12, com o prompt "
+                "antigo, um irmão preso com medo saiu como relato de violência; no v4, o risco é ameaça ou agressão agora, ou prisão nas últimas horas."
             ),
             de_onde="Do Bedrock em São Paulo, o modelo qwen.qwen3-32b-v1:0, uma mensagem por vez, sem email e sem números longos.",
             por_dentro=(
-                "dados/classificador.py: cópia do prompt v1 de src/maria/ia/sentimento.py (#649). Até 40 mensagens, 4 ao mesmo tempo. "
-                "Cerca de 230 tokens por mensagem. Nada é gravado; o log guarda evento=conversa_classificada com o email e o chatId."
+                "dados/classificador.py: cópia do prompt v4 de src/maria/ia/sentimento.py (maria-langgraph-pp #691). Até 40 mensagens, 4 ao "
+                "mesmo tempo. Algumas centenas de tokens por mensagem. Nada é gravado; o log guarda evento=conversa_classificada com o email e o chatId."
             ),
         ),
     ),
@@ -995,7 +995,7 @@ CONVERSAS = Tela(
             "Por que não há tom gravado?",
             "A Maria só grava o tom com a classificação ligada (CLASSIFICAR_TOM), e no release ela ainda está desligada. O botão roda o mesmo classificador ali.",
         ),
-        Pergunta("Rodar o classificador custa?", "Pouco: cerca de 230 tokens por mensagem no Bedrock, centavos de dólar por mil mensagens."),
+        Pergunta("Rodar o classificador custa?", "Pouco: algumas centenas de tokens por mensagem no Bedrock, menos de US$ 0,001 por mensagem."),
         Pergunta(
             "Quem vê que eu abri uma conversa?", "A administração, pelo log do Visor: cada abertura e cada vez que o classificador roda ficam registradas."
         ),
@@ -1039,11 +1039,12 @@ ANALISE_DO_TOM = Tela(
             nome="Rodar nas conversas do release",
             mostra=(
                 "O classificador passa por cada conversa recente e a tela cresce enquanto ele lê: a barra de progresso, os números, o "
-                "gráfico da emoção, o da violência, a tabela por fluxo e a tabela por conversa, com o rótulo de cada mensagem em ordem."
+                "gráfico da emoção, o do risco agora, a tabela por fluxo e a tabela por conversa, com o rótulo de cada mensagem em ordem."
             ),
             como_ler=(
-                "Na tabela por conversa, cada rótulo tem duas posições: a letra é a emoção (N normal, T triste, A ansiedade, I irritação, "
-                "V vulnerável) e o número a violência (0 nenhuma, 1 possível, 2 relata). ? é saída fora do formato; x, sem resposta."
+                "Na tabela por conversa, cada rótulo é a resposta do modelo: a emoção (medo, culpa, tristeza, angústia, raiva, confusão, "
+                "neutra, alívio ou alegria), o tom de 1 (muito mal) a 5 (muito bem) e o risco agora (0 ou 1). ? é saída fora do formato; x, "
+                "sem resposta."
             ),
             de_onde="Da API do release (as conversas) e do Bedrock em São Paulo (o classificador). Nada é gravado; o resultado fica na aba.",
             por_dentro="pages/analise_do_tom.py: ler_uma() por conversa, 3 por volta de 2,5 s; o navegador guarda só os rótulos.",
@@ -1051,7 +1052,7 @@ ANALISE_DO_TOM = Tela(
         Quadro(
             nome="Chat de teste",
             mostra="Um chat para escrever frases inventadas, ou usar os exemplos, e ver o rótulo do classificador em cada uma, com os gráficos do teste.",
-            como_ler="Cada envio é uma chamada ao classificador. Serve para achar onde ele erra, como a prisão lida como violência.",
+            como_ler="Cada envio é uma chamada ao classificador. Serve para achar onde ele erra, como a aflição lida como risco agora.",
             de_onde="Do Bedrock em São Paulo, o mesmo classificador da Maria.",
         ),
     ),

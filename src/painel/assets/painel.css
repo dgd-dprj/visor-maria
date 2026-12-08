@@ -3178,9 +3178,9 @@ span.sis-zona { cursor: default; }
 .cnv-sem-texto { font-style: italic; opacity: 0.75; }
 .cnv-tons { display: flex; flex-wrap: wrap; gap: 6px; }
 .cnv-tom { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #e7eee9; color: #114e2f; }
-.cnv-tom-normal { background: #f1f3ee; color: #55605a; }
-.cnv-tom-vulneravel, .cnv-violencia-possivel { background: #fdf4e3; color: #7a4f00; }
-.cnv-violencia-relata { background: #fdeceb; color: #8c1d18; }
+.cnv-tom-normal, .cnv-tom-neutra { background: #f1f3ee; color: #55605a; }
+.cnv-tom-vulneravel, .cnv-tom-medo, .cnv-violencia-possivel { background: #fdf4e3; color: #7a4f00; }
+.cnv-violencia-relata, .cnv-risco-agora { background: #fdeceb; color: #8c1d18; }
 .cnv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cnv-chip { min-height: 30px; border: 1px solid #e6e9e2; background: #ffffff; color: #1d2a24; border-radius: 999px; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .cnv-chip-escolhido { background: #114e2f; border-color: #114e2f; color: #ffffff; }
@@ -3210,8 +3210,8 @@ span.sis-zona { cursor: default; }
 .cnv-rodada { align-self: center; font-size: 11px; font-weight: 700; color: #55605a; background: #f1f3ee; border-radius: 999px; padding: 2px 10px; margin-top: 4px; }
 .cnv-tom-origem { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; opacity: 0.75; align-self: center; }
 .cnv-tom.cnv-cls { background: #f5f4e9; color: #5c4f1f; border: 1px dashed #9b8748; }
-.cnv-tom.cnv-cls.cnv-violencia-relata { background: #fdeceb; color: #8c1d18; border-color: #b3261e; }
-.cnv-tom.cnv-cls.cnv-violencia-possivel, .cnv-tom.cnv-cls.cnv-tom-vulneravel { background: #fdf4e3; color: #7a4f00; }
+.cnv-tom.cnv-cls.cnv-violencia-relata, .cnv-tom.cnv-cls.cnv-risco-agora { background: #fdeceb; color: #8c1d18; border-color: #b3261e; }
+.cnv-tom.cnv-cls.cnv-violencia-possivel, .cnv-tom.cnv-cls.cnv-tom-vulneravel, .cnv-tom.cnv-cls.cnv-tom-medo { background: #fdf4e3; color: #7a4f00; }
 .cnv-cls-falha { background: #f1f3ee; color: #55605a; }
 .cnv-cls-detalhe { font-family: var(--fonte-mono); font-size: 11px; opacity: 0.8; align-self: center; }
 .cnv-balao.cnv-maria .cnv-tom-origem { color: #ffffff; }

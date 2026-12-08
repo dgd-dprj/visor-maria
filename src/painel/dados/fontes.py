@@ -764,7 +764,7 @@ def fonte_classificador() -> Fonte:
     return Fonte(
         curto="Bedrock em São Paulo",
         nome="O classificador de tom da Maria rodado pelo Visor, sob pedido: o rótulo de cada mensagem, os tokens e o tempo",
-        identificador="Bedrock Converse, qwen.qwen3-32b-v1:0, sa-east-1, prompt v1 de src/maria/ia/sentimento.py (#649); nada é gravado",
+        identificador="Bedrock Converse, qwen.qwen3-32b-v1:0, sa-east-1, prompt v4 de src/maria/ia/sentimento.py (#649, #691); nada é gravado",
         atraso="na hora",
     )
 

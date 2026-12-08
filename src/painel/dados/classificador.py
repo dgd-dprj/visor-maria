@@ -1,15 +1,16 @@
-"""O classificador de tom e violência da Maria (maria-langgraph-pp #649, `src/maria/ia/sentimento.py`, prompt v2
-com o número do tom de 1 a 5, #662 e #664), rodado pelo Visor sob pedido, na tela Conversas, para a equipe ver
-como ele se comporta numa conversa.
+"""O classificador do tom da Maria (maria-langgraph-pp #649, `src/maria/ia/sentimento.py`), no prompt v4
+(maria-langgraph-pp #691, visor-maria #75): a emoção principal, o humor de 1 a 5 (gravado como `tom`) e o risco
+agora. Rodado pelo Visor sob pedido, nas telas Conversas e Análise do tom, para a equipe ver como ele se comporta
+numa conversa.
 
-É uma cópia fiel do que a Maria faz na gravação (o prompt, o modelo, a temperatura 0, uma mensagem por vez e a
-mesma anonimização antes de mandar ao modelo). Se o prompt mudar na Maria, mude aqui e suba `VERSAO_PROMPT`.
+É uma cópia fiel do que a Maria faz na gravação (o prompt, o modelo, a temperatura 0, uma mensagem por vez, a mesma
+anonimização antes de mandar ao modelo e a mesma leitura da saída). Se o prompt mudar na Maria, mude aqui e suba
+`VERSAO_PROMPT`.
 
 - Roda só quando alguém da administração clica em "Rodar o classificador", e só nas mensagens da pessoa atendida.
-- Nada é gravado: o resultado fica na tela. O log do Visor guarda quem rodou, o chatId e a contagem de tokens.
-- Custo medido em 07/12 com o prompt v1 (uma chamada com texto inventado): 224 tokens de entrada e 3 de saída
-  por mensagem, cerca de 1 segundo. O v2 tem uma frase a mais (o tom); o log de cada rodada guarda os tokens
-  reais. O Bedrock fica em São Paulo, como na Maria (os dados ficam no Brasil).
+- Nada é gravado: o resultado fica na tela. O log do Visor guarda quem rodou, o chatId e os tokens reais de cada
+  rodada. O Bedrock fica em São Paulo, como na Maria (os dados ficam no Brasil).
+- Leituras guardadas antes do v4 continuam abrindo: a `Leitura` mantém `violencia` (v1 e v2) e ganhou `risco` no fim.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple
@@ -25,26 +27,34 @@ from painel.dados import fonte_simulada_ligada
 
 registro = logging.getLogger(__name__)
 
-VERSAO_PROMPT = "v2"
+VERSAO_PROMPT = "v4"
 MODELO = "qwen.qwen3-32b-v1:0"
 REGIAO = "sa-east-1"
 MAXIMO_DE_MENSAGENS = 40
 AO_MESMO_TEMPO = 4
 
 PROMPT = (
-    "Você classifica a mensagem de uma pessoa atendida pela Defensoria Pública. Responda três posições, sem espaço, ex.: T20. "
-    "1ª = estado emocional agora: N normal/neutro, T triste (luto, desânimo, perda), A ansioso/preocupado, "
-    "I irritado (raiva, frustração, ironia), V vulnerável (sofrimento intenso, medo, desamparo, sem apoio, risco). "
-    "2ª = tom da mensagem agora, de 1 a 5: 1 muito negativo (desespero, raiva forte), 2 negativo, 3 neutro, 4 positivo, "
-    "5 muito positivo (alívio, gratidão). "
-    "3ª = violência: 0 nenhuma (inclui fato antigo ou assunto não violento), 1 possível (medo de alguém, controle, indício), "
-    "2 relata agressão ou ameaça atual ou recente. "
-    "Na dúvida escolha a mais grave. Responda só com as três posições. /no_think"
+    "Você lê a mensagem de uma pessoa atendida pela Defensoria Pública. Responda três itens separados por espaço, ex.: angustia 1 0. "
+    "1º a emoção principal, uma destas: medo (teme alguém ou algo, pede sigilo), culpa (se culpa pelo que houve), "
+    "tristeza (perda, luto, desânimo), angustia (aflição, desespero, não sabe o que fazer), "
+    "raiva (frustração, revolta, reclamação), confusao (não entendeu, está em dúvida), "
+    "neutra (pedido ou informação sem emoção clara, inclusive só pedir ajuda), alivio (algo se resolveu), "
+    "alegria (contente, agradecida). "
+    "2º o humor de 1 a 5: 1 muito mal, 2 mal, 3 neutro, 4 bem, 5 muito bem. "
+    "3º o risco: 1 SOMENTE com perigo imediato que exige polícia ou emergência agora: ameaça ou agressão física "
+    "acontecendo neste momento (agressor no local, invadindo, batendo, com arma ou vindo pegar a pessoa agora), "
+    "ou prisão explícita nas últimas horas (acabou de ser preso, preso hoje ou de madrugada, em flagrante). "
+    "0 quando há só desespero, choro, pânico ou pedido de ajuda sem ameaça ou agressão agora; quando alguém está preso "
+    "sem dizer que foi nas últimas horas; e em urgências sem violência nem prisão recente "
+    "(despejo, luz cortada, pensão, dívida, remédio). "
+    "Responda só os três itens. /no_think"
 )
 
-EMOCAO_POR_LETRA = {"N": "normal", "T": "triste", "A": "ansioso", "I": "irritado", "V": "vulneravel"}
-VIOLENCIA_POR_NUMERO = {"0": "nenhuma", "1": "possivel", "2": "relata"}
-_RESPOSTA = re.compile(r"([NTAIV])\s*([1-5])\s*([012])")
+EMOCOES_V4 = ("medo", "culpa", "tristeza", "angustia", "raiva", "confusao", "neutra", "alivio", "alegria")
+# As emoções dos prompts v1 e v2, que ainda aparecem nas conversas gravadas antes do v4.
+EMOCOES_ANTIGAS = ("normal", "triste", "ansioso", "irritado", "vulneravel")
+VIOLENCIAS = ("nenhuma", "possivel", "relata")
+_RESPOSTA = re.compile(r"\b(medo|culpa|tristeza|angustia|raiva|confusao|neutra|alivio|alegria)\b\W{0,3}([1-5])\W{0,3}([01])\b")
 _PENSAMENTO = re.compile(r"<think>.*?</think>", re.DOTALL)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _NUMEROS = re.compile(r"\d[\d .()/-]{4,}\d")
@@ -55,19 +65,25 @@ def anonimizar(texto: str) -> str:
     return _NUMEROS.sub("[número]", _EMAIL.sub("[e-mail]", texto))
 
 
-def interpretar(saida: str) -> tuple[str, int, str] | None:
-    """Emoção, tom (1 a 5) e violência, como na Maria; None fora do formato."""
-    achado = _RESPOSTA.findall(_PENSAMENTO.sub("", saida))
+def sem_acento(texto: str) -> str:
+    """Minúsculas e sem acento ("Angústia" vira "angustia")."""
+    return "".join(c for c in unicodedata.normalize("NFKD", texto.lower()) if not unicodedata.combining(c))
+
+
+def interpretar(saida: str) -> tuple[str, int, bool] | None:
+    """Emoção, humor (1 a 5) e risco, como na Maria: o último trio da saída; None fora do formato."""
+    achado = _RESPOSTA.findall(sem_acento(_PENSAMENTO.sub("", saida)))
     if not achado:
         return None
-    letra, tom, numero = achado[-1]
-    return EMOCAO_POR_LETRA[letra], int(tom), VIOLENCIA_POR_NUMERO[numero]
+    emocao, humor, risco = achado[-1]
+    return emocao, int(humor), risco == "1"
 
 
 class Leitura(NamedTuple):
-    """O que o classificador disse de uma mensagem: o rótulo (None se a saída veio fora do formato ou falhou),
-    a saída crua do modelo (as três posições, ex.: "V12"), o tempo, os tokens e o tom de 1 a 5 (no fim, para
-    as leituras guardadas antes do v2 continuarem abrindo)."""
+    """O que o classificador disse de uma mensagem: a emoção (None se a saída veio fora do formato ou falhou), a
+    saída crua do modelo (ex.: "medo 2 0"), o tempo, os tokens, o humor de 1 a 5 (`tom`) e o risco agora.
+    `violencia` só vem nas leituras guardadas dos prompts v1 e v2; os campos novos ficam no fim, para elas
+    continuarem abrindo."""
 
     seq: int
     emocao: str | None
@@ -78,6 +94,7 @@ class Leitura(NamedTuple):
     tokens_saida: int
     falhou: bool = False
     tom: int | None = None
+    risco: bool | None = None
 
 
 def _chamar_o_bedrock(texto: str) -> tuple[str, int, int]:
@@ -96,12 +113,25 @@ def _chamar_o_bedrock(texto: str) -> tuple[str, int, int]:
 
 
 def _simulado(texto: str) -> tuple[str, int, int]:
-    """Sem IA: um rótulo pelas palavras, só para conferir o desenho."""
-    baixo = texto.lower()
-    letra = "V" if "medo" in baixo else "A" if "preso" in baixo or "ninguém" in baixo else "N"
-    tom = "1" if "medo" in baixo else "2" if letra == "A" else "4" if "obrigad" in baixo else "3"
-    numero = "1" if "medo" in baixo else "0"
-    return letra + tom + numero, 224, 3
+    """Sem IA: um rótulo v4 pelas palavras, só para conferir o desenho. Os tokens são de enfeite."""
+    baixo = sem_acento(texto)
+    if "ameac" in baixo or "na porta" in baixo:
+        saida = "medo 1 1"
+    elif "medo" in baixo:
+        saida = "medo 2 0"
+    elif "culpa" in baixo:
+        saida = "culpa 2 0"
+    elif "preso" in baixo or "nao sei" in baixo:
+        saida = "angustia 2 0"
+    elif "ninguem" in baixo or "absurdo" in baixo:
+        saida = "raiva 2 0"
+    elif "nao entendi" in baixo:
+        saida = "confusao 3 0"
+    elif "obrigad" in baixo or "deu certo" in baixo:
+        saida = "alivio 4 0"
+    else:
+        saida = "neutra 3 0"
+    return saida, 300, 6
 
 
 def classificar(mensagens: list[tuple[int, str]], chamar: Callable[[str], tuple[str, int, int]] | None = None) -> list[Leitura]:
@@ -121,8 +151,8 @@ def classificar(mensagens: list[tuple[int, str]], chamar: Callable[[str], tuple[
         limpa = _PENSAMENTO.sub("", saida).strip()[:20]
         if lido is None:
             return Leitura(seq, None, None, limpa, ms, entrada, saida_tokens)
-        emocao, tom, violencia = lido
-        return Leitura(seq, emocao, violencia, limpa, ms, entrada, saida_tokens, tom=tom)
+        emocao, humor, risco = lido
+        return Leitura(seq, emocao, None, limpa, ms, entrada, saida_tokens, tom=humor, risco=risco)
 
     itens = mensagens[:MAXIMO_DE_MENSAGENS]
     with ThreadPoolExecutor(max_workers=AO_MESMO_TEMPO) as rodando:
