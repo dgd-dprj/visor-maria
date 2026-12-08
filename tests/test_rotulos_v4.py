@@ -47,6 +47,8 @@ def _lida(seq: int, emocao: str, tom: int, risco: bool) -> dict[str, Any]:
     [
         ("medo 2 0", ("medo", 2, False)),
         ("Angústia 1 0", ("angustia", 1, False)),
+        ("preocupação 2 0", ("angustia", 2, False)),
+        ("neutro 3 0", ("neutra", 3, False)),
         ("confusão, 3, 0", ("confusao", 3, False)),
         ("ALÍVIO 4 0\n", ("alivio", 4, False)),
         ("<think>raiva 2 0?</think>medo 1 1", ("medo", 1, True)),
@@ -186,3 +188,4 @@ def test_a_analise_do_lote_no_v4() -> None:
 def test_o_chat_de_teste_mostra_o_risco() -> None:
     texto = " ".join(_textos(analise_do_tom.chat_de_teste([{**_lida(0, "medo", 1, True), "texto": "Ele está na porta", "hora": "15:00"}])))
     assert "Medo" in texto and "Risco agora" in texto
+
