@@ -101,14 +101,17 @@ def contagem_de_risco(itens: list[dict[str, Any]]) -> list[tuple[str, int]]:
     return [(chave, conta[chave]) for chave, _ in RISCOS]
 
 
+# As cores das barras e dos pontos (desenho de 08/12): cinza para "sem", âmbar para o intermediário e vermelho
+# para o pior, sempre com o nome escrito ao lado.
+SEM, INTERMEDIARIO, PIOR, VERDE = "#8f9893", "#d4921a", "#b3261e", "#114e2f"
+
+
 def cor_da_violencia() -> dict[str, str]:
-    c = cores(None)
-    return {"nenhuma": c["outro"], "possivel": c["atencao"], "relata": c["ruim"]}
+    return {"nenhuma": SEM, "possivel": INTERMEDIARIO, "relata": PIOR}
 
 
 def cor_do_risco() -> dict[str, str]:
-    c = cores(None)
-    return {"sem_risco": c["outro"], "risco": c["ruim"]}
+    return {"sem_risco": SEM, "risco": PIOR}
 
 
 def marca_do_ponto(item: dict[str, Any]) -> tuple[str, str]:
@@ -119,35 +122,30 @@ def marca_do_ponto(item: dict[str, Any]) -> tuple[str, str]:
     violencia = item.get("violencia")
     if violencia in NOME_DA_VIOLENCIA:
         return NOME_DA_VIOLENCIA[violencia], cor_da_violencia()[violencia]
-    return "", cores(None)["outro"]
+    return "", SEM
 
 
 def grafico_de_barras(pares: list[tuple[str, int]], nomes: dict[str, str], cor_de: dict[str, str], titulo: str) -> html.Div:
-    """Barras deitadas; o nome e o número (com a parte do total) escritos ao lado."""
-    c = cores(None)
-    valores = [n for _, n in pares]
-    total = sum(valores) or 1
-    figura = go.Figure(
-        go.Bar(
-            x=valores,
-            y=[nomes[chave] for chave, _ in pares],
-            orientation="h",
-            marker={"color": [cor_de.get(chave, c["bom"]) for chave, _ in pares], "cornerradius": 4},
-            text=[f"{numero(n)} ({round(100 * n / total)}%)" if n else "0" for n in valores],
-            textposition="outside",
-            cliponaxis=False,
-            hovertemplate="%{y}: %{x} mensagens<extra></extra>",
+    """Barras compactas em HTML (desenho de 08/12): o nome numa coluna fixa, o trilho com a parte do total
+    preenchida e o número com a porcentagem, em monoespaçada. Uma linha por item, na ordem dos pares."""
+    total = sum(n for _, n in pares)
+    linhas = []
+    for chave, n in pares:
+        parte = round(100 * n / total) if total else 0
+        linhas.append(
+            html.Div(
+                [
+                    html.Span(nomes[chave], className="tom-bc-nome"),
+                    html.Span(
+                        html.Span(className="tom-bc-cheio", style={"width": f"{parte}%", "background": cor_de.get(chave, VERDE)}),
+                        className="tom-bc-trilho",
+                    ),
+                    html.Span(f"{numero(n)} ({parte}%)" if n else "0", className="tom-bc-valor"),
+                ],
+                className="tom-bc-linha",
+            )
         )
-    )
-    figura.update_layout(
-        **layout_base(None),
-        height=44 * len(pares) + 30,
-        bargap=0.35,
-        xaxis={"visible": False, "range": [0, max([*valores, 1]) * 1.35]},
-        yaxis={"autorange": "reversed", "tickfont": {"color": c["texto"], "size": 12}, "ticksuffix": "  "},
-    )
-    figura.update_layout(margin={"l": 0, "r": 8, "t": 4, "b": 0})
-    return html.Div(caixa(figure=figura, config={"displayModeBar": False}, className="tom-grafico"), role="img", **aria(label=titulo))
+    return html.Div(linhas, className="tom-bc", role="img", **aria(label=titulo))
 
 
 def linha_do_tom(itens: list[dict[str, Any]], titulo: str = "O tom ao longo da conversa") -> html.Div:
@@ -248,7 +246,7 @@ def graficos(itens: list[dict[str, Any]], vazio: str, com_linha: bool = False) -
     pelo_risco = com_risco(itens) or not com_violencia(itens)
     caixas: list[Any] = []
     if tem_emocao:
-        verde = {chave: cores(None)["bom"] for chave, _ in EMOCOES}
+        verde = {chave: VERDE for chave, _ in EMOCOES}
         caixas.append(
             html.Div(
                 [html.H3("Emoção nas mensagens"), grafico_de_barras(contagem_de_emocoes(itens), NOME_DA_EMOCAO, verde, "Emoção nas mensagens")],

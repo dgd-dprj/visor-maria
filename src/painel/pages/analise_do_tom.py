@@ -40,7 +40,7 @@ from painel.componentes.graficos_do_tom import (
     com_risco,
     graficos,
 )
-from painel.dados import classificador, fontes
+from painel.dados import classificador, fonte_simulada_ligada, fontes
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
     NAO_GRAVADA,
@@ -263,6 +263,16 @@ def _progresso(feitas: int, total: int, rodando: bool) -> list[Any]:
     ]
 
 
+def _alerta(valor: int) -> html.Td:
+    """O número de conversas com risco (ou relato de violência): acima de zero, em vermelho e negrito."""
+    return html.Td(numero(valor), className="cnv-mono" + (" tom-alerta" if valor else ""))
+
+
+def _etiqueta(perigo: bool, texto: str, classe: str) -> html.Span:
+    """A última coluna da tabela por conversa: pílula vermelha clara no perigo; texto simples no resto."""
+    return html.Span(texto, className=f"cnv-tom {classe}") if perigo else html.Span(texto, className="tom-etiqueta")
+
+
 def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
     v4 = com_risco(_itens(resultados))
     finais = ("Muito mal (tom 1)", "Com risco agora") if v4 else ("Vulneráveis", "Com relato de violência")
@@ -277,7 +287,7 @@ def _tabela_por_fluxo(resultados: list[dict[str, Any]]) -> html.Div:
                 html.Td(NOME_DA_EMOCAO.get(linha["mais_comum"], "nenhuma")),
                 html.Td(_tom_medio(linha["tom_medio"]), className="cnv-mono"),
                 html.Td(numero(linha["muito_mal"] if v4 else linha["vulneraveis"]), className="cnv-mono"),
-                html.Td(numero(linha["com_risco"] if v4 else linha["com_relato"]), className="cnv-mono"),
+                _alerta(linha["com_risco"] if v4 else linha["com_relato"]),
             ]
         )
         for linha in por_fluxo(resultados)
@@ -298,11 +308,11 @@ def _tabela_por_conversa(resultados: list[dict[str, Any]]) -> html.Div:
         else:
             sequencia = html.Span(" → ".join(codigo(i) for i in itens) or "nenhuma mensagem da pessoa", className="cnv-mono")
             if v4:
-                agora_ = com_risco_agora(itens)
-                pior = html.Span(NOME_DO_RISCO["risco"], className="cnv-tom cnv-risco-agora") if agora_ else NOME_DO_RISCO["sem_risco"]
+                perigo = com_risco_agora(itens)
+                pior = _etiqueta(perigo, NOME_DO_RISCO["risco" if perigo else "sem_risco"].lower(), "cnv-risco-agora")
             else:
                 chave = pior_violencia(itens)
-                pior = html.Span(NOME_DA_VIOLENCIA[chave], className=f"cnv-tom cnv-violencia-{chave}") if chave != "nenhuma" else NOME_DA_VIOLENCIA[chave]
+                pior = _etiqueta(chave != "nenhuma", NOME_DA_VIOLENCIA[chave].lower(), f"cnv-violencia-{chave}")
         quando = datetime.fromisoformat(r["fim"]) if r.get("fim") else None
         linhas.append(
             html.Tr(
@@ -429,6 +439,7 @@ def _simulador() -> html.Section:
     )
     entrada = html.Div(
         [
+            html.Label("Mensagem de teste", htmlFor=ID_DO_TEXTO, className="tom-rotulo"),
             dcc.Textarea(id=ID_DO_TEXTO, placeholder="Escreva como uma pessoa atendida escreveria (texto inventado)", className="tom-texto", maxLength=600),
             html.Div(
                 [
@@ -463,6 +474,15 @@ def _simulador() -> html.Section:
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
+def rodape() -> str:
+    """A linha de fontes do pé da tela (desenho de 08/12); no modo simulado, avisa que tudo é fictício."""
+    texto = (
+        "Fontes: logs do release (as conversas e as falhas do classificador) e o classificador de tom da Maria, rodado na hora · "
+        "cada rodada fica no log do Visor com o email, sem texto"
+    )
+    return texto + " · dados e conversas fictícios para apresentação" if fonte_simulada_ligada() else texto
+
+
 def _fonte_do_classificador(agora: datetime) -> Leitura[int]:
     return Leitura(0, Estado.OK, fontes.fonte_classificador(), agora)
 
@@ -487,7 +507,7 @@ def layout(**_: str) -> html.Div:
     ]
     topo: list[Any] = [
         html.Div(html.P(trilha, className="flx-trilha"), className="flx-topo"),
-        dcc.Link([icone("voltar"), "Conversas"], href="/conversas", className="hpub-voltar"),
+        dcc.Link([icone("voltar"), "Conversas"], href="/conversas", className="hpub-voltar tom-voltar"),
         html.Header(
             [
                 html.Div([html.H1("Análise do tom", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"),
@@ -508,7 +528,9 @@ def layout(**_: str) -> html.Div:
                     html.Div(
                         [
                             html.H2("Rodar nas conversas do release"),
-                            html.Span(f"últimos {fontes.DIAS_DAS_CONVERSAS} dias · {classificador.MODELO}", className="cnv-sub"),
+                            html.Span(
+                                [f"últimos {fontes.DIAS_DAS_CONVERSAS} dias · ", html.Span(classificador.MODELO, className="cnv-mono")], className="cnv-sub"
+                            ),
                         ],
                         className="cnv-titulo",
                     ),
@@ -532,6 +554,7 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DO_SIMULADO, data=[], storage_type="session"),
             dcc.Interval(id=ID_DO_PASSO, interval=INTERVALO_MS, disabled=True),
             html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _simulador()], className="cnv-corpo"),
+            html.Footer(html.Span(rodape()), className="geral-rodape"),
             html.Div(lista_de_fontes([recentes, eventos, _fonte_do_classificador(agora)], agora)),
         ],
         className="tela tela-larga tela-porapp flx-tela gov-tela cnv-tela tom-tela",

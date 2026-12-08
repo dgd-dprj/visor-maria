@@ -3250,6 +3250,23 @@ span.sis-zona { cursor: default; }
 .tom-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #1d2a24; }
 .tom-legenda-item { display: inline-flex; align-items: center; gap: 6px; }
 .tom-ponto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+/* Análise do tom no layout do desenho (08/12, #75): barras compactas em HTML, o voltar em chip, as etiquetas e o rótulo do chat. */
+.tom-graficos { align-items: stretch; }
+.tom-bc { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tom-bc-linha { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 20px; font-size: 12.5px; color: #1d2a24; }
+.tom-bc-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tom-bc-trilho { height: 10px; border-radius: 999px; background: #eef0ec; overflow: hidden; }
+.tom-bc-cheio { display: block; height: 100%; border-radius: 999px; }
+.tom-bc-valor { font-family: var(--fonte-mono); font-size: 12px; color: #55605a; min-width: 64px; text-align: right; white-space: nowrap; }
+.tom-tela .tom-voltar { min-height: 32px; padding: 0 14px; border-radius: 999px; background: #f1ede0; font-weight: 700; }
+.tom-tela .tom-voltar:hover, .tom-tela .tom-voltar:focus-visible { background: #e8e1cb; }
+.tom-alerta { color: #b3261e; font-weight: 700; }
+.tom-etiqueta { font-size: 11px; font-weight: 700; color: #1d2a24; white-space: nowrap; }
+.tom-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #9b8748; }
+.tom-chat .cnv-balao { width: fit-content; }
+.tom-tela .quadro-pe { display: block; padding: 0; }
+.tom-tela .quadro-pe .fonte-curta { margin: 0; padding-top: 2px; }
+@media (max-width: 480px) { .tom-bc-linha { grid-template-columns: 100px minmax(0, 1fr) auto; gap: 8px; } }
 .cnv-classificador .tom-grafico-caixa { background: #ffffff; }
 @media (max-width: 1279px) {
   .cnv-par { grid-template-columns: minmax(0, 1fr); }

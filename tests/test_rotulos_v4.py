@@ -189,3 +189,54 @@ def test_o_chat_de_teste_mostra_o_risco() -> None:
     texto = " ".join(_textos(analise_do_tom.chat_de_teste([{**_lida(0, "medo", 1, True), "texto": "Ele está na porta", "hora": "15:00"}])))
     assert "Medo" in texto and "Risco agora" in texto
 
+
+# ── O layout do desenho (08/12) ──────────────────────────────────────────────
+
+
+def _classes(componente: Any) -> list[str]:
+    if isinstance(componente, (list, tuple)):
+        return [c for item in componente for c in _classes(item)]
+    proprias = (getattr(componente, "className", None) or "").split()
+    filhos = getattr(componente, "children", None)
+    return proprias + (_classes(filhos) if filhos is not None and not isinstance(filhos, str) else [])
+
+
+def test_as_barras_compactas_sao_html_com_nome_trilho_e_valor() -> None:
+    barras = graficos_do_tom.grafico_de_barras([("medo", 3), ("culpa", 0), ("raiva", 1)], graficos_do_tom.NOME_DA_EMOCAO, {}, "Emoção nas mensagens")
+    assert getattr(barras, "role", None) == "img" and getattr(barras, "className", None) == "tom-bc"
+    linhas = barras.children
+    assert [linha.children[0].children for linha in linhas] == ["Medo", "Culpa", "Raiva"]
+    assert [linha.children[2].children for linha in linhas] == ["3 (75%)", "0", "1 (25%)"]
+    cheios = [linha.children[1].children.style for linha in linhas]
+    assert [c["width"] for c in cheios] == ["75%", "0%", "25%"] and cheios[0]["background"] == graficos_do_tom.VERDE
+    assert not any(c.endswith("Graph") for c in _classes(barras)), "sem Plotly nas barras"
+
+
+def test_as_barras_do_risco_tem_as_cores_de_estado() -> None:
+    barras = graficos_do_tom.grafico_de_barras([("sem_risco", 2), ("risco", 2)], graficos_do_tom.NOME_DO_RISCO, graficos_do_tom.cor_do_risco(), "Risco")
+    assert [linha.children[1].children.style["background"] for linha in barras.children] == [graficos_do_tom.SEM, graficos_do_tom.PIOR]
+    sem_nada = graficos_do_tom.grafico_de_barras([("sem_risco", 0), ("risco", 0)], graficos_do_tom.NOME_DO_RISCO, {}, "Risco")
+    assert [linha.children[2].children for linha in sem_nada.children] == ["0", "0"]
+
+
+def test_por_conversa_tem_etiqueta_e_por_fluxo_destaca_o_risco() -> None:
+    resultados = [
+        {"chat": "a", "fluxo": "", "fim": AGORA.isoformat(), "mensagens": 2, "erro": None, "itens": [_lida(2, "medo", 1, True)]},
+        {"chat": "b", "fluxo": "", "fim": AGORA.isoformat(), "mensagens": 2, "erro": None, "itens": [_lida(2, "neutra", 3, False)]},
+    ]
+    pecas = analise_do_tom.analise(resultados, [], 2, AGORA)
+    texto, classes = " ".join(_textos(pecas)), _classes(pecas)
+    assert "risco agora" in texto and "sem risco agora" in texto
+    assert "tom-etiqueta" in classes and "cnv-risco-agora" in classes and "tom-alerta" in classes
+
+
+def test_o_rodape_avisa_dados_ficticios_so_no_simulado(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PAINEL_FONTE", "simulado")
+    assert analise_do_tom.rodape().endswith("dados e conversas fictícios para apresentação")
+    monkeypatch.setenv("PAINEL_FONTE", "real")
+    assert analise_do_tom.rodape().startswith("Fontes: logs do release") and "fictícios" not in analise_do_tom.rodape()
+
+
+def test_o_chat_de_teste_tem_o_rotulo_da_mensagem() -> None:
+    texto = " ".join(_textos(analise_do_tom._simulador()))
+    assert "Mensagem de teste" in texto and "prompt v4" in texto
