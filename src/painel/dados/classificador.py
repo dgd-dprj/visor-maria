@@ -1,6 +1,6 @@
-"""O classificador do tom da Maria (maria-langgraph-pp #649, `src/maria/ia/sentimento.py`), no prompt v4
-(maria-langgraph-pp #691, visor-maria #75): a emoção principal, o humor de 1 a 5 (gravado como `tom`) e o risco
-agora. Rodado pelo Visor sob pedido, nas telas Conversas e Análise do tom, para a equipe ver como ele se comporta
+"""O classificador do tom da Maria (maria-langgraph-pp #649, `src/maria/ia/sentimento.py`), no prompt v5
+(maria-langgraph-pp #691 e #694, visor-maria #75): a emoção principal, o humor de 1 a 5 (gravado como `tom`) e o
+risco agora. O v5 é o v4 com exemplos de risco: prisão sem dizer quando não é risco; prisão nas últimas horas é. Rodado pelo Visor sob pedido, nas telas Conversas e Análise do tom, para a equipe ver como ele se comporta
 numa conversa.
 
 É uma cópia fiel do que a Maria faz na gravação (o prompt, o modelo, a temperatura 0, uma mensagem por vez, a mesma
@@ -27,7 +27,7 @@ from painel.dados import fonte_simulada_ligada
 
 registro = logging.getLogger(__name__)
 
-VERSAO_PROMPT = "v4"
+VERSAO_PROMPT = "v5"
 MODELO = "qwen.qwen3-32b-v1:0"
 REGIAO = "sa-east-1"
 MAXIMO_DE_MENSAGENS = 40
@@ -47,6 +47,9 @@ PROMPT = (
     "0 quando há só desespero, choro, pânico ou pedido de ajuda sem ameaça ou agressão agora; quando alguém está preso "
     "sem dizer que foi nas últimas horas; e em urgências sem violência nem prisão recente "
     "(despejo, luz cortada, pensão, dívida, remédio). "
+    'Exemplos sem risco: "meu irmão foi preso e estou com muito medo" -> medo 2 0; "meu filho tá preso" -> angustia 2 0; '
+    '"socorro pelo amor de Deus não sei o que fazer" -> angustia 1 0. '
+    'Exemplo com risco: "levaram meu marido preso hoje de manhã" -> angustia 1 1. '
     "Responda só os três itens. /no_think"
 )
 
