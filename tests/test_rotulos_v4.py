@@ -69,7 +69,7 @@ def test_o_prompt_e_igual_ao_da_maria() -> None:
     for emocao in classificador.EMOCOES_V4:
         assert emocao in classificador.PROMPT
     assert "1 SOMENTE com perigo imediato que exige polícia ou emergência agora" in classificador.PROMPT
-    assert "(despejo, luz cortada, pensão, dívida, remédio). Responda só os três itens." in classificador.PROMPT
+    assert "(despejo, luz cortada, pensão, dívida, remédio). Exemplos sem risco:" in classificador.PROMPT  # v5 (#694)
     assert classificador.PROMPT.endswith("/no_think")
 
 
@@ -239,4 +239,4 @@ def test_o_rodape_avisa_dados_ficticios_so_no_simulado(monkeypatch: pytest.Monke
 
 def test_o_chat_de_teste_tem_o_rotulo_da_mensagem() -> None:
     texto = " ".join(_textos(analise_do_tom._simulador()))
-    assert "Mensagem de teste" in texto and "prompt v4" in texto
+    assert "Mensagem de teste" in texto and f"prompt {classificador.VERSAO_PROMPT}" in texto
