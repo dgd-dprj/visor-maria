@@ -115,6 +115,26 @@ def _em_breve(rotulo: str, nome_do_icone: str) -> html.Span:
     )
 
 
+# #78 (09/12, pedido da Nicole): o guia de estudo publicado no bucket de documentação, sempre na versão mais nova (as
+# anteriores ficam na lista de versões do próprio guia). Abre em outra aba.
+GUIA_DE_ESTUDO = "https://maria-langgraph-pp-docs-185327115563.s3.amazonaws.com/apostila-visor/index.html"
+
+
+def guia() -> html.Div:
+    """O item do guia de estudo, no pé do menu, acima da conta."""
+    return html.Div(
+        html.A(
+            [icone("livro"), html.Span("Guia de estudo", className="menu-item-rotulo"), html.Span(" (abre em outra aba)", className="visualmente-oculto")],
+            href=GUIA_DE_ESTUDO,
+            target="_blank",
+            rel="noopener noreferrer",
+            className="menu-item",
+            title="Abrir o guia de estudo do Visor em outra aba",
+        ),
+        className="menu-notificacoes menu-guia",
+    )
+
+
 def conta() -> html.Div:
     """O pé do menu, como no canvas: com que conta entrou e o botão de sair, sempre. Sem o login
     (rodando na máquina), o botão abre uma página que explica que não há conta de onde sair."""
@@ -214,6 +234,7 @@ def menu() -> list[html.Div | html.Nav]:
                 ),
                 # O relógio "ao vivo" saiu (30/11): o canvas não tem; as telas seguem se
                 # atualizando a cada minuto pelo dcc.Interval "relogio".
+                guia(),
                 conta(),
             ],
             id="menu",
