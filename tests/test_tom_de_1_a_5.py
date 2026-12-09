@@ -76,9 +76,12 @@ def test_a_conversa_simulada_tem_o_numero_do_tom() -> None:
 # ── O classificador do Visor ─────────────────────────────────────────────────
 
 
-def test_o_prompt_do_visor_e_o_v4_da_maria() -> None:
-    assert classificador.VERSAO_PROMPT == "v4"
+def test_o_prompt_do_visor_e_o_v5_da_maria() -> None:
+    assert classificador.VERSAO_PROMPT == "v5"
     assert "três itens" in classificador.PROMPT and "humor de 1 a 5" in classificador.PROMPT and "3º o risco:" in classificador.PROMPT
+    # maria-langgraph-pp #694: prisão sem dizer quando não é risco; prisão nas últimas horas é.
+    assert '"meu irmão foi preso e estou com muito medo" -> medo 2 0' in classificador.PROMPT
+    assert '"levaram meu marido preso hoje de manhã" -> angustia 1 1' in classificador.PROMPT
 
 
 def test_a_leitura_guardada_antes_do_v2_continua_abrindo() -> None:
