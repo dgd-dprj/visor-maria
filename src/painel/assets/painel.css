@@ -1038,6 +1038,11 @@ a.topo-marca { color: inherit; text-decoration: none; }
 
 /* O pé do menu: com que conta entrou e o botão de sair. */
 /* margin-top: auto leva a conta ao pé do menu, como no canvas. */
+/* #78: o guia de estudo, no pé do menu, logo acima da conta (que deixa de empurrar sozinha para o fim). */
+.menu-guia { margin-top: auto; margin-bottom: 10px; }
+.menu-guia + .menu-conta { margin-top: 0; }
+.icone-livro { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5a2.5 2.5 0 0 0 0 5H20'/><path d='M8 7h8'/></svg>"); }
+.visualmente-oculto { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .menu-conta { display: flex; align-items: center; gap: 10px; margin-top: auto; min-height: 44px; padding: 12px 10px 0; border-top: 1px solid var(--borda); }
 .menu-conta-inicial { width: 32px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.8rem; font-weight: 700; background: var(--superficie); }
 .menu-conta-texto { flex: 1; font-size: 0.82rem; color: var(--suave); }
