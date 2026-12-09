@@ -30,7 +30,8 @@ def test_o_guia_abre_em_outra_aba_com_seguranca() -> None:
     assert props["target"] == "_blank"
     assert set(props["rel"].split()) == {"noopener", "noreferrer"}
     assert "outra aba" in props["title"]
-    assert GUIA_DE_ESTUDO == "https://maria-langgraph-pp-docs-185327115563.s3.amazonaws.com/apostila-visor/index.html"
+    assert GUIA_DE_ESTUDO == "https://d29v3dwrs3ucgh.cloudfront.net/paginas/guia-visor/index.html"
+    assert "185327115563" not in GUIA_DE_ESTUDO, "o endereço do guia não mostra o número da conta"
 
 
 def test_o_guia_fica_antes_da_conta_e_tem_icone_e_aviso_para_leitor_de_tela() -> None:

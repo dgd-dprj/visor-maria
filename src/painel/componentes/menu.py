@@ -115,9 +115,10 @@ def _em_breve(rotulo: str, nome_do_icone: str) -> html.Span:
     )
 
 
-# #78 (09/12, pedido da Nicole): o guia de estudo publicado no bucket de documentação, sempre na versão mais nova (as
-# anteriores ficam na lista de versões do próprio guia). Abre em outra aba.
-GUIA_DE_ESTUDO = "https://maria-langgraph-pp-docs-185327115563.s3.amazonaws.com/apostila-visor/index.html"
+# #78 (09/12, pedido da Nicole): o guia de estudo publicado, sempre na versão mais nova. Abre em outra aba.
+# Desde 09/12 sai pelo CloudFront de páginas, num endereço sem o número da conta e com nomes fictícios. O endereço
+# antigo, no bucket de documentação, só mostra o aviso de retirada.
+GUIA_DE_ESTUDO = "https://d29v3dwrs3ucgh.cloudfront.net/paginas/guia-visor/index.html"
 
 
 def guia() -> html.Div:
