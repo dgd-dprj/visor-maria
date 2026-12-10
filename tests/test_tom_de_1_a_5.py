@@ -77,7 +77,8 @@ def test_a_conversa_simulada_tem_o_numero_do_tom() -> None:
 
 
 def test_o_prompt_do_visor_e_o_v5_da_maria() -> None:
-    assert classificador.VERSAO_PROMPT == "v5"
+    # v6 (10/12): só no Visor, em teste local; a Maria continua no v5. Os exemplos do v5 ficam.
+    assert classificador.VERSAO_PROMPT == "v6"
     assert "três itens" in classificador.PROMPT and "humor de 1 a 5" in classificador.PROMPT and "3º o risco:" in classificador.PROMPT
     # maria-langgraph-pp #694: prisão sem dizer quando não é risco; prisão nas últimas horas é.
     assert '"meu irmão foi preso e estou com muito medo" -> medo 2 0' in classificador.PROMPT

@@ -3303,4 +3303,4 @@ span.sis-zona { cursor: default; }
 .tmud-quem { font-weight: 600; white-space: nowrap; }
 .tmud-onde { color: #55605a; white-space: nowrap; }
 .tmud-tabela code { font-family: var(--fonte-mono); font-size: 12px; background: #f5f4e9; border-radius: 6px; padding: 1px 5px; }
-.tmud-quadro { gap: 14px; }
+.tmud-quadro { gap: 14px; }.cnv-tom-outra { opacity: 0.85; border-style: dotted; }

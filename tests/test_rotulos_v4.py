@@ -240,3 +240,23 @@ def test_o_rodape_avisa_dados_ficticios_so_no_simulado(monkeypatch: pytest.Monke
 def test_o_chat_de_teste_tem_o_rotulo_da_mensagem() -> None:
     texto = " ".join(_textos(analise_do_tom._simulador()))
     assert "Mensagem de teste" in texto and f"prompt {classificador.VERSAO_PROMPT}" in texto
+
+
+def test_v6_le_mais_de_uma_emocao_da_mais_forte_para_a_mais_fraca() -> None:
+    assert classificador.interpretar_v6("angustia+medo 1 0") == ("angustia", 1, False, ("medo",))
+    assert classificador.interpretar_v6("Angústia + Medo + tristeza 1 1") == ("angustia", 1, True, ("medo", "tristeza"))
+    # Sinônimo vira uma das nove, repetida sai, e no máximo três.
+    assert classificador.interpretar_v6("medo+preocupação+angustia+raiva+culpa 2 0") == ("medo", 2, False, ("angustia", "raiva"))
+    # A saída de uma emoção só (v4 e v5, a da Maria) continua lida, sem outras.
+    assert classificador.interpretar_v6("medo 2 0") == ("medo", 2, False, ())
+    assert classificador.interpretar("angustia+medo 1 0") == ("angustia", 1, False)
+    assert "ex.: angustia+medo 1 0" in classificador.PROMPT
+
+
+def test_v6_a_leitura_traz_as_outras_e_os_graficos_contam_todas() -> None:
+    from painel.componentes.graficos_do_tom import contagem_de_emocoes
+
+    lida = classificador.classificar([(0, "x")], chamar=lambda _t: ("angustia+medo 1 0", 300, 5))[0]
+    assert (lida.emocao, lida.outras, lida.saida) == ("angustia", ("medo",), "angustia+medo 1 0")
+    conta = dict(contagem_de_emocoes([lida._asdict()]))
+    assert conta["angustia"] == 1 and conta["medo"] == 1
