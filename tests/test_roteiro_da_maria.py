@@ -135,6 +135,8 @@ def test_as_falas_sao_as_do_codigo_da_maria() -> None:
     """Se a Maria mudar uma fala, este teste avisa que o roteiro precisa mudar também."""
     codigo = "\n".join(p.read_text(encoding="utf-8") for p in MARIA.rglob("*.py") if "violencia" in str(p) or "subgrafos" in str(p))
     for fala in (
+        r.TEXTO_EH_VITIMA, r.TEXTO_TEM_PROCESSO, r.TEXTO_NUMERO_PROCESSO, r.MENSAGEM_NAO_VITIMA, r.MENSAGEM_CPF_NAO_ENCONTRADO,
+        "Não encontrei esse número de processo (tentativa ",
         r.TEXTO_TEM_RO, r.TEXTO_CPF, r.TEXTO_CPF_INVALIDO, r.TEXTO_NOME, r.TEXTO_DATA_NASCIMENTO, r.TEXTO_CEP, r.TEXTO_NUMERO,
         r.MENSAGEM_HANDOFF, r.MENSAGEM_SEM_ORGAO_DIA_UTIL, "Vou passar seu atendimento pra equipe confirmar manualmente.",
         "Por favor, ligue 129 pra Central de Relacionamento com o Cidadão.",

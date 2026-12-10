@@ -680,6 +680,19 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
                         else "O que o Verde responderia? Escolha, para ver o caminho que a Maria segue.",
                         className="cnv-vazio",
                     ),
+                    *(
+                        [
+                            html.Label("Resposta escrita da pessoa (opcional: vai ao classificador)", className="tom-rotulo"),
+                            dcc.Textarea(
+                                id={"tipo": CAMPO_DA_MARIA, "campo": "texto"},
+                                placeholder="Ex.: sim, mas tenho medo de voltar lá. Escreva e clique em Sim ou Não",
+                                className="tom-texto",
+                                maxLength=600,
+                            ),
+                        ]
+                        if str(simulado.get("passo")) in roteiro.COM_ESCRITA
+                        else []
+                    ),
                     html.Div(
                         [
                             html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "roteiro", "v": str(i)}, n_clicks=0, className="cnv-chip", title=o)
@@ -802,6 +815,79 @@ def _feedback_do_teste(fb: dict[str, Any] | None) -> html.Div:
     return html.Div(pecas, className="tom-feedback")
 
 
+ID_DA_EMOCAO_DAS_ETAPAS, ID_DO_RISCO_DAS_ETAPAS, ID_DAS_ETAPAS = "tom-etapas-emocao", "tom-etapas-risco", "tom-etapas"
+EMOCOES_DAS_ETAPAS = ("medo", "culpa", "tristeza", "angustia", "raiva", "confusao", "neutra", "alivio", "alegria")
+
+
+def falas_por_etapa(emocao: str, humor: int, risco: bool) -> list[tuple[str, str | None, str | None, str]]:
+    """Cada etapa do fluxo de violência doméstica com o que vem antes da fala: (etapa, risco, acolhimento, fala da Maria).
+    O acolhimento segue o rodízio do catálogo, etapa após etapa, como numa conversa em que a pessoa mantém a emoção."""
+    ultimas: dict[str, str] = {}
+    linhas = []
+    for nome, fala in roteiro.ETAPAS:
+        escolhido = conducao.escolher(emocao, humor, risco, ultimas)
+        ultimas = conducao.guardar(ultimas, escolhido)
+        linhas.append((nome, escolhido.risco.texto if escolhido.risco else None, escolhido.frase.texto if escolhido.frase else None, fala))
+    return linhas
+
+
+def respostas_por_etapa(emocao: str | None, com_risco: bool) -> list[Any]:
+    emocao = emocao if emocao in EMOCOES_DAS_ETAPAS else "medo"
+    itens = []
+    for nome, risco, frase, fala in falas_por_etapa(emocao, 2, com_risco):
+        balao = [
+            *([html.P(risco, className="cnv-texto tom-acolhe tom-acolhe-risco")] if risco else []),
+            *([html.P(frase, className="cnv-texto tom-acolhe")] if frase else []),
+            html.P(fala, className="cnv-texto"),
+        ]
+        itens.append(
+            html.Li(
+                [html.Span(nome, className="tom-etapa-nome"), html.Div(balao, className="cnv-balao cnv-maria tom-etapa-balao")],
+                className="tom-etapa",
+            )
+        )
+    nota = (
+        "Sem frase de acolhimento para a emoção neutra: a Maria fala só a pergunta do fluxo."
+        if emocao == "neutra" and not com_risco
+        else "As frases de acolhimento se revezam dentro da emoção, etapa após etapa, como na conversa."
+    )
+    return [html.P(nota, className="cnv-nota"), html.Ol(itens, className="tom-etapas", **aria(label="Falas da Maria por etapa"))]
+
+
+def _respostas_por_etapa() -> html.Section:
+    return html.Section(
+        [
+            html.Div(
+                [html.H2("Como a Maria responde em cada etapa"), html.Span("violência doméstica, por sentimento", className="cnv-sub")],
+                className="cnv-titulo",
+            ),
+            html.P(
+                "Escolha a emoção da pessoa e veja todas as falas do fluxo de violência doméstica com o acolhimento do catálogo revisado "
+                "(#299) na frente, e a mensagem do 190 e do 180 quando há risco agora. Sem IA e sem chamar a Maria: as falas são as do "
+                "código dela.",
+                className="cnv-nota",
+            ),
+            dcc.RadioItems(
+                id=ID_DA_EMOCAO_DAS_ETAPAS,
+                options=[{"label": f"{EMOTICON_DA_EMOCAO.get(e, '')} {NOME_DA_EMOCAO.get(e, e)}", "value": e} for e in EMOCOES_DAS_ETAPAS],
+                value="medo",
+                inline=True,
+                className="tom-etapas-emocoes",
+            ),
+            dcc.Checklist(id=ID_DO_RISCO_DAS_ETAPAS, options=[{"label": " Risco agora", "value": "risco"}], value=[], className="tom-etapas-risco"),
+            html.Div(respostas_por_etapa("medo", False), id=ID_DAS_ETAPAS),
+        ],
+        className="quadro cnv-quadro tom-simulador",
+        **aria(label="Como a Maria responde em cada etapa"),
+    )
+
+
+@callback(Output(ID_DAS_ETAPAS, "children"), Input(ID_DA_EMOCAO_DAS_ETAPAS, "value"), Input(ID_DO_RISCO_DAS_ETAPAS, "value"))
+def mostrar_as_etapas(emocao: Any, risco: Any) -> list[Any]:
+    _so_para_a_administracao()
+    return respostas_por_etapa(str(emocao or "medo"), "risco" in (risco or []))
+
+
 def _conversa_com_a_maria() -> html.Section:
     return html.Section(
         [
@@ -913,7 +999,7 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DAS_FRASES, data={}),
             dcc.Store(id=ID_DA_CONVERSA_DE_TESTE, data=None),
             dcc.Interval(id=ID_DO_PASSO, interval=INTERVALO_MS, disabled=True),
-            html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _conversa_com_a_maria(), _simulador()], className="cnv-corpo"),
+            html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _conversa_com_a_maria(), _respostas_por_etapa(), _simulador()], className="cnv-corpo"),
             html.Footer(html.Span(rodape()), className="geral-rodape"),
             html.Div(lista_de_fontes([recentes, eventos, _fonte_do_classificador(agora)], agora)),
         ],
@@ -1049,21 +1135,28 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
     else:
         lida = classificador.classificar([(rodada, texto)])[0]
         estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora})
-        # O acolhimento pelo sentimento (catálogo revisado, #299), como ficaria antes da fala da Maria.
-        if not lida.falhou:
-            escolhido = conducao.escolher(lida.emocao, lida.tom, lida.risco, estado.get("acolhimentos"))
-            ja_acolheu = any(f.texto in fala.texto for f in (conducao.RISCO, *(x for g in conducao.ACOLHIMENTO.values() for x in g)))
-            da_maria["acolhimento"] = {
-                "grupo": escolhido.grupo,
-                "risco": escolhido.risco.texto if escolhido.risco else None,
-                "frase": escolhido.frase.texto if escolhido.frase else None,
-                "id": escolhido.frase.id if escolhido.frase else None,
-                "ja_acolheu": ja_acolheu,
-            }
-            if not ja_acolheu:
-                estado["acolhimentos"] = conducao.guardar(estado.get("acolhimentos"), escolhido)
+        acolhe = _acolher(estado, lida, fala.texto)
+        if acolhe:
+            da_maria["acolhimento"] = acolhe
     estado["mensagens"].append({**da_maria, "hora": hora_curta(datetime.now(FUSO))})
     return _com_feedback({**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)})
+
+
+def _acolher(estado: dict[str, Any], lida: classificador.Leitura, texto_da_maria: str) -> dict[str, Any] | None:
+    """O acolhimento pelo sentimento (catálogo revisado, #299) que entra antes da fala da Maria. Guarda o rodízio no estado."""
+    if lida.falhou:
+        return None
+    escolhido = conducao.escolher(lida.emocao, lida.tom, lida.risco, estado.get("acolhimentos"))
+    ja_acolheu = any(f.texto in texto_da_maria for f in (conducao.RISCO, *(x for g in conducao.ACOLHIMENTO.values() for x in g)))
+    if not ja_acolheu:
+        estado["acolhimentos"] = conducao.guardar(estado.get("acolhimentos"), escolhido)
+    return {
+        "grupo": escolhido.grupo,
+        "risco": escolhido.risco.texto if escolhido.risco else None,
+        "frase": escolhido.frase.texto if escolhido.frase else None,
+        "id": escolhido.frase.id if escolhido.frase else None,
+        "ja_acolheu": ja_acolheu,
+    }
 
 
 def _com_feedback(estado: dict[str, Any]) -> dict[str, Any]:
@@ -1112,17 +1205,38 @@ def comecar_o_simulado(estado: dict[str, Any]) -> dict[str, Any]:
     return {**estado, "roteiro": inicio, "mensagens": mensagens + [{**m, "hora": agora} for m in novas], "erro": None}
 
 
-def seguir_roteiro(estado: dict[str, Any], indice: Any) -> dict[str, Any]:
-    """Um clique na parte simulada: a resposta da pessoa ou o que o Verde responderia."""
+def seguir_roteiro(estado: dict[str, Any], indice: Any, escrito: str = "") -> dict[str, Any]:
+    """Um clique na parte simulada: a resposta da pessoa ou o que o Verde responderia. Nos passos de Sim/Não, a pessoa pode
+    escrever a resposta: o botão decide o caminho, o texto vai ao classificador, e a fala seguinte da Maria ganha o
+    acolhimento da emoção lida (o mesmo da parte real)."""
     simulado = estado.get("roteiro") or {}
     if estado.get("fim") or not simulado.get("passo"):
         raise PreventUpdate
+    passo_atual = str(simulado.get("passo"))
     try:
         escolha = roteiro.escolher(simulado, int(indice))
     except (TypeError, ValueError):
         raise PreventUpdate from None
     agora = hora_curta(datetime.now(FUSO))
-    mensagens = list(estado.get("mensagens") or []) + [{**m, "hora": agora} for m in escolha.mensagens]
+    novas = [{**m, "hora": agora} for m in escolha.mensagens]
+    estado = {**estado}
+    escrito = (escrito or "").strip()[:600]
+    if escrito and passo_atual in roteiro.COM_ESCRITA:
+        if maria.tem_documento(escrito):
+            return {**estado, "erro": maria.SEM_DOCUMENTO}
+        seq = sum(1 for m in estado.get("mensagens") or [] if m.get("autor") == "assistido")
+        lida = classificador.classificar([(seq, escrito)])[0]
+        novas[0] = {**lida._asdict(), "autor": "assistido", "texto": escrito, "hora": agora, "simulada": True}
+        estado["acolhe_pendente"] = _acolher(estado, lida, "")
+    pendente = estado.get("acolhe_pendente")
+    if pendente:
+        # O acolhimento vai para a próxima fala da Maria (depois de uma escolha do Verde, pode ser no clique seguinte).
+        for i, m in enumerate(novas):
+            if m.get("autor") == "maria":
+                novas[i] = {**m, "acolhimento": pendente}
+                estado["acolhe_pendente"] = None
+                break
+    mensagens = list(estado.get("mensagens") or []) + novas
     fim = None
     if escolha.status:
         fim = f"{maria.DESFECHOS.get(escolha.status, escolha.status)} ({escolha.motivo}), na parte simulada"
@@ -1164,7 +1278,9 @@ def conversar(_acoes: Any, _nova: Any, campos: Any, estado: Any) -> Any:
     if gatilho.get("acao") in ("simular", "roteiro"):
         if not isinstance(estado, dict):
             raise PreventUpdate
-        return comecar_o_simulado(estado) if gatilho.get("acao") == "simular" else seguir_roteiro(estado, gatilho.get("v"))
+        if gatilho.get("acao") == "simular":
+            return comecar_o_simulado(estado)
+        return seguir_roteiro(estado, gatilho.get("v"), str((campos or [""])[0] or ""))
     if gatilho.get("acao") in ("feedback", "feedback_frase"):
         if not isinstance(estado, dict):
             raise PreventUpdate

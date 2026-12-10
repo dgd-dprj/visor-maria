@@ -68,3 +68,33 @@ def test_cada_resposta_escrita_ganha_o_acolhimento_da_emocao(monkeypatch: pytest
     texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
     assert "A Defensoria está aqui para ajudar você." in texto and "ligue 190 agora" in texto
     assert "catálogo revisado, simulado no Visor" in texto
+
+
+def test_quadro_por_etapa_mostra_todas_as_falas_com_o_acolhimento() -> None:
+    from painel.dados import roteiro_da_maria as r
+
+    linhas = tom.falas_por_etapa("medo", 2, True)
+    assert [n for n, *_ in linhas] == [n for n, _ in r.ETAPAS]
+    assert all(risco == conducao.RISCO.texto for _, risco, _, _ in linhas)
+    frases = [f for _, _, f, _ in linhas]
+    assert frases[:2] == [conducao.ACOLHIMENTO["medo"][0].texto, conducao.ACOLHIMENTO["medo"][1].texto], "rodízio etapa após etapa"
+    assert all(f is None for _, _, f, _ in tom.falas_por_etapa("neutra", 3, False))
+    texto = " ".join(_textos(tom.respostas_por_etapa("tristeza", False)))
+    assert "Lamento que esteja passando por isso." in texto and r.TEXTO_TEM_RO in texto and "ligue 190 agora" not in texto
+
+
+def test_na_parte_simulada_a_resposta_escrita_traz_o_acolhimento(monkeypatch: pytest.MonkeyPatch) -> None:
+    from painel.dados import roteiro_da_maria as r
+
+    monkeypatch.setattr(classificador, "classificar", _classificar)
+    estado: dict[str, Any] = {"chat": "teste-visor-x", "mensagens": [], "fim": None, "erro": None, "roteiro": {"passo": "ro", "tentativas": 0, "ro": False}}
+    estado = tom.seguir_roteiro(estado, "0", "sim, registrei mas tenho medo dele")
+    pessoa, maria_ = estado["mensagens"][-2:]
+    assert pessoa["texto"] == "sim, registrei mas tenho medo dele" and pessoa["emocao"] == "medo" and not pessoa.get("botao")
+    assert maria_["texto"] == r.TEXTO_CPF and maria_["acolhimento"]["id"] == "ac-med-2"
+    assert estado["roteiro"]["ro"] is True
+    # O CPF leva a uma escolha do Verde, sem fala da Maria: sem escrita, sem acolhimento.
+    estado = tom.seguir_roteiro(estado, "0", "texto ignorado aqui")
+    assert estado["mensagens"][-1]["texto"] == "CPF inventado (não sai do Visor)"
+    texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
+    assert "A Defensoria está aqui para ajudar você." in texto
