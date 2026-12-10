@@ -51,6 +51,24 @@ EMOCOES = EMOCOES_V4 + EMOCOES_ANTIGAS
 VIOLENCIAS = (("nenhuma", "Sem violência"), ("possivel", "Possível violência"), ("relata", "Relata violência"))
 RISCOS = (("sem_risco", "Sem risco agora"), ("risco", "Risco agora"))
 NOME_DA_EMOCAO, NOME_DA_VIOLENCIA, NOME_DO_RISCO = dict(EMOCOES), dict(VIOLENCIAS), dict(RISCOS)
+# #89 (visor): o emoticon de cada emoção, sempre junto do nome (nunca sozinho, para quem não enxerga o desenho).
+EMOTICON_DA_EMOCAO = {
+    "medo": "😨",
+    "culpa": "😔",
+    "tristeza": "😢",
+    "angustia": "😣",
+    "raiva": "😠",
+    "confusao": "😕",
+    "neutra": "😐",
+    "alivio": "😌",
+    "alegria": "😊",
+    # As emoções antigas (v1, v2) têm o seu próprio, para não repetir o de nenhuma do v4.
+    "normal": "🙂",
+    "triste": "😞",
+    "ansioso": "😟",
+    "irritado": "😤",
+    "vulneravel": "🥺",
+}
 ORDEM_DA_VIOLENCIA = {chave: i for i, (chave, _) in enumerate(VIOLENCIAS)}
 ORDEM_DA_EMOCAO = {chave: i for i, (chave, _) in enumerate(EMOCOES_ANTIGAS)}
 TONS = ((1, "1 muito negativo"), (2, "2 negativo"), (3, "3 neutro"), (4, "4 positivo"), (5, "5 muito positivo"))

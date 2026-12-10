@@ -3267,6 +3267,13 @@ span.sis-zona { cursor: default; }
 .tom-tela .tom-voltar:hover, .tom-tela .tom-voltar:focus-visible { background: #e8e1cb; }
 .tom-alerta { color: #b3261e; font-weight: 700; }
 .tom-etiqueta { font-size: 11px; font-weight: 700; color: #1d2a24; white-space: nowrap; }
+/* #89: o emoticon com a emoção, a frase de cada conversa, os botões da Maria e o desfecho da conversa de teste. */
+.tom-emoticon { margin-right: 4px; font-size: 13px; }
+.tom-frase { min-width: 200px; max-width: 360px; }
+.tom-frase .cnv-tom { display: inline-flex; align-items: center; }
+.tom-frase-texto { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: #1d2a24; font-style: italic; overflow-wrap: anywhere; }
+.tom-opcoes { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.tom-desfecho { margin: 0; font-size: 14px; color: #114e2f; }
 .tom-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #9b8748; }
 .tom-chat .cnv-balao { width: fit-content; }
 .tom-tela .quadro-pe { display: block; padding: 0; }
