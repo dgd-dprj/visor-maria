@@ -632,9 +632,26 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
             html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "botao", "v": str(i)}, n_clicks=0, className="cnv-chip", title=f"Responder {o}")
             for i, o in enumerate(fala.get("opcoes") or [])
         ]
+        documento: list[Any] = []
+        if maria.pede_documento(maria.FalaDaMaria(**fala) if fala else None):
+            documento = [
+                html.P(
+                    "A Maria pediu um documento. No teste não se manda RG, CPF nem processo (o Verde de homologação tem dados reais): "
+                    "encerre aqui para ver o resumo, ou responda sem número para ver como ela reage.",
+                    className="cnv-vazio",
+                ),
+                html.Button(
+                    "Encerrar o teste aqui",
+                    id={"tipo": ACAO_DA_MARIA, "acao": "encerrar", "v": ""},
+                    n_clicks=0,
+                    className="cnv-botao cnv-mais",
+                    title="Fecha a conversa de teste e mostra o resumo, sem mandar nada à Maria",
+                ),
+            ]
         pecas.append(
             html.Div(
                 [
+                    *documento,
                     *([html.Div(botoes, className="cnv-chips", **aria(label="Botões da Maria"))] if botoes else []),
                     html.Label("Resposta da pessoa", className="tom-rotulo"),
                     dcc.Textarea(
@@ -938,6 +955,10 @@ def conversar(_acoes: Any, _nova: Any, campos: Any, estado: Any) -> Any:
         return None
     if not isinstance(gatilho, dict):
         raise PreventUpdate
+    if gatilho.get("acao") == "encerrar":
+        if not isinstance(estado, dict) or estado.get("fim"):
+            raise PreventUpdate
+        return {**estado, "fim": maria.PAROU_NO_DOCUMENTO, "erro": None}
     texto = opcao_clicada(estado, gatilho.get("v")) if gatilho.get("acao") == "botao" else str((campos or [""])[0] or "")
     if not texto.strip():
         raise PreventUpdate
