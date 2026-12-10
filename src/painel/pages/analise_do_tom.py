@@ -558,7 +558,8 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
         ("Risco agora", "sim, em alguma mensagem" if com_risco_agora(rotulos) else "não"),
         (
             "Mensagens",
-            f"{numero(len(escritas))} escritas e {numero(len(da_pessoa) - len(escritas))} de botão da pessoa, "
+            f"{numero(len(escritas))} {'escrita' if len(escritas) == 1 else 'escritas'} e "
+            f"{numero(len(da_pessoa) - len(escritas))} de botão da pessoa, "
             f"{numero(len(mensagens) - len(da_pessoa))} da Maria",
         ),
     ]
