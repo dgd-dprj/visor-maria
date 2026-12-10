@@ -70,19 +70,6 @@ def test_cada_resposta_escrita_ganha_o_acolhimento_da_emocao(monkeypatch: pytest
     assert "catálogo revisado, simulado no Visor" in texto
 
 
-def test_quadro_por_etapa_mostra_todas_as_falas_com_o_acolhimento() -> None:
-    from painel.dados import roteiro_da_maria as r
-
-    linhas = tom.falas_por_etapa("medo", 2, True)
-    assert [n for n, *_ in linhas] == [n for n, _ in r.ETAPAS]
-    assert all(risco == conducao.RISCO.texto for _, risco, _, _ in linhas)
-    frases = [f for _, _, f, _ in linhas]
-    assert frases[:2] == [conducao.ACOLHIMENTO["medo"][0].texto, conducao.ACOLHIMENTO["medo"][1].texto], "rodízio etapa após etapa"
-    assert all(f is None for _, _, f, _ in tom.falas_por_etapa("neutra", 3, False))
-    texto = " ".join(_textos(tom.respostas_por_etapa("tristeza", False)))
-    assert "Lamento que esteja passando por isso." in texto and r.TEXTO_TEM_RO in texto and "ligue 190 agora" not in texto
-
-
 def test_na_parte_simulada_a_resposta_escrita_traz_o_acolhimento(monkeypatch: pytest.MonkeyPatch) -> None:
     from painel.dados import roteiro_da_maria as r
 
@@ -98,3 +85,23 @@ def test_na_parte_simulada_a_resposta_escrita_traz_o_acolhimento(monkeypatch: py
     assert estado["mensagens"][-1]["texto"] == "CPF inventado (não sai do Visor)"
     texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
     assert "A Defensoria está aqui para ajudar você." in texto
+
+
+@pytest.mark.skipif(not MARIA.exists(), reason="o código da Maria não está ao lado")
+def test_a_nota_e_a_da_tabela_revisada() -> None:
+    from painel.dados import feedback_do_atendimento as f
+
+    assert f.TEXTO_NOTA in MARIA.read_text(encoding="utf-8")
+
+
+def test_risco_vem_num_balao_proprio_e_o_acolhimento_na_mesma_fala_da_pergunta() -> None:
+    m = {
+        "autor": "maria",
+        "texto": "Você é a vítima de violência doméstica?",
+        "acolhimento": {"grupo": "medo", "risco": conducao.RISCO.texto, "frase": "Você fez bem em procurar ajuda.", "ja_acolheu": False},
+    }
+    baloes = tom._baloes([m])
+    assert len(baloes) == 2
+    assert conducao.RISCO.texto in " ".join(_textos(baloes[0]))
+    fala = " ".join(_textos(baloes[1]))
+    assert fala.index("Você fez bem em procurar ajuda.") < fala.index("Você é a vítima")

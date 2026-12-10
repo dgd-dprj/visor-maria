@@ -568,22 +568,40 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
     return pares
 
 
-def _acolhimento(acolhe: dict[str, Any] | None) -> list[Any]:
-    """Antes da fala da Maria: a frase de risco e o acolhimento da emoção, do catálogo revisado (#299), simulados no Visor."""
+def _nota_do_acolhimento(acolhe: dict[str, Any] | None) -> list[Any]:
+    """A nota pequena embaixo da fala: de onde veio o acolhimento (catálogo revisado, #299), simulado no Visor."""
     if not acolhe:
         return []
-    nome = NOME_DA_EMOCAO.get(acolhe.get("grupo") or "", acolhe.get("grupo") or "")
     if acolhe.get("ja_acolheu"):
         return [html.Span("a Maria do release já acolheu nesta fala", className="tom-acolhe-nota")]
-    pecas: list[Any] = []
-    if acolhe.get("risco"):
-        pecas.append(html.P(acolhe["risco"], className="cnv-texto tom-acolhe tom-acolhe-risco"))
-    if acolhe.get("frase"):
-        pecas.append(html.P(acolhe["frase"], className="cnv-texto tom-acolhe"))
-    origem = f"pelo sentimento: {nome}" + (" e risco agora" if acolhe.get("risco") else "")
-    if not pecas:
-        return [html.Span(f"{origem}, sem frase de acolhimento no catálogo", className="tom-acolhe-nota")]
-    return [*pecas, html.Span(f"{origem} (catálogo revisado, simulado no Visor)", className="tom-acolhe-nota")]
+    nome = NOME_DA_EMOCAO.get(acolhe.get("grupo") or "", acolhe.get("grupo") or "")
+    if not acolhe.get("frase"):
+        return [html.Span(f"sentimento: {nome}, sem frase de acolhimento no catálogo", className="tom-acolhe-nota")]
+    return [html.Span(f"acolhimento pelo sentimento: {nome} (catálogo revisado, simulado no Visor)", className="tom-acolhe-nota")]
+
+
+def _fala_com_acolhimento(m: dict[str, Any]) -> html.P:
+    """A fala da Maria como a pessoa leria: primeiro o acolhimento da emoção, depois a pergunta do fluxo."""
+    acolhe = m.get("acolhimento") or {}
+    frase = acolhe.get("frase") if not acolhe.get("ja_acolheu") else None
+    if not frase:
+        return html.P(m.get("texto") or "", className="cnv-texto")
+    return html.P([html.Span(frase, className="tom-acolhe"), " ", m.get("texto") or ""], className="cnv-texto")
+
+
+def _balao_da_maria(texto: str, hora: str, selo: str | None, rodape: list[Any] | None = None, opcoes: list[str] | None = None) -> html.Li:
+    return html.Li(
+        [
+            html.Div(
+                [html.Strong("Maria"), *([html.Span(selo, className="tom-simulada")] if selo else []), html.Span(hora, className="cnv-hora")],
+                className="cnv-balao-topo",
+            ),
+            html.P(texto, className="cnv-texto"),
+            *([html.Ul([html.Li(o) for o in opcoes], className="tom-opcoes")] if opcoes else []),
+            *(rodape or []),
+        ],
+        className="cnv-balao cnv-maria",
+    )
 
 
 def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo, simulada no Visor") -> list[Any]:
@@ -616,6 +634,17 @@ def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo
                 )
             )
         else:
+            acolhe = m.get("acolhimento") or {}
+            # Risco agora: a mensagem do 190 e do 180 vai sozinha, antes (uma pergunta só por mensagem, regra do catálogo).
+            if acolhe.get("risco") and not acolhe.get("ja_acolheu"):
+                baloes.append(
+                    _balao_da_maria(
+                        acolhe["risco"],
+                        m.get("hora") or "",
+                        None,
+                        [html.Span("risco agora (catálogo revisado, simulado no Visor)", className="tom-acolhe-nota")],
+                    )
+                )
             opcoes = [html.Li(o) for o in m.get("opcoes") or []]
             baloes.append(
                 html.Li(
@@ -628,9 +657,9 @@ def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo
                             ],
                             className="cnv-balao-topo",
                         ),
-                        *_acolhimento(m.get("acolhimento")),
-                        html.P(m.get("texto") or "", className="cnv-texto"),
+                        _fala_com_acolhimento(m),
                         *([html.Ul(opcoes, className="tom-opcoes")] if opcoes else []),
+                        *_nota_do_acolhimento(acolhe or None),
                     ],
                     className="cnv-balao cnv-maria",
                 )
@@ -815,79 +844,6 @@ def _feedback_do_teste(fb: dict[str, Any] | None) -> html.Div:
     return html.Div(pecas, className="tom-feedback")
 
 
-ID_DA_EMOCAO_DAS_ETAPAS, ID_DO_RISCO_DAS_ETAPAS, ID_DAS_ETAPAS = "tom-etapas-emocao", "tom-etapas-risco", "tom-etapas"
-EMOCOES_DAS_ETAPAS = ("medo", "culpa", "tristeza", "angustia", "raiva", "confusao", "neutra", "alivio", "alegria")
-
-
-def falas_por_etapa(emocao: str, humor: int, risco: bool) -> list[tuple[str, str | None, str | None, str]]:
-    """Cada etapa do fluxo de violência doméstica com o que vem antes da fala: (etapa, risco, acolhimento, fala da Maria).
-    O acolhimento segue o rodízio do catálogo, etapa após etapa, como numa conversa em que a pessoa mantém a emoção."""
-    ultimas: dict[str, str] = {}
-    linhas = []
-    for nome, fala in roteiro.ETAPAS:
-        escolhido = conducao.escolher(emocao, humor, risco, ultimas)
-        ultimas = conducao.guardar(ultimas, escolhido)
-        linhas.append((nome, escolhido.risco.texto if escolhido.risco else None, escolhido.frase.texto if escolhido.frase else None, fala))
-    return linhas
-
-
-def respostas_por_etapa(emocao: str | None, com_risco: bool) -> list[Any]:
-    emocao = emocao if emocao in EMOCOES_DAS_ETAPAS else "medo"
-    itens = []
-    for nome, risco, frase, fala in falas_por_etapa(emocao, 2, com_risco):
-        balao = [
-            *([html.P(risco, className="cnv-texto tom-acolhe tom-acolhe-risco")] if risco else []),
-            *([html.P(frase, className="cnv-texto tom-acolhe")] if frase else []),
-            html.P(fala, className="cnv-texto"),
-        ]
-        itens.append(
-            html.Li(
-                [html.Span(nome, className="tom-etapa-nome"), html.Div(balao, className="cnv-balao cnv-maria tom-etapa-balao")],
-                className="tom-etapa",
-            )
-        )
-    nota = (
-        "Sem frase de acolhimento para a emoção neutra: a Maria fala só a pergunta do fluxo."
-        if emocao == "neutra" and not com_risco
-        else "As frases de acolhimento se revezam dentro da emoção, etapa após etapa, como na conversa."
-    )
-    return [html.P(nota, className="cnv-nota"), html.Ol(itens, className="tom-etapas", **aria(label="Falas da Maria por etapa"))]
-
-
-def _respostas_por_etapa() -> html.Section:
-    return html.Section(
-        [
-            html.Div(
-                [html.H2("Como a Maria responde em cada etapa"), html.Span("violência doméstica, por sentimento", className="cnv-sub")],
-                className="cnv-titulo",
-            ),
-            html.P(
-                "Escolha a emoção da pessoa e veja todas as falas do fluxo de violência doméstica com o acolhimento do catálogo revisado "
-                "(#299) na frente, e a mensagem do 190 e do 180 quando há risco agora. Sem IA e sem chamar a Maria: as falas são as do "
-                "código dela.",
-                className="cnv-nota",
-            ),
-            dcc.RadioItems(
-                id=ID_DA_EMOCAO_DAS_ETAPAS,
-                options=[{"label": f"{EMOTICON_DA_EMOCAO.get(e, '')} {NOME_DA_EMOCAO.get(e, e)}", "value": e} for e in EMOCOES_DAS_ETAPAS],
-                value="medo",
-                inline=True,
-                className="tom-etapas-emocoes",
-            ),
-            dcc.Checklist(id=ID_DO_RISCO_DAS_ETAPAS, options=[{"label": " Risco agora", "value": "risco"}], value=[], className="tom-etapas-risco"),
-            html.Div(respostas_por_etapa("medo", False), id=ID_DAS_ETAPAS),
-        ],
-        className="quadro cnv-quadro tom-simulador",
-        **aria(label="Como a Maria responde em cada etapa"),
-    )
-
-
-@callback(Output(ID_DAS_ETAPAS, "children"), Input(ID_DA_EMOCAO_DAS_ETAPAS, "value"), Input(ID_DO_RISCO_DAS_ETAPAS, "value"))
-def mostrar_as_etapas(emocao: Any, risco: Any) -> list[Any]:
-    _so_para_a_administracao()
-    return respostas_por_etapa(str(emocao or "medo"), "risco" in (risco or []))
-
-
 def _conversa_com_a_maria() -> html.Section:
     return html.Section(
         [
@@ -999,7 +955,7 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DAS_FRASES, data={}),
             dcc.Store(id=ID_DA_CONVERSA_DE_TESTE, data=None),
             dcc.Interval(id=ID_DO_PASSO, interval=INTERVALO_MS, disabled=True),
-            html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _conversa_com_a_maria(), _respostas_por_etapa(), _simulador()], className="cnv-corpo"),
+            html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _conversa_com_a_maria(), _simulador()], className="cnv-corpo"),
             html.Footer(html.Span(rodape()), className="geral-rodape"),
             html.Div(lista_de_fontes([recentes, eventos, _fonte_do_classificador(agora)], agora)),
         ],
