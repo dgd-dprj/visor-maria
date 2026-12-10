@@ -547,15 +547,20 @@ FEEDBACK_AINDA_NAO = (
 def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]:
     """O resumo do fim: a emoção principal com a frase, o tom médio, o risco e quantas mensagens."""
     da_pessoa = [m for m in mensagens if m.get("autor") == "assistido"]
-    rotulos = [{**m, "seq": i} for i, m in enumerate(da_pessoa)]
-    principal = frase_da_conversa(rotulos, {i: str(m.get("texto") or "") for i, m in enumerate(da_pessoa)})
+    escritas = [m for m in da_pessoa if not m.get("botao")]
+    rotulos = [{**m, "seq": i} for i, m in enumerate(escritas)]
+    principal = frase_da_conversa(rotulos, {i: str(m.get("texto") or "") for i, m in enumerate(escritas)})
     emocao = principal["emocao_principal"]
     pares = [
         ("Emoção principal", f"{EMOTICON_DA_EMOCAO.get(emocao, '')} {NOME_DA_EMOCAO.get(emocao, emocao)}".strip() if emocao else "nenhuma lida"),
         ("A frase que mais pesou", principal["frase"] or "nenhuma"),
         ("Tom médio", _tom_medio(tom_medio(rotulos))),
         ("Risco agora", "sim, em alguma mensagem" if com_risco_agora(rotulos) else "não"),
-        ("Mensagens", f"{numero(len(da_pessoa))} da pessoa, {numero(len(mensagens) - len(da_pessoa))} da Maria"),
+        (
+            "Mensagens",
+            f"{numero(len(escritas))} escritas e {numero(len(da_pessoa) - len(escritas))} de botão da pessoa, "
+            f"{numero(len(mensagens) - len(da_pessoa))} da Maria",
+        ),
     ]
     return pares
 
@@ -592,7 +597,12 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
                     [
                         html.Div([html.Strong("Pessoa (teste)"), html.Span(m.get("hora") or "", className="cnv-hora")], className="cnv-balao-topo"),
                         html.P(m.get("texto") or "", className="cnv-texto"),
-                        html.Div([html.Span("Classificador", className="cnv-tom-origem"), *_rotulo(m)], className="cnv-tons"),
+                        html.Div(
+                            [html.Span("Classificador", className="cnv-tom-origem"), *_rotulo(m)]
+                            if not m.get("botao")
+                            else [html.Span("resposta de botão, fora da análise", className="cnv-cls-detalhe")],
+                            className="cnv-tons",
+                        ),
                     ],
                     className="cnv-balao cnv-assistido",
                 )
@@ -643,7 +653,7 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
     else:
         pecas.append(html.P([html.Strong("Desfecho: "), fim], className="tom-desfecho"))
         pecas.append(_fichas(resumo_da_conversa(mensagens)))
-        da_pessoa = [{**m, "seq": i} for i, m in enumerate(m for m in mensagens if m.get("autor") == "assistido")]
+        da_pessoa = [{**m, "seq": i} for i, m in enumerate(m for m in mensagens if m.get("autor") == "assistido" and not m.get("botao"))]
         pecas += graficos(da_pessoa, "", com_linha=True)
         pecas.append(html.P(FEEDBACK_AINDA_NAO, className="cnv-nota"))
     return pecas
@@ -889,8 +899,12 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
         fala = maria.falar(estado["chat"], texto, anterior, rodada=rodada)
     except FalhaDaConversa as erro:
         return {**estado, "erro": str(erro)}
-    lida = classificador.classificar([(rodada, texto)])[0]
-    estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora})
+    # A resposta de botão (Sim, Não, uma opção) não diz como a pessoa está: não vai ao classificador nem ao resumo.
+    if anterior is not None and texto in anterior.opcoes:
+        estado["mensagens"].append({"autor": "assistido", "texto": texto, "hora": agora, "botao": True})
+    else:
+        lida = classificador.classificar([(rodada, texto)])[0]
+        estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora})
     estado["mensagens"].append({"autor": "maria", "texto": fala.texto, "opcoes": list(fala.opcoes), "hora": hora_curta(datetime.now(FUSO))})
     return {**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)}
 

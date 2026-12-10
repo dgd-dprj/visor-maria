@@ -96,6 +96,10 @@ def test_a_conversa_simulada_vai_ao_fim_com_o_resumo(monkeypatch: pytest.MonkeyP
     estado = tom.avancar(estado, "Não", ADMIN)
     assert estado["fim"] == "Vai para o atendimento humano (simulado)"
     assert [m["autor"] for m in estado["mensagens"]] == ["assistido", "maria"] * 3
+    # As respostas de botão (Sim, Não) ficam fora do classificador e do resumo.
+    assert [bool(m.get("botao")) for m in estado["mensagens"] if m["autor"] == "assistido"] == [False, True, True]
+    resumo = dict(tom.resumo_da_conversa(estado["mensagens"]))
+    assert resumo["A frase que mais pesou"].startswith("Meu marido") and "Medo" in resumo["Emoção principal"]
     texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
     assert "Desfecho: " in texto and "Medo" in texto and "Meu marido me bateu ontem" in texto and "#720" in texto
     assert "sim, em alguma mensagem" in texto
