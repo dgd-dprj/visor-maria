@@ -18,7 +18,11 @@ data "aws_iam_policy_document" "conversas" {
   statement {
     sid       = "ClassificadorDeTom"
     actions   = ["bedrock:InvokeModel"]
-    resources = ["arn:aws:bedrock:sa-east-1::foundation-model/qwen.qwen3-32b-v1:0"]
+    resources = [
+      "arn:aws:bedrock:sa-east-1::foundation-model/qwen.qwen3-32b-v1:0",
+      # Projeto Bedrock do classificador (sem retenção de dados, zdr).
+      "arn:aws:bedrock:sa-east-1:${local.conta}:project/proj_g4uengtpffhdsmnqhqh6",
+    ]
   }
 }
 
