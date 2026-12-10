@@ -9,13 +9,15 @@ anonimização antes de mandar ao modelo e a mesma leitura da saída). Se o prom
 
 - Roda só quando alguém da administração clica em "Rodar o classificador", e só nas mensagens da pessoa atendida.
 - Nada é gravado: o resultado fica na tela. O log do Visor guarda quem rodou, o chatId e os tokens reais de cada
-  rodada. O Bedrock fica em São Paulo, como na Maria (os dados ficam no Brasil).
+  rodada. O Bedrock fica em São Paulo, como na Maria (os dados ficam no Brasil), e a chamada vai pelo projeto com
+  retenção zero (maria-langgraph-pp #712): o Bedrock não guarda a entrada nem a saída.
 - Leituras guardadas antes do v4 continuam abrindo: a `Leitura` mantém `violencia` (v1 e v2) e ganhou `risco` no fim.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -123,15 +125,28 @@ class Leitura(NamedTuple):
     risco: bool | None = None
 
 
-def _chamar_o_bedrock(texto: str) -> tuple[str, int, int]:
-    import boto3
+# maria-langgraph-pp #712: o mesmo projeto do Bedrock da Maria, com retenção zero (`none`): o Bedrock não guarda a
+# entrada nem a saída. A conta e o projeto `default` ficam em `inherit`. `SENTIMENTO_PROJETO_BEDROCK` troca o projeto;
+# vazia, a chamada vai pelo `default`.
+PROJETO_COM_RETENCAO_ZERO = "proj_g4uengtpffhdsmnqhqh6"
 
-    cliente = boto3.client("bedrock-runtime", region_name=REGIAO)
+
+def projeto_do_bedrock() -> str:
+    return os.environ.get("SENTIMENTO_PROJETO_BEDROCK", PROJETO_COM_RETENCAO_ZERO).strip()
+
+
+def _chamar_o_bedrock(texto: str, cliente: Any = None) -> tuple[str, int, int]:
+    if cliente is None:
+        import boto3
+
+        cliente = boto3.client("bedrock-runtime", region_name=REGIAO)
+    projeto = projeto_do_bedrock()
     resposta: dict[str, Any] = cliente.converse(
         modelId=MODELO,
         system=[{"text": PROMPT}],
         messages=[{"role": "user", "content": [{"text": texto}]}],
         inferenceConfig={"maxTokens": 300, "temperature": 0},
+        **({"projectIdentifier": projeto} if projeto else {}),
     )
     saida = "".join(bloco.get("text", "") for bloco in resposta["output"]["message"]["content"])
     uso = resposta.get("usage", {})
