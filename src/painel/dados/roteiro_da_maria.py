@@ -72,33 +72,6 @@ def texto_tentar_novamente_processo(tentativa: int) -> str:
     return f"Não encontrei esse número de processo (tentativa {tentativa} de 3). Quer tentar de novo?"
 
 
-# Todas as falas do fluxo de violência doméstica, na ordem, para o quadro "como a Maria responde em cada etapa".
-ETAPAS: tuple[tuple[str, str], ...] = (
-    ("É vítima?", TEXTO_EH_VITIMA),
-    ("Tem processo?", TEXTO_TEM_PROCESSO),
-    ("Número do processo", TEXTO_NUMERO_PROCESSO),
-    ("Processo não achado", texto_tentar_novamente_processo(1)),
-    ("Tem RO?", TEXTO_TEM_RO),
-    ("CPF", TEXTO_CPF),
-    ("CPF com a conta errada", TEXTO_CPF_INVALIDO),
-    ("CPF não achado", texto_tentar_novamente(1)),
-    ("Confirma os dados", texto_confirma(NOME_INVENTADO)),
-    ("Cadastro: nome", TEXTO_NOME),
-    ("Cadastro: nascimento", TEXTO_DATA_NASCIMENTO),
-    ("Cadastro: CEP", TEXTO_CEP),
-    ("Cadastro: número", TEXTO_NUMERO),
-    ("Cadastro: complemento", TEXTO_COMPLEMENTO),
-    ("Fim: encaminhado com RO", mensagem_encaminhamento(True)),
-    ("Fim: encaminhado sem RO", mensagem_encaminhamento(False)),
-    ("Fim: não é vítima", MENSAGEM_NAO_VITIMA),
-    ("Fim: CPF não achado", MENSAGEM_CPF_NAO_ENCONTRADO),
-    ("Fim: falha no cadastro", MENSAGEM_FALHA_CADASTRO),
-    ("Fim: sem órgão", MENSAGEM_SEM_ORGAO_DISPONIVEL),
-    ("Fim: sem órgão, dia útil", MENSAGEM_SEM_ORGAO_DIA_UTIL),
-    ("Fim: falha no encaminhamento", MENSAGEM_FALHA_ENCAMINHAMENTO),
-    ("Fim: atendimento humano", MENSAGEM_HANDOFF),
-)
-
 # Passos de Sim/Não em que a pessoa pode escrever a resposta (vai ao classificador, e a fala seguinte ganha o acolhimento).
 COM_ESCRITA = frozenset({"ro", "tentar", "confirma", "confirma_cadastro"})
 

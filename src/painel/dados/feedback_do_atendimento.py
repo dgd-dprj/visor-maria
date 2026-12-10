@@ -3,7 +3,7 @@
 A Maria ainda não pergunta (a #720 espera a aprovação dos textos e o contrato com a Tykhe). Para testar a coleta e ver
 como o tom da frase é lido, o Visor faz as perguntas propostas na #720 depois do desfecho, simuladas: nada vai à Maria.
 
-1. a nota, de 1 a 5 (botões);
+1. a nota, de 1 a 5 (botões), com o texto revisado da tabela de acessibilidade (situação 20);
 2. em violência doméstica, se a pessoa sentiu acolhimento (Sim ou Não);
 3. uma frase livre, opcional ("0" para não escrever), que vai ao classificador de tom como as outras mensagens.
 """
@@ -13,7 +13,8 @@ from __future__ import annotations
 import re
 from typing import Any, NamedTuple
 
-TEXTO_NOTA = "Antes de encerrar: de 1 a 5, como foi este atendimento? (1 muito ruim, 5 muito bom)"
+# A nota é a da tabela revisada pela acessibilidade (situação 20, Débora, 16/11; `NOTA` em orquestrador/conducao.py da Maria).
+TEXTO_NOTA = "Sua opinião é importante para nós! De 1 a 5, como você avalia o atendimento que recebeu?"
 TEXTO_ACOLHIMENTO = "Você sentiu acolhimento neste atendimento?"
 TEXTO_FRASE = "Se quiser, escreva numa frase o que fez diferença no atendimento, ou o que podia ser melhor. Se não quiser, é só responder 0."
 NOTAS = ("1", "2", "3", "4", "5")
