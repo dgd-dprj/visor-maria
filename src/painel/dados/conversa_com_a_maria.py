@@ -128,6 +128,12 @@ _SIMULADA = (
         "status": "em_andamento",
         "_links": {"responder": {"href": "/atendimentos/respostas"}},
     },
+    {
+        "resposta": "Qual o seu CPF? Informe apenas os números.",
+        "tipoResposta": "texto",
+        "status": "em_andamento",
+        "_links": {"responder": {"href": "/atendimentos/respostas"}},
+    },
     {"resposta": "Vou passar a conversa para o atendimento humano da Defensoria.", "status": "handoff_humano", "motivoHandoff": "simulado"},
 )
 
@@ -159,6 +165,15 @@ def falar(chat_id: str, texto: str, anterior: FalaDaMaria | None, postar: Postar
         motivo = corpo.get("erro") if isinstance(corpo.get("erro"), str) else None
         raise FalhaDaConversa(f"A API do release respondeu {status}" + (f": {motivo}" if motivo else "") + ".")
     return fala_de(corpo)
+
+
+_PEDE_DOCUMENTO = re.compile(r"\b(CPF|RG)\b|n[uú]mero do processo", re.IGNORECASE)
+PAROU_NO_DOCUMENTO = "Parou no pedido de documento (o teste não consulta o Verde)"
+
+
+def pede_documento(fala: FalaDaMaria | None) -> bool:
+    """A Maria pediu RG, CPF ou número de processo: daqui o teste não segue, e a tela oferece encerrar."""
+    return fala is not None and fala.responder is not None and fala.tipo != "sim_nao" and bool(_PEDE_DOCUMENTO.search(fala.texto))
 
 
 def desfecho(fala: FalaDaMaria) -> str | None:

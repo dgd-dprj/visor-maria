@@ -94,10 +94,12 @@ def test_a_conversa_simulada_vai_ao_fim_com_o_resumo(monkeypatch: pytest.MonkeyP
     assert f"evento=simulador_com_a_maria detalhe={estado['chat']}" in caplog.text and "bateu" not in caplog.text
     estado = tom.avancar(estado, "Sim", ADMIN)
     estado = tom.avancar(estado, "Não", ADMIN)
+    assert maria.pede_documento(maria.FalaDaMaria(**estado["fala"])) and estado["fim"] is None
+    estado = tom.avancar(estado, "não estou com o documento agora", ADMIN)
     assert estado["fim"] == "Vai para o atendimento humano (simulado)"
-    assert [m["autor"] for m in estado["mensagens"]] == ["assistido", "maria"] * 3
+    assert [m["autor"] for m in estado["mensagens"]] == ["assistido", "maria"] * 4
     # As respostas de botão (Sim, Não) ficam fora do classificador e do resumo.
-    assert [bool(m.get("botao")) for m in estado["mensagens"] if m["autor"] == "assistido"] == [False, True, True]
+    assert [bool(m.get("botao")) for m in estado["mensagens"] if m["autor"] == "assistido"] == [False, True, True, False]
     resumo = dict(tom.resumo_da_conversa(estado["mensagens"]))
     assert resumo["A frase que mais pesou"].startswith("Meu marido") and "Medo" in resumo["Emoção principal"]
     texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
@@ -119,6 +121,39 @@ def _botoes(componente: Any) -> list[Any]:
     achados = [componente] if isinstance(getattr(componente, "id", None), dict) and componente.id.get("acao") == "botao" else []
     filhos = getattr(componente, "children", None)
     return achados + (_botoes(filhos) if filhos is not None else [])
+
+
+@pytest.mark.parametrize(
+    ("texto", "tipo", "pede"),
+    [
+        ("Qual o seu CPF? Informe apenas os números.", "texto", True),
+        ("Me envie o RG dele, só os números.", "texto", True),
+        ("Qual o número do processo?", "texto", True),
+        ("Existe algum processo relacionado ao seu caso?", "sim_nao", False),
+        ("Você está em segurança agora?", "texto", False),
+    ],
+)
+def test_reconhece_o_pedido_de_documento(texto: str, tipo: str, pede: bool) -> None:
+    fala = maria.FalaDaMaria(texto, tipo, (), "em_andamento", "/atendimentos/respostas", None, None)
+    assert maria.pede_documento(fala) is pede
+
+
+def test_encerrar_no_pedido_de_documento_mostra_o_resumo() -> None:
+    fala = maria.FalaDaMaria("Qual o seu CPF? Informe apenas os números.", "texto", (), "em_andamento", "/atendimentos/respostas", None, None)
+    estado = {
+        "chat": "teste-visor-x",
+        "mensagens": [
+            {"autor": "assistido", "texto": "estou com medo", "emocao": "medo", "tom": 2, "saida": "medo 2 1"},
+            {"autor": "maria", "texto": fala.texto},
+        ],
+        "fala": fala._asdict(),
+        "fim": None,
+        "erro": None,
+    }
+    texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
+    assert "Encerrar o teste aqui" in texto and "A Maria pediu um documento" in texto
+    fim = " ".join(_textos(tom.conversa_com_a_maria({**estado, "fim": maria.PAROU_NO_DOCUMENTO})))
+    assert "Parou no pedido de documento" in fim and "estou com medo" in fim and "Encerrar o teste aqui" not in fim
 
 
 def test_documento_na_conversa_nao_entra_e_explica(monkeypatch: pytest.MonkeyPatch) -> None:
