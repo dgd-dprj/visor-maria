@@ -751,6 +751,23 @@ def fonte_conversas_recentes() -> Fonte:
     )
 
 
+# #88: a lista da tela Conversas vai até onde os logs do release guardam (30 dias) e mostra tudo, de 30 em 30.
+DIAS_DO_HISTORICO = 30
+CONVERSAS_NO_HISTORICO = 1000
+
+
+def fonte_historico_de_conversas() -> Fonte:
+    return Fonte(
+        curto="logs do release",
+        nome=f"As conversas do release nos últimos {DIAS_DO_HISTORICO} dias (tudo o que os logs guardam): o chatId, a primeira e a última linha e o fluxo",
+        identificador=(
+            f"{GRUPO_RELEASE}, linhas com chatId fora a leitura do Visor (historico_lido), agrupadas por chatId, "
+            f"com os próximos assuntos (-assunto-N) dentro da conversa de origem (até {CONVERSAS_NO_HISTORICO})"
+        ),
+        atraso="segundos",
+    )
+
+
 def fonte_eventos_do_tom() -> Fonte:
     return Fonte(
         curto="logs do release",

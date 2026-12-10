@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 import urllib.error
@@ -44,6 +45,10 @@ class ConversaRecente(NamedTuple):
     fim: datetime
     fluxo: str
     linhas: int
+    # #88: os chatIds dos próximos assuntos desta conversa (`<chatId>-assunto-N`, multi-fluxo da Maria), em ordem.
+    partes: tuple[str, ...] = ()
+    # #88: de onde a conversa veio. Só o release grava o texto (#649); a produção espera as decisões de LGPD.
+    ambiente: Ambiente = Ambiente.RELEASE
 
 
 class MensagemDaConversa(NamedTuple):
@@ -62,9 +67,32 @@ class MensagemDaConversa(NamedTuple):
     violencia: str | None = None
     tom: int | None = None
     risco: bool | None = None
+    # #88: o chatId da parte da conversa (a de origem ou um `-assunto-N`) de onde a mensagem veio.
+    chat: str = ""
 
 
 AUTORES = ("assistido", "maria", "humano")
+# #88: a Tykhe manda o botão "Sim"/"Não" como true/false, e a Maria grava assim.
+RESPOSTAS_DE_BOTAO = {"true": "Sim", "false": "Não"}
+# #88: o próximo assunto do multi-fluxo da Maria (#450) ganha o chatId `<chatId>-assunto-N`.
+_PARTE = re.compile(r"^(?P<origem>.+)-assunto-(?P<n>\d+)$")
+# Sempre tenta estes assuntos, além dos que a lista conhece: o chatId do assunto pode não ter passado pelos logs.
+ASSUNTOS_SEMPRE_TENTADOS = (2, 3)
+# #88: o chatId das conversas de teste (roteiro de QA, testes à mão e homologação). As da fonte simulada (simuladoNN)
+# fazem as vezes das reais, para conferir o desenho.
+PREFIXOS_DE_TESTE = ("qa-", "teste-", "teste_", "hm-")
+
+
+def origem_e_parte(chat_id: str) -> tuple[str, int]:
+    """("abc", 1) para "abc"; ("abc", 2) para "abc-assunto-2"."""
+    achado = _PARTE.match(chat_id)
+    return (achado["origem"], int(achado["n"])) if achado else (chat_id, 1)
+
+
+def e_teste(chat_id: str) -> bool:
+    return chat_id.lower().startswith(PREFIXOS_DE_TESTE)
+
+
 # Como a API do release aceita (Swagger da #653): até 100 caracteres, sem /, ?, # nem espaço.
 TAMANHO_MAXIMO_DO_CHAT_ID = 100
 PROIBIDOS_NO_CHAT_ID = frozenset("/?# ")
@@ -149,11 +177,14 @@ def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
     """As mensagens da resposta de `GET /conversas/:chatId`, em ordem de `seq`. O rótulo mostrado é o da
     versão de prompt mais nova (o último da lista)."""
     mensagens = []
+    chat = str(resposta.get("chatId") or "")
     for m in resposta.get("mensagens") or []:
         rotulos = [r for r in (m.get("rotulos") or []) if isinstance(r, dict)]
         rotulo = rotulos[-1] if rotulos else {}
         texto = m.get("texto") if m.get("textoDisponivel", m.get("texto") is not None) else None
         autor = str(m.get("autor") or "")
+        if autor == "assistido" and isinstance(texto, str) and texto.strip().lower() in RESPOSTAS_DE_BOTAO:
+            texto = RESPOSTAS_DE_BOTAO[texto.strip().lower()]
         mensagens.append(
             MensagemDaConversa(
                 int(m.get("seq") or 0),
@@ -166,6 +197,7 @@ def mensagens_de(resposta: dict[str, Any]) -> list[MensagemDaConversa]:
                 violencia_de(rotulo.get("violencia")),
                 tom_de(rotulo.get("tom")),
                 risco_de(rotulo.get("risco")),
+                chat,
             )
         )
     return sorted(mensagens, key=lambda m: (m.seq, m.turno))
@@ -221,7 +253,7 @@ class LeitorDeConversas:
             registro.warning("Conversas: a API do release respondeu %s", status)
             raise FalhaDaConversa(f"A API do release respondeu {status}. Tente de novo em alguns minutos.")
         try:
-            return mensagens_de(json.loads(corpo))
+            return [m._replace(chat=m.chat or chat_id) for m in mensagens_de(json.loads(corpo))]
         except (ValueError, KeyError, TypeError) as erro:
             registro.warning("Conversas: resposta da API fora do formato (%s)", type(erro).__name__)
             raise FalhaDaConversa("A resposta da API do release veio num formato que o Visor não conhece.") from erro
@@ -290,10 +322,12 @@ def _leitor() -> LeitorDeConversas:
 
 GUARDAR_A_LISTA_S = 60.0
 ESPERA_DA_LISTA_S = 30.0
-CONSULTA_DA_LISTA = (
-    "filter ispresent(chatId) | stats count(*) as linhas, min(@timestamp) as inicio, max(@timestamp) as fim, "
-    f"latest(fluxoId) as fluxo by chatId | sort fim desc | limit {fontes.CONVERSAS_NA_LISTA}"
-)
+# #88: a leitura do histórico (`historico_lido`, quando alguém abre a conversa no Visor) não é atividade da conversa:
+# sem este filtro, abrir uma conversa de ontem a trazia para "Hoje", com a duração até a abertura.
+_SO_A_CONVERSA = 'filter ispresent(chatId) and (not ispresent(evento) or evento != "historico_lido")'
+_POR_CHAT = "stats count(*) as linhas, min(@timestamp) as inicio, max(@timestamp) as fim, latest(fluxoId) as fluxo by chatId | sort fim desc"
+CONSULTA_DA_LISTA = f"{_SO_A_CONVERSA} | {_POR_CHAT} | limit {fontes.CONVERSAS_NA_LISTA}"
+CONSULTA_DO_HISTORICO = f"{_SO_A_CONVERSA} | {_POR_CHAT} | limit {fontes.CONVERSAS_NO_HISTORICO}"
 
 
 def _instante(texto: str) -> datetime:
@@ -308,6 +342,29 @@ def conversas_das_linhas(linhas: list[dict[str, str]]) -> list[ConversaRecente]:
         if linha.get("chatId") and linha.get("inicio") and linha.get("fim")
     ]
     return sorted(conversas, key=lambda c: c.fim, reverse=True)
+
+
+def juntar_assuntos(conversas: list[ConversaRecente]) -> list[ConversaRecente]:
+    """#88: os `<chatId>-assunto-N` entram na conversa de origem (uma linha só na lista), com o início mais cedo, a
+    última atividade de todas as partes e as linhas somadas. Sem a origem na lista, o primeiro assunto faz as vezes."""
+    grupos: dict[str, list[ConversaRecente]] = {}
+    for c in conversas:
+        grupos.setdefault(origem_e_parte(c.chat_id)[0], []).append(c)
+    juntas = []
+    for origem, partes in grupos.items():
+        partes.sort(key=lambda c: origem_e_parte(c.chat_id)[1])
+        ultima = max(partes, key=lambda c: c.fim)
+        juntas.append(
+            ConversaRecente(
+                origem,
+                min(c.inicio for c in partes),
+                ultima.fim,
+                ultima.fluxo or next((c.fluxo for c in partes if c.fluxo), ""),
+                sum(c.linhas for c in partes),
+                tuple(c.chat_id for c in partes if c.chat_id != origem),
+            )
+        )
+    return sorted(juntas, key=lambda c: c.fim, reverse=True)
 
 
 def _consultar_os_logs_do_release(inicio: datetime, fim: datetime, consulta: str = CONSULTA_DA_LISTA) -> list[dict[str, str]]:
@@ -369,6 +426,48 @@ def ler_conversas_recentes(consultar: Callable[[datetime, datetime], list[dict[s
     return leitura
 
 
+_HISTORICO_GUARDADO: tuple[float, Leitura[list[ConversaRecente]]] | None = None
+
+
+def ler_historico_de_conversas(consultar: Callable[[datetime, datetime, str], list[dict[str, str]]] | None = None) -> Leitura[list[ConversaRecente]]:
+    """#88: a lista da tela Conversas: tudo o que os logs do release guardam (30 dias), com os próximos assuntos dentro
+    da conversa de origem. Só em memória, por 1 minuto. A falha não fica guardada."""
+    global _HISTORICO_GUARDADO
+    agora = datetime.now(FUSO)
+    fonte = fontes.fonte_historico_de_conversas()
+    if fonte_simulada_ligada():
+        return Leitura(conversas_simuladas(agora), Estado.OK, fonte, agora)
+    with _TRAVA:
+        if consultar is None and _HISTORICO_GUARDADO is not None and time.monotonic() - _HISTORICO_GUARDADO[0] < GUARDAR_A_LISTA_S:
+            return _HISTORICO_GUARDADO[1]
+    try:
+        linhas = (consultar or _consultar_os_logs_do_release)(agora - timedelta(days=fontes.DIAS_DO_HISTORICO), agora, CONSULTA_DO_HISTORICO)
+    except Exception as erro:  # noqa: BLE001  (sem permissão, sem credencial ou sem resposta: a tela diz e segue)
+        registro.warning("Conversas: não li o histórico do release (%s)", type(erro).__name__)
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release não responderam agora. Tente de novo em alguns minutos.")
+    conversas = juntar_assuntos(conversas_das_linhas(linhas))
+    leitura = Leitura(conversas or None, Estado.OK if conversas else Estado.VAZIO, fonte, agora)
+    with _TRAVA:
+        _HISTORICO_GUARDADO = (time.monotonic(), leitura)
+    return leitura
+
+
+def _partes_conhecidas(origem: str) -> list[str]:
+    """Os `-assunto-N` desta conversa que a lista guardada conhece, mais os que sempre se tenta."""
+    guardado = _HISTORICO_GUARDADO[1].valor if _HISTORICO_GUARDADO is not None else None
+    conhecidas = next((c.partes for c in guardado or [] if c.chat_id == origem), ())
+    tentadas = [f"{origem}-assunto-{n}" for n in ASSUNTOS_SEMPRE_TENTADOS]
+    return sorted(set(conhecidas) | set(tentadas), key=lambda c: origem_e_parte(c)[1])
+
+
+def juntar_partes(por_parte: list[list[MensagemDaConversa]]) -> list[MensagemDaConversa]:
+    """#88: a conversa de origem e os próximos assuntos numa linha só, pela hora, com `seq` renumerado (1, 2, 3...)
+    para o classificador e a tela continuarem com uma chave única por mensagem. A ordem dentro de uma parte fica."""
+    juntas = [(m.quando, indice, m.seq, m) for indice, parte in enumerate(por_parte) for m in parte]
+    juntas.sort(key=lambda t: (t[0], t[1], t[2]))
+    return [m._replace(seq=n) for n, (_, _, _, m) in enumerate(juntas, start=1)]
+
+
 # O que o classificador da Maria deixou nos logs do release (sentimento.py, #649): só as falhas viram linha
 # (sentimento_nao_classificou e sentimento_saida_invalida); o rótulo bom vai para o banco, e a tela o lê pela API.
 CONSULTA_DO_TOM = "filter evento like /^sentimento_/ | stats count(*) as n by evento"
@@ -403,17 +502,28 @@ def ler_eventos_do_tom(consultar: Callable[[datetime, datetime, str], list[dict[
 
 
 def ler_conversa(chat_id: str) -> Leitura[list[MensagemDaConversa]]:
-    """A conversa, como `Leitura` (para a nota de fonte da tela), lida na hora e nunca guardada."""
+    """A conversa, como `Leitura` (para a nota de fonte da tela), lida na hora e nunca guardada.
+
+    #88: a conversa inteira, numa linha só: a de origem e os próximos assuntos (`-assunto-N`). Abrir um assunto abre a
+    conversa toda. A primeira pergunta de um próximo assunto fica gravada na conversa de origem (a Maria grava com o
+    chatId do pedido), e o assunto só ganha mensagens quando a pessoa responde nele: por isso ele abria vazio."""
     agora = datetime.now(FUSO)
     fonte = fontes.fonte_conversa()
     if fonte_simulada_ligada():
         return Leitura(conversa_simulada(chat_id, agora), Estado.OK, fonte, agora)
-    try:
-        mensagens = _leitor().ler(chat_id)
-    except NaoGravada:
-        return Leitura(None, Estado.VAZIO, fonte, agora, NAO_GRAVADA)
-    except FalhaDaConversa as erro:
-        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, str(erro))
+    origem = origem_e_parte(chat_id.strip())[0]
+    leitor = _leitor()
+    por_parte: list[list[MensagemDaConversa]] = []
+    for parte in [origem, *_partes_conhecidas(origem)]:
+        try:
+            por_parte.append(leitor.ler(parte))
+        except NaoGravada:
+            continue
+        except FalhaDaConversa as erro:
+            if parte == origem:
+                return Leitura(None, Estado.INDISPONIVEL, fonte, agora, str(erro))
+            registro.warning("Conversas: não li uma parte da conversa (%s)", type(erro).__name__)
+    mensagens = juntar_partes(por_parte)
     if not mensagens:
         return Leitura(None, Estado.VAZIO, fonte, agora, NAO_GRAVADA)
     return Leitura(mensagens, Estado.OK, fonte, agora)

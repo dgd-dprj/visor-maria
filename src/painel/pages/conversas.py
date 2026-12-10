@@ -13,8 +13,12 @@ Sem desenho no canvas: segue o padrão das outras telas (pedido de 07/12). Dado 
   em disco, e não vai para o log. O classificador (dados/classificador.py) não grava nada.
 - **Só o release.** A produção não grava a conversa até as decisões de LGPD da #649.
 
-O que se escolhe fica em quatro armazéns: a conversa aberta, o modo (balões ou tabela), o fluxo da lista e o que
-o classificador disse (só os rótulos, nunca o texto). Um callback só (`agir`) recebe todos os cliques.
+O que se escolhe fica em seis armazéns: a conversa aberta, o modo (balões ou tabela), o fluxo da lista, o que
+o classificador disse (só os rótulos, nunca o texto) e, desde a #88, reais ou de teste e quantas a lista mostra.
+Um callback só (`agir`) recebe todos os cliques.
+
+#88: a lista vai até onde os logs do release guardam (30 dias), de 30 em 30; os próximos assuntos (`-assunto-N`)
+abrem dentro da conversa de origem, numa linha só, com o chatId de cada parte.
 """
 
 from __future__ import annotations
@@ -33,8 +37,8 @@ from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_font
 from painel.componentes.formato import data_curta, data_e_hora_curta, hora_curta, lista, numero
 from painel.componentes.graficos_do_tom import graficos
 from painel.dados import classificador, fontes
-from painel.dados.conversas import ConversaRecente, MensagemDaConversa, ler_conversa, ler_conversas_recentes
-from painel.dados.modelo import FUSO, Estado, Leitura, nome_do_fluxo
+from painel.dados.conversas import ConversaRecente, MensagemDaConversa, e_teste, ler_conversa, ler_historico_de_conversas, origem_e_parte
+from painel.dados.modelo import FUSO, NOME_DO_AMBIENTE, Ambiente, Estado, Leitura, nome_do_fluxo
 
 dash.register_page(__name__, path="/conversas", name="Conversas", order=14, title="Conversas · Visor Maria")
 
@@ -43,6 +47,11 @@ CLIQUE, ACAO = "cnv-abrir", "cnv-acao"
 ID_DO_CAMPO, ID_DO_BOTAO = "cnv-campo", "cnv-ir"
 ID_DA_ESCOLHA, ID_DO_MODO, ID_DO_FILTRO, ID_DO_CLASSIFICADO = "cnv-escolhida", "cnv-modo", "cnv-filtro", "cnv-classificado"
 ID_DA_LISTA, ID_DA_CONVERSA, ID_DAS_FONTES = "cnv-lista", "cnv-conversa", "cnv-fontes"
+# #88: reais ou de teste, e quantas a lista mostra (de 30 em 30, com "Ver mais").
+ID_DO_TIPO, ID_DE_QUANTAS = "cnv-tipo", "cnv-quantas"
+REAIS, TESTES = "reais", "testes"
+TIPOS = ((REAIS, "Reais"), (TESTES, "Testes"))
+DE_CADA_VEZ = 30
 EVENTO_DA_ABERTURA, EVENTO_DO_CLASSIFICADOR = "conversa_aberta", "conversa_classificada"
 BALOES, TABELA = "baloes", "tabela"
 MODOS = ((BALOES, "Conversa"), (TABELA, "Tabela"))
@@ -95,10 +104,6 @@ def _ok[T](leitura: Leitura[T] | None) -> T | None:
     return leitura.valor if leitura is not None and leitura.estado is Estado.OK else None
 
 
-def _curto(chat_id: str) -> str:
-    return chat_id if len(chat_id) <= 14 else f"{chat_id[:6]}…{chat_id[-6:]}"
-
-
 def _duracao(inicio: datetime, fim: datetime) -> str:
     minutos = round((fim - inicio).total_seconds() / 60)
     if minutos < 1:
@@ -142,9 +147,16 @@ def _chip(texto: str, acao: str, valor: str, escolhido: bool, dica: str) -> html
     )
 
 
-def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, filtro: str, agora: datetime) -> list[Any]:
-    todas = _ok(leitura) or []
+def do_tipo(conversas: list[ConversaRecente], tipo: str) -> list[ConversaRecente]:
+    """#88: as reais (padrão) ou só as de teste (QA, testes à mão, homologação), pelo começo do chatId."""
+    return [c for c in conversas if e_teste(c.chat_id) == (tipo == TESTES)]
+
+
+def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, filtro: str, agora: datetime, tipo: str = REAIS, quantas: int = DE_CADA_VEZ) -> list[Any]:
+    lidas = _ok(leitura) or []
+    todas = do_tipo(lidas, tipo)
     conversas = [c for c in todas if not filtro or (c.fluxo or SEM_FLUXO) == filtro]
+    mostradas = conversas[: max(quantas, DE_CADA_VEZ)]
     campo = html.Div(
         [
             html.Label("Abrir pelo chatId", htmlFor=ID_DO_CAMPO, className="tela-filtro-rotulo"),
@@ -160,15 +172,36 @@ def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, filtro: str,
     )
     pecas: list[Any] = [
         html.Div(
-            [html.H2("Conversas recentes"), html.Span(f"release, últimos {fontes.DIAS_DAS_CONVERSAS} dias", className="cnv-sub")],
+            [html.H2("Conversas"), html.Span(f"release, últimos {fontes.DIAS_DO_HISTORICO} dias", className="cnv-sub")],
             className="cnv-quadro-topo",
         ),
         campo,
     ]
+    if leitura.estado is not Estado.INDISPONIVEL and lidas:
+        de_teste = sum(e_teste(c.chat_id) for c in lidas)
+        contagem = {REAIS: len(lidas) - de_teste, TESTES: de_teste}
+        pecas.append(
+            html.Div(
+                [
+                    _chip(
+                        f"{nome} {numero(contagem[chave])}",
+                        "tipo",
+                        chave,
+                        tipo == chave,
+                        "Conversas de pessoas atendidas" if chave == REAIS else "Conversas de teste: roteiro de QA, testes à mão e homologação",
+                    )
+                    for chave, nome in TIPOS
+                ],
+                className="cnv-chips cnv-tipos",
+                **aria(label="Reais ou de teste"),
+            )
+        )
+    escolhida_origem = origem_e_parte(escolhida)[0] if escolhida else ""
     if leitura.estado is Estado.INDISPONIVEL:
         pecas.append(texto_de_falha(leitura))
     elif not todas:
-        pecas.append(html.P(f"Nenhuma conversa no release nos últimos {fontes.DIAS_DAS_CONVERSAS} dias.", className="cnv-vazio"))
+        qual = "de teste" if tipo == TESTES else "real"
+        pecas.append(html.P(f"Nenhuma conversa {qual} no release nos últimos {fontes.DIAS_DO_HISTORICO} dias.", className="cnv-vazio"))
     else:
         fluxos = Counter(c.fluxo or SEM_FLUXO for c in todas)
         chips = [_chip(f"Todos {numero(len(todas))}", "filtro", TODOS, not filtro, "Ver as conversas de todos os fluxos")]
@@ -178,13 +211,24 @@ def _lista(leitura: Leitura[list[ConversaRecente]], escolhida: str, filtro: str,
         ]
         pecas.append(html.Div(chips, className="cnv-chips", **aria(label="Fluxo")))
         grupos = []
-        for dia, doDia in por_dia(conversas, agora.astimezone(FUSO).date()):
-            itens = [_item(c, c.chat_id == escolhida) for c in doDia]
+        for dia, doDia in por_dia(mostradas, agora.astimezone(FUSO).date()):
+            itens = [_item(c, c.chat_id == escolhida_origem) for c in doDia]
             grupos.append(html.Li([html.H3(f"{dia} · {numero(len(doDia))}", className="cnv-dia"), html.Ul(itens, className="cnv-itens-do-dia")]))
         pecas.append(html.Ul(grupos, className="cnv-itens"))
+        faltam = len(conversas) - len(mostradas)
+        if faltam > 0:
+            pecas.append(
+                html.Button(
+                    f"Ver mais {numero(min(faltam, DE_CADA_VEZ))} (faltam {numero(faltam)})",
+                    id={"tipo": ACAO, "acao": "mais", "v": ""},
+                    n_clicks=0,
+                    className="cnv-botao cnv-mais",
+                )
+            )
         pecas.append(
             html.Span(
-                f"As {numero(len(todas))} mais recentes. Conversas de antes de 04/12, quando a gravação começou, abrem sem mensagens.",
+                f"{numero(len(mostradas))} de {numero(len(conversas))}, da mais recente. Os próximos assuntos da mesma conversa "
+                "abrem junto com ela. Conversas de antes de 04/12, quando a gravação começou, abrem sem mensagens.",
                 className="cnv-nota",
             )
         )
@@ -200,8 +244,15 @@ def _item(c: ConversaRecente, escolhido: bool) -> html.Li:
                     [html.Span(hora_curta(c.fim), className="cnv-item-quando"), html.Span(_duracao(c.inicio, c.fim), className="cnv-item-duracao")],
                     className="cnv-item-linha",
                 ),
-                html.Span(_fluxo(c.fluxo), className="cnv-item-fluxo"),
-                html.Span(_curto(c.chat_id), className="cnv-item-chat"),
+                html.Span(
+                    [
+                        html.Span(_fluxo(c.fluxo), className="cnv-item-fluxo"),
+                        html.Span(NOME_DO_AMBIENTE[c.ambiente], className=f"cnv-ambiente cnv-ambiente-{c.ambiente}"),
+                    ],
+                    className="cnv-item-linha",
+                ),
+                html.Span(c.chat_id, className="cnv-item-chat"),
+                *([html.Span(f"+ {numero(len(c.partes))} assunto{'s' if len(c.partes) > 1 else ''} a mais", className="cnv-item-partes")] if c.partes else []),
             ],
             id={"tipo": CLIQUE, "chat": c.chat_id},
             n_clicks=0,
@@ -219,17 +270,30 @@ class Rodada(NamedTuple):
     turno: int
     fluxo: str
     mensagens: list[MensagemDaConversa]
+    # #88: o chatId da parte (a de origem ou um `-assunto-N`) desta rodada.
+    chat: str = ""
 
 
 def rodadas(mensagens: list[MensagemDaConversa]) -> list[Rodada]:
-    """As mensagens juntas por turno, na ordem; o fluxo é o da primeira mensagem do turno."""
+    """As mensagens juntas por turno da mesma parte da conversa, na ordem; o fluxo é o da primeira mensagem do turno.
+    #88: o turno recomeça em cada `-assunto-N`, então a parte entra na chave."""
     juntas: list[Rodada] = []
     for m in mensagens:
-        if juntas and juntas[-1].turno == m.turno:
+        if juntas and juntas[-1].turno == m.turno and juntas[-1].chat == m.chat:
             juntas[-1].mensagens.append(m)
         else:
-            juntas.append(Rodada(m.turno, m.fluxo, [m]))
+            juntas.append(Rodada(m.turno, m.fluxo, [m], m.chat))
     return juntas
+
+
+def partes_da_conversa(mensagens: list[MensagemDaConversa]) -> list[str]:
+    """#88: os chatIds das partes, na ordem em que aparecem."""
+    return list(dict.fromkeys(m.chat for m in mensagens if m.chat))
+
+
+def nome_da_parte(chat: str) -> str:
+    n = origem_e_parte(chat)[1]
+    return "Assunto 1" if n == 1 else f"Assunto {n}"
 
 
 def fluxos_percorridos(mensagens: list[MensagemDaConversa]) -> list[str]:
@@ -241,13 +305,21 @@ def fluxos_percorridos(mensagens: list[MensagemDaConversa]) -> list[str]:
     return caminho
 
 
-def fichas(mensagens: list[MensagemDaConversa]) -> list[tuple[str, str]]:
-    """Os números do alto da conversa: (rótulo, valor)."""
+def fichas(mensagens: list[MensagemDaConversa], chat_id: str = "") -> list[tuple[str, str]]:
+    """Os números do alto da conversa: (rótulo, valor). #88: o chatId (o identificador da conversa), o ambiente e, com
+    mais de um assunto, os chatIds de cada parte."""
     por_autor = Counter(m.autor for m in mensagens)
     inicio, fim = mensagens[0].quando, mensagens[-1].quando
     quem = [f"{numero(por_autor[a])} {DE_QUEM[a]}" for a in AUTORES if por_autor[a]]
     sem_texto = sum(m.texto is None for m in mensagens)
+    partes = partes_da_conversa(mensagens)
+    origem = origem_e_parte(chat_id or (partes[0] if partes else ""))[0]
+    identificacao = [("chatId", origem)] if origem else []
+    identificacao.append(("Ambiente", NOME_DO_AMBIENTE[Ambiente.RELEASE]))
+    if len(partes) > 1:
+        identificacao.append(("Assuntos", lista([f"{nome_da_parte(p)}: {p}" for p in partes])))
     return [
+        *identificacao,
         ("Começou", data_e_hora_curta(inicio)),
         ("Durou", _duracao(inicio, fim)),
         ("Rodadas", numero(len(rodadas(mensagens)))),
@@ -342,7 +414,18 @@ def _balao(m: MensagemDaConversa, lida: classificador.Leitura | None) -> html.Li
 def _baloes(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> html.Ol:
     itens: list[Any] = []
     fluxo_anterior: str | None = None
+    chat_anterior: str | None = None
+    varias_partes = len(partes_da_conversa(mensagens)) > 1
     for r in rodadas(mensagens):
+        if varias_partes and r.chat != chat_anterior:
+            # #88: onde começa cada assunto, com o chatId dele, para identificar a parte.
+            itens.append(
+                html.Li(
+                    [html.Strong(nome_da_parte(r.chat)), html.Span(r.chat, className="cnv-mono")],
+                    className="cnv-parte",
+                )
+            )
+        chat_anterior = r.chat
         quando = r.mensagens[0].quando
         marcas = [f"Rodada {numero(r.turno)}", hora_curta(quando)]
         if r.fluxo != fluxo_anterior:
@@ -354,7 +437,9 @@ def _baloes(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.
 
 
 def _tabela(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.Leitura]) -> html.Div:
-    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Rodada", "Hora", "Quem", "Fluxo", "Mensagem", "Tom gravado", "Classificador")]))
+    varias_partes = len(partes_da_conversa(mensagens)) > 1
+    titulos = ("Rodada", "Hora", "Quem", "Fluxo", "Mensagem", "Tom gravado", "Classificador")
+    cabeca = html.Thead(html.Tr([html.Th(t) for t in (("Assunto", *titulos) if varias_partes else titulos)]))
     linhas = []
     for m in mensagens:
         lida = lidas.get(m.seq)
@@ -365,9 +450,11 @@ def _tabela(mensagens: list[MensagemDaConversa], lidas: dict[int, classificador.
             cls = html.Span("não respondeu" if lida.falhou else lida.saida or "fora do formato", className="cnv-sem-texto")
         else:
             cls = [*_tons(lida.emocao, lida.violencia, "cnv-cls", lida.tom, lida.risco), html.Span(lida.saida, className="cnv-cls-detalhe")]
+        assunto = [html.Td(nome_da_parte(m.chat), title=m.chat)] if varias_partes else []
         linhas.append(
             html.Tr(
                 [
+                    *assunto,
                     html.Td(numero(m.turno), className="cnv-mono"),
                     html.Td(hora_curta(m.quando), className="cnv-mono"),
                     html.Td(html.Span(nome, className=f"cnv-legenda {classe}")),
@@ -555,7 +642,7 @@ def _conversa(
         pecas.append(legenda)
         pecas.append(texto_de_falha(leitura) if leitura.estado is Estado.INDISPONIVEL else html.P(leitura.motivo or "", className="cnv-vazio"))
     else:
-        pecas.append(_fichas(fichas(mensagens), "cnv-fichas"))
+        pecas.append(_fichas(fichas(mensagens, chat_id), "cnv-fichas"))
         if violencia_relatada(mensagens, lidas):
             pecas.append(html.P("Relato de violência nesta conversa: confira as mensagens marcadas em vermelho.", className="cnv-alerta", role="note"))
         if sem_tom(mensagens):
@@ -630,7 +717,7 @@ def corpo(ve: QuemVe, escolhida: str, leitura_da_lista: Leitura[list[ConversaRec
                     _lista(leitura_da_lista, escolhida, TODOS, agora),
                     id=ID_DA_LISTA,
                     className="quadro cnv-quadro cnv-quadro-lista",
-                    **aria(label="Conversas recentes"),
+                    **aria(label="Conversas"),
                 ),
                 html.Section(_conversa("", None), id=ID_DA_CONVERSA, className="cnv-quadro cnv-quadro-conversa", **aria(label="Conversa")),
             ],
@@ -642,7 +729,7 @@ def corpo(ve: QuemVe, escolhida: str, leitura_da_lista: Leitura[list[ConversaRec
 def layout(**_: str) -> html.Div:
     ve = quem_ve()
     agora = datetime.now(FUSO)
-    leitura = ler_conversas_recentes() if ve.administracao else None
+    leitura = ler_historico_de_conversas() if ve.administracao else None
     trilha: list[Any] = ["Maria", " ", html.Span("›", **aria(hidden="true")), " ", "Técnica", " ", html.Span("›", **aria(hidden="true")), " ", "Conversas"]
     return html.Div(
         [
@@ -658,6 +745,8 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DO_MODO, data=BALOES),
             dcc.Store(id=ID_DO_FILTRO, data=TODOS),
             dcc.Store(id=ID_DO_CLASSIFICADO, data={}),
+            dcc.Store(id=ID_DO_TIPO, data=REAIS),
+            dcc.Store(id=ID_DE_QUANTAS, data=DE_CADA_VEZ),
             html.Div(corpo(ve, "", leitura, agora), className="cnv-corpo"),
             html.Div(lista_de_fontes([leitura] if leitura is not None else [], agora), id=ID_DAS_FONTES),
         ],
@@ -670,6 +759,8 @@ def layout(**_: str) -> html.Div:
     Output(ID_DO_MODO, "data"),
     Output(ID_DO_FILTRO, "data"),
     Output(ID_DO_CLASSIFICADO, "data"),
+    Output(ID_DO_TIPO, "data"),
+    Output(ID_DE_QUANTAS, "data"),
     Input({"tipo": CLIQUE, "chat": ALL}, "n_clicks"),
     Input({"tipo": ACAO, "acao": ALL, "v": ALL}, "n_clicks"),
     Input(ID_DO_BOTAO, "n_clicks"),
@@ -677,9 +768,12 @@ def layout(**_: str) -> html.Div:
     State(ID_DO_CAMPO, "value"),
     State(ID_DA_ESCOLHA, "data"),
     State(ID_DO_FILTRO, "data"),
+    State(ID_DE_QUANTAS, "data"),
     prevent_initial_call=True,
 )
-def agir(_cliques: Any, _acoes: Any, _botao: Any, _enter: Any, digitado: Any, aberta: Any, filtro: Any) -> tuple[Any, Any, Any, Any]:
+def agir(
+    _cliques: Any, _acoes: Any, _botao: Any, _enter: Any, digitado: Any, aberta: Any, filtro: Any, quantas: Any = DE_CADA_VEZ
+) -> tuple[Any, Any, Any, Any, Any, Any]:
     gatilho = dash.ctx.triggered_id
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
     # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
@@ -687,25 +781,31 @@ def agir(_cliques: Any, _acoes: Any, _botao: Any, _enter: Any, digitado: Any, ab
         raise PreventUpdate
     nada = dash.no_update
     if isinstance(gatilho, dict) and gatilho.get("tipo") == CLIQUE:
-        return str(gatilho.get("chat") or ""), nada, nada, {}
+        return str(gatilho.get("chat") or ""), nada, nada, {}, nada, nada
     if isinstance(gatilho, dict) and gatilho.get("tipo") == ACAO:
         acao, v = gatilho.get("acao"), str(gatilho.get("v") or "")
         if acao == "fechar":
-            return "", nada, nada, {}
+            return "", nada, nada, {}, nada, nada
         if acao == "modo" and v in dict(MODOS):
-            return nada, v, nada, nada
+            return nada, v, nada, nada, nada, nada
         if acao == "filtro":
-            return nada, nada, TODOS if v == (filtro or TODOS) else v, nada
+            return nada, nada, TODOS if v == (filtro or TODOS) else v, nada, nada, DE_CADA_VEZ
+        if acao == "tipo" and v in dict(TIPOS):
+            # Trocar entre reais e testes limpa o filtro de fluxo: os fluxos de um não são os do outro.
+            return nada, nada, TODOS, nada, v, DE_CADA_VEZ
+        if acao == "mais":
+            atual = quantas if isinstance(quantas, int) and quantas > 0 else DE_CADA_VEZ
+            return nada, nada, nada, nada, nada, atual + DE_CADA_VEZ
         if acao == "classificar" and aberta:
             ve = quem_ve()
             if not ve.administracao:
                 raise PreventUpdate
-            return nada, nada, nada, rodar_o_classificador(str(aberta), ve)
+            return nada, nada, nada, rodar_o_classificador(str(aberta), ve), nada, nada
         raise PreventUpdate
     texto = str(digitado or "").strip()
     if not texto:
         raise PreventUpdate
-    return texto, nada, nada, {}
+    return texto, nada, nada, {}, nada, nada
 
 
 @callback(
@@ -733,12 +833,16 @@ def mostrar(chat_id: Any, modo: Any, classificado: Any) -> list[Any]:
     Input("relogio", "n_intervals"),
     Input(ID_DA_ESCOLHA, "data"),
     Input(ID_DO_FILTRO, "data"),
+    Input(ID_DO_TIPO, "data"),
+    Input(ID_DE_QUANTAS, "data"),
     prevent_initial_call=True,
 )
-def atualizar_a_lista(_: Any, escolhida: Any, filtro: Any) -> tuple[Any, Any]:
+def atualizar_a_lista(_: Any, escolhida: Any, filtro: Any, tipo: Any = REAIS, quantas: Any = DE_CADA_VEZ) -> tuple[Any, Any]:
     ve = quem_ve()
     if not ve.administracao:
         raise PreventUpdate
     agora = datetime.now(FUSO)
-    leitura = ler_conversas_recentes()
-    return _lista(leitura, str(escolhida or ""), str(filtro or ""), agora), lista_de_fontes([leitura], agora)
+    leitura = ler_historico_de_conversas()
+    tipo = tipo if tipo in dict(TIPOS) else REAIS
+    quantas = quantas if isinstance(quantas, int) and quantas > 0 else DE_CADA_VEZ
+    return _lista(leitura, str(escolhida or ""), str(filtro or ""), agora, tipo, quantas), lista_de_fontes([leitura], agora)

@@ -3158,13 +3158,21 @@ span.sis-zona { cursor: default; }
 .cnv-campo { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; border: 1px solid #e3e6de; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 13px; color: #1d2a24; }
 .cnv-campo:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
 .cnv-botao { min-height: 40px; border: 0; border-radius: 12px; padding: 0 16px; background: #114e2f; color: #ffffff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.cnv-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; }
+.cnv-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .cnv-item { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid #e6e9e2; background: #ffffff; border-radius: 12px; padding: 10px 12px; font: inherit; color: #1d2a24; cursor: pointer; }
 .cnv-item:hover { border-color: #114e2f; }
 .cnv-item-escolhido { background: #e7eee9; border-color: #114e2f; }
 .cnv-item-quando { font-family: var(--fonte-mono); font-size: 12px; font-weight: 700; color: #114e2f; }
 .cnv-item-fluxo { font-size: 13px; font-weight: 600; }
-.cnv-item-chat { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; }
+.cnv-item-chat { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; overflow-wrap: anywhere; }
+/* #88: o ambiente, os assuntos a mais, o "Ver mais" e o começo de cada assunto na conversa. */
+.cnv-ambiente { font-size: 10px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.cnv-ambiente-release { background: #f5f4e9; color: #5c4f1f; border: 1px solid #ccc692; }
+.cnv-ambiente-producao { background: #114e2f; color: #ffffff; border: 1px solid #114e2f; }
+.cnv-item-partes { font-size: 11px; color: #9b8748; font-weight: 700; }
+.cnv-mais { align-self: center; background: #ffffff; color: #114e2f; border: 1px solid #114e2f; }
+.cnv-parte { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px; color: #114e2f; border-top: 2px solid #ccc692; padding-top: 8px; margin-top: 6px; }
+.cnv-parte .cnv-mono { font-size: 11px; color: #55605a; }
 .cnv-legendas { display: flex; flex-wrap: wrap; gap: 8px; }
 .cnv-legenda { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid #e6e9e2; }
 .cnv-legenda.cnv-assistido { background: #ffffff; color: #1d2a24; }
