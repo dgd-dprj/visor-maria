@@ -103,8 +103,9 @@ def com_violencia(itens: list[dict[str, Any]]) -> bool:
 
 
 def contagem_de_emocoes(itens: list[dict[str, Any]]) -> list[tuple[str, int]]:
-    """As 9 emoções do v4, sempre; as antigas só quando aparecem."""
-    conta = Counter(i["emocao"] for i in bons(itens) if i.get("emocao"))
+    """As 9 emoções do v4, sempre; as antigas só quando aparecem. No v6 contam também as outras emoções de cada
+    mensagem (uma mensagem com angústia e medo conta nas duas)."""
+    conta = Counter(e for i in bons(itens) if i.get("emocao") for e in (i["emocao"], *(i.get("outras") or ())))
     return [(chave, conta[chave]) for chave, _ in EMOCOES_V4] + [(chave, conta[chave]) for chave, _ in EMOCOES_ANTIGAS if conta[chave]]
 
 

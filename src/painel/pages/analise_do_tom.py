@@ -460,6 +460,15 @@ def _rotulo(m: dict[str, Any]) -> list[Any]:
             className=f"cnv-tom cnv-cls cnv-tom-{emocao}",
         )
     ]
+    # v6: as outras emoções da mensagem, depois da principal, da mais forte para a mais fraca.
+    for outra in m.get("outras") or ():
+        rotulo.append(
+            html.Span(
+                ["+ ", html.Span(EMOTICON_DA_EMOCAO.get(outra, ""), className="tom-emoticon", **aria(hidden="true")), NOME_DA_EMOCAO.get(outra, outra)],
+                className=f"cnv-tom cnv-cls cnv-tom-outra cnv-tom-{outra}",
+                title="outra emoção da mensagem",
+            )
+        )
     if m.get("tom") in NOME_DO_TOM:
         rotulo.append(html.Span(f"tom {NOME_DO_TOM[m['tom']]}", className=f"cnv-tom cnv-cls cnv-tom-nivel cnv-tom-nivel-{m['tom']}"))
     risco = chave_do_risco(m)
