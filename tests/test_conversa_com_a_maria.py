@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 import pytest
+from dash.exceptions import PreventUpdate
 
 from painel.componentes.administracao import QuemVe
 from painel.dados import classificador
@@ -154,6 +155,57 @@ def test_encerrar_no_pedido_de_documento_mostra_o_resumo() -> None:
     assert "Encerrar o teste aqui" in texto and "A Maria pediu um documento" in texto
     fim = " ".join(_textos(tom.conversa_com_a_maria({**estado, "fim": maria.PAROU_NO_DOCUMENTO})))
     assert "Parou no pedido de documento" in fim and "estou com medo" in fim and "Encerrar o teste aqui" not in fim
+
+
+def _estado_no_cpf() -> dict[str, Any]:
+    fala = maria.FalaDaMaria("Qual o seu CPF? Informe apenas os números.", "texto", (), "em_andamento", "/atendimentos/respostas", None, None)
+    return {
+        "chat": "teste-visor-x",
+        "mensagens": [
+            {"autor": "assistido", "texto": "estou com medo", "emocao": "medo", "tom": 2, "saida": "medo 2 1"},
+            {"autor": "maria", "texto": "Você já registrou o Boletim de Ocorrência (RO) na delegacia?", "opcoes": ["Sim", "Não"]},
+            {"autor": "assistido", "texto": "Sim", "botao": True},
+            {"autor": "maria", "texto": fala.texto},
+        ],
+        "fala": fala._asdict(),
+        "fim": None,
+        "erro": None,
+    }
+
+
+def _acoes(componente: Any, acao: str) -> list[Any]:
+    if isinstance(componente, (list, tuple)):
+        return [b for c in componente for b in _acoes(c, acao)]
+    achados = [componente] if isinstance(getattr(componente, "id", None), dict) and componente.id.get("acao") == acao else []
+    filhos = getattr(componente, "children", None)
+    return achados + (_acoes(filhos, acao) if filhos is not None else [])
+
+
+def test_no_cpf_o_visor_segue_o_fluxo_simulado_ate_o_encaminhamento() -> None:
+    estado = _estado_no_cpf()
+    assert len(_acoes(tom.conversa_com_a_maria(estado), "simular")) == 1
+    estado = tom.comecar_o_simulado(estado)
+    with pytest.raises(PreventUpdate):
+        tom.comecar_o_simulado(estado)  # só uma vez
+    for _ in range(4):  # CPF inventado, Acha a pessoa, Sim (confirma), Acha o órgão
+        tela = tom.conversa_com_a_maria(estado)
+        botoes = _acoes(tela, "roteiro")
+        assert botoes and not _acoes(tela, "enviar"), "na parte simulada não há campo de texto"
+        estado = tom.seguir_roteiro(estado, botoes[0].id["v"])
+    assert estado["fim"] == "Concluído pela Maria (encaminhamento urgente), na parte simulada"
+    texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
+    assert "fala do fluxo, simulada no Visor" in texto and "Verde (simulado)" in texto and "com urgência" in texto
+    resumo = dict(tom.resumo_da_conversa(estado["mensagens"]))
+    assert resumo["Mensagens"] == "1 escrita e 3 de botão da pessoa, 4 da Maria"
+    with pytest.raises(PreventUpdate):
+        tom.seguir_roteiro(estado, "0")
+
+
+def test_no_rg_nao_ha_fluxo_simulado() -> None:
+    estado = _estado_no_cpf()
+    fala = {**estado["fala"], "texto": "Me envie o RG dele, só os números."}
+    tela = tom.conversa_com_a_maria({**estado, "fala": fala})
+    assert not _acoes(tela, "simular") and _acoes(tela, "encerrar")
 
 
 def test_documento_na_conversa_nao_entra_e_explica(monkeypatch: pytest.MonkeyPatch) -> None:
