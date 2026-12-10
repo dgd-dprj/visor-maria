@@ -3277,6 +3277,7 @@ span.sis-zona { cursor: default; }
 .tom-verde { list-style: none; align-self: center; max-width: 100%; padding: 4px 10px; border: 1px dashed #9b8748; border-radius: 6px; font-size: 12px; color: #5c5c5c; background: #fbfaf3; }
 .tom-simulada { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #9b8748; border: 1px solid #ccc692; border-radius: 4px; padding: 0 5px; }
 .tom-chips-verde .cnv-chip { border-style: dashed; border-color: #9b8748; }
+.tom-envio { border-style: solid; border-color: #114e2f; color: #114e2f; background: #ffffff; }
 .tom-acolhe { text-decoration: underline dotted #ccc692; text-underline-offset: 3px; }
 .tom-acolhe-nota { display: block; margin-bottom: 6px; font-size: 10px; letter-spacing: 0.3px; color: #ccc692; }
 .tom-feedback {display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid #ccc692; }

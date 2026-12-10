@@ -48,6 +48,7 @@ from painel.componentes.graficos_do_tom import (
 from painel.dados import classificador, conducao, fonte_simulada_ligada, fontes
 from painel.dados import conversa_com_a_maria as maria
 from painel.dados import feedback_do_atendimento as feedback
+from painel.dados import relato as escuta
 from painel.dados import roteiro_da_maria as roteiro
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
@@ -567,6 +568,7 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
         ("A frase que mais pesou", principal["frase"] or "nenhuma"),
         ("Tom médio", _tom_medio(tom_medio(rotulos))),
         ("Risco agora", "sim, em alguma mensagem" if com_risco_agora(rotulos) else "não"),
+        ("Relato antes dos dados", _escuta_no_resumo(escritas)),
         (
             "Mensagens",
             f"{numero(len(escritas))} {'escrita' if len(escritas) == 1 else 'escritas'} e "
@@ -575,6 +577,16 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
         ),
     ]
     return pares
+
+
+def _escuta_no_resumo(escritas: list[dict[str, Any]]) -> str:
+    """Quantas mensagens a pessoa escreveu na escuta, antes da Maria pedir dado, e o tom mais baixo delas (a gravidade)."""
+    ouvidas = [m for m in escritas if m.get("relato")]
+    if not ouvidas:
+        return "sem escuta (risco agora, ou a conversa começou sem ela)"
+    tons = [int(m["tom"]) for m in ouvidas if m.get("tom") in NOME_DO_TOM]
+    pior = f", tom mais baixo {NOME_DO_TOM[min(tons)]}" if tons else ""
+    return f"{numero(len(ouvidas))} {'mensagem' if len(ouvidas) == 1 else 'mensagens'}{pior}"
 
 
 def _nota_do_acolhimento(acolhe: dict[str, Any] | None) -> list[Any]:
@@ -619,6 +631,8 @@ def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo
     for m in mensagens:
         if m.get("autor") == "verde":
             baloes.append(html.Li([html.Strong("Verde (simulado): "), m.get("texto") or ""], className="tom-verde"))
+        elif m.get("autor") == "envio":
+            baloes.append(html.Li([html.Strong("Visor: "), m.get("texto") or ""], className="tom-verde tom-envio"))
         elif m.get("autor") == "assistido":
             baloes.append(
                 html.Li(
@@ -661,7 +675,7 @@ def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo
                         html.Div(
                             [
                                 html.Strong("Maria"),
-                                *([html.Span(selo_da_maria, className="tom-simulada")] if m.get("simulada") else []),
+                                *([html.Span(m.get("selo") or selo_da_maria, className="tom-simulada")] if m.get("simulada") else []),
                                 html.Span(m.get("hora") or "", className="cnv-hora"),
                             ],
                             className="cnv-balao-topo",
@@ -707,7 +721,38 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
         pecas.append(html.P(estado["erro"], className="cnv-alerta", role="alert"))
     fim = estado.get("fim")
     simulado = estado.get("roteiro") or {}
-    if not fim and simulado.get("passo"):
+    if not fim and escuta.aberta(estado.get("relato")):
+        etapa = (estado.get("relato") or {}).get("etapa")
+        botoes_da_escuta = [
+            html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "relato", "v": str(i)}, n_clicks=0, className="cnv-chip", title=o)
+            for i, o in enumerate(escuta.opcoes(estado.get("relato")))
+        ]
+        pecas.append(
+            html.Div(
+                [
+                    html.P(
+                        "Escuta do relato, simulada no Visor: a Maria ouve antes de pedir dado, e o relato inteiro vai à Maria do release no fim da escuta.",
+                        className="cnv-vazio",
+                    ),
+                    *([html.Div(botoes_da_escuta, className="cnv-chips", **aria(label="Botões da Maria"))] if botoes_da_escuta else []),
+                    html.Label("Resposta da pessoa", className="tom-rotulo"),
+                    dcc.Textarea(
+                        id={"tipo": CAMPO_DA_MARIA, "campo": "texto"},
+                        placeholder="Conte mais, como a pessoa contaria (texto inventado, sem RG nem CPF)"
+                        if etapa != "seguranca"
+                        else "Clique em Sim ou Não, ou escreva (escrever vale como Sim)",
+                        className="tom-texto",
+                        maxLength=600,
+                    ),
+                    html.Div(
+                        html.Button("Responder", id={"tipo": ACAO_DA_MARIA, "acao": "enviar", "v": ""}, n_clicks=0, className="cnv-botao"),
+                        className="cnv-acoes",
+                    ),
+                ],
+                className="tom-entrada",
+            )
+        )
+    elif not fim and simulado.get("passo"):
         atual = roteiro.passo(simulado)
         pecas.append(
             html.Div(
@@ -1081,16 +1126,23 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
     Recusada (documento, API fora, conversa acabada), a mensagem não entra e o motivo aparece."""
     agora = hora_curta(datetime.now(FUSO))
     texto = texto.strip()[:600]
+    ja_lida: classificador.Leitura | None = None
     if estado is None:
         estado = {"chat": maria.novo_chat(), "mensagens": [], "fala": None, "fim": None, "erro": None}
         registrar("simulador_com_a_maria", estado["chat"], ve)
+        if not maria.tem_documento(texto):
+            aberta, ja_lida = _abrir_a_escuta(estado, texto, agora)
+            if aberta is not None:
+                return aberta
     estado = {**estado, "mensagens": list(estado.get("mensagens") or []), "erro": None}
-    anterior = maria.FalaDaMaria(**estado["fala"]) if estado.get("fala") else None
     rodada = sum(1 for m in estado["mensagens"] if m.get("autor") == "assistido")
     if rodada >= MAXIMO_DE_RODADAS:
         return {**estado, "erro": f"A conversa de teste vai até {MAXIMO_DE_RODADAS} mensagens. Comece outra."}
+    if escuta.aberta(estado.get("relato")):
+        return _ouvir(estado, texto, agora)
+    anterior = maria.FalaDaMaria(**estado["fala"]) if estado.get("fala") else None
     try:
-        fala = maria.falar(estado["chat"], texto, anterior, rodada=rodada)
+        fala = maria.falar(estado["chat"], texto, anterior, rodada=_falas_reais(estado))
     except FalhaDaConversa as erro:
         return {**estado, "erro": str(erro)}
     # A resposta de botão (Sim, Não, uma opção) não diz como a pessoa está: não vai ao classificador nem ao resumo.
@@ -1098,12 +1150,110 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
     if anterior is not None and texto in anterior.opcoes:
         estado["mensagens"].append({"autor": "assistido", "texto": texto, "hora": agora, "botao": True})
     else:
-        lida = classificador.classificar([(rodada, texto)])[0]
+        lida = ja_lida or classificador.classificar([(rodada, texto)])[0]
         estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora})
         acolhe = _acolher(estado, lida, fala.texto)
         if acolhe:
             da_maria["acolhimento"] = acolhe
     estado["mensagens"].append({**da_maria, "hora": hora_curta(datetime.now(FUSO))})
+    return _com_feedback({**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)})
+
+
+def _falas_reais(estado: dict[str, Any]) -> int:
+    """Quantas falas a Maria do release já deu (escolhe a fala da Maria inventada, na fonte simulada)."""
+    return sum(1 for m in estado.get("mensagens") or [] if m.get("autor") == "maria" and not m.get("simulada"))
+
+
+def _abrir_a_escuta(estado: dict[str, Any], texto: str, agora: str) -> tuple[dict[str, Any] | None, classificador.Leitura]:
+    """A 1ª mensagem: em vez de mandar já à Maria, o Visor acolhe e convida a contar mais (catálogo revisado). Sem escuta
+    (None, com a leitura para não classificar de novo), a conversa segue como antes: com risco agora, a Maria recebe na
+    hora; e também se o classificador não respondeu."""
+    lida = classificador.classificar([(0, texto)])[0]
+    if lida.falhou or not lida.emocao:
+        return None, lida
+    grupo = conducao.grupo_da_emocao(lida.emocao, lida.tom)
+    passo = escuta.abrir(texto, grupo, bool(lida.risco))
+    if passo is None or passo.fala is None:
+        return None, lida
+    estado = {**estado, "mensagens": [{**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora, "relato": True}]}
+    fala = {**passo.fala, "hora": hora_curta(datetime.now(FUSO))}
+    if grupo != "medo":
+        # No medo, só a pergunta de segurança: com o acolhimento, a mensagem passaria de duas frases (regra do catálogo).
+        acolhe = _acolher(estado, lida, "")
+        if acolhe:
+            fala["acolhimento"] = acolhe
+    estado["mensagens"].append(fala)
+    return {**estado, "relato": passo.relato}, lida
+
+
+def _ouvir(estado: dict[str, Any], texto: str, agora: str) -> dict[str, Any]:
+    """Uma resposta escrita na escuta: vai ao classificador; a Maria (simulada) acolhe e pergunta se há mais, ou, no fim da
+    escuta (ou com risco agora), o relato inteiro vai à Maria do release."""
+    if maria.tem_documento(texto):
+        return {**estado, "erro": maria.SEM_DOCUMENTO}
+    seq = sum(1 for m in estado["mensagens"] if m.get("autor") == "assistido")
+    lida = classificador.classificar([(seq, texto)])[0]
+    estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora, "relato": True})
+    passo = escuta.escrever(estado["relato"], texto, bool(lida.risco) and not lida.falhou)
+    estado = {**estado, "relato": passo.relato}
+    if passo.mandar:
+        return _mandar_o_relato(estado, None if lida.falhou else lida)
+    if passo.fala is not None:
+        fala = {**passo.fala, "hora": hora_curta(datetime.now(FUSO))}
+        acolhe = _acolher(estado, lida, "")
+        if acolhe:
+            fala["acolhimento"] = acolhe
+        estado["mensagens"].append(fala)
+    return estado
+
+
+def escolher_na_escuta(estado: dict[str, Any], indice: Any) -> dict[str, Any]:
+    """Um botão da escuta: Sim ou Não da pergunta de segurança do medo, ou "Não, é só isso"."""
+    relato = estado.get("relato")
+    if estado.get("fim") or not escuta.aberta(relato):
+        raise PreventUpdate
+    try:
+        passo = escuta.escolher(relato or {}, int(indice))
+    except (TypeError, ValueError):
+        raise PreventUpdate from None
+    agora = hora_curta(datetime.now(FUSO))
+    botao = escuta.opcoes(relato)[int(indice)]
+    mensagens = [*(estado.get("mensagens") or []), {"autor": "assistido", "texto": botao, "hora": agora, "botao": True}]
+    estado = {**estado, "mensagens": mensagens, "relato": passo.relato, "erro": None}
+    if passo.mandar:
+        return _mandar_o_relato(estado, None)
+    if passo.fala is not None:
+        mensagens.append({**passo.fala, "hora": agora})
+    return _com_feedback({**estado, "fim": passo.fim}) if passo.fim else estado
+
+
+def _mandar_o_relato(estado: dict[str, Any], lida: classificador.Leitura | None) -> dict[str, Any]:
+    """O fim da escuta: o relato inteiro vai à Maria do release, que começa o fluxo dela. A fala dela ganha o acolhimento
+    da última mensagem escrita (se houver)."""
+    relato = estado.get("relato") or {}
+    completo = escuta.completo(relato)
+    partes = len(relato.get("partes") or [])
+    try:
+        fala = maria.falar(estado["chat"], completo, None, rodada=_falas_reais(estado))
+    except FalhaDaConversa as erro:
+        # Volta para a etapa "mais": "Não, é só isso" manda de novo.
+        return {**estado, "relato": {**relato, "etapa": "mais"}, "erro": str(erro)}
+    agora = hora_curta(datetime.now(FUSO))
+    mensagens = [
+        *(estado.get("mensagens") or []),
+        {
+            "autor": "envio",
+            "texto": f"o relato inteiro ({numero(partes)} {'mensagem' if partes == 1 else 'mensagens'}, juntas) foi à Maria do release.",
+            "hora": agora,
+        },
+    ]
+    da_maria: dict[str, Any] = {"autor": "maria", "texto": fala.texto, "opcoes": list(fala.opcoes), "hora": agora}
+    estado = {**estado, "mensagens": mensagens}
+    if lida is not None:
+        acolhe = _acolher(estado, lida, fala.texto)
+        if acolhe:
+            da_maria["acolhimento"] = acolhe
+    mensagens.append(da_maria)
     return _com_feedback({**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)})
 
 
@@ -1246,6 +1396,10 @@ def conversar(_acoes: Any, _nova: Any, campos: Any, estado: Any) -> Any:
         if gatilho.get("acao") == "simular":
             return comecar_o_simulado(estado)
         return seguir_roteiro(estado, gatilho.get("v"), str((campos or [""])[0] or ""))
+    if gatilho.get("acao") == "relato":
+        if not isinstance(estado, dict):
+            raise PreventUpdate
+        return escolher_na_escuta(estado, gatilho.get("v"))
     if gatilho.get("acao") in ("feedback", "feedback_frase"):
         if not isinstance(estado, dict):
             raise PreventUpdate
