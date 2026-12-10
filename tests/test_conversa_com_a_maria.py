@@ -1,0 +1,138 @@
+"""#89: a conversa de teste com a Maria do release e a frase de cada conversa na Análise do tom."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import pytest
+
+from painel.componentes.administracao import QuemVe
+from painel.dados import classificador
+from painel.dados import conversa_com_a_maria as maria
+from painel.dados.conversas import FalhaDaConversa
+from painel.pages import analise_do_tom as tom
+
+ADMIN = QuemVe(True, "admin@exemplo.org", ("Admin",))
+
+
+def _textos(componente: Any) -> list[str]:
+    if isinstance(componente, str):
+        return [componente]
+    if isinstance(componente, (list, tuple)):
+        return [t for c in componente for t in _textos(c)]
+    filhos = getattr(componente, "children", None)
+    return _textos(filhos) if filhos is not None else []
+
+
+@pytest.mark.parametrize(
+    ("texto", "tem"),
+    [("123.456.789-09", True), ("12345678", True), ("RG 12 345 678", True), ("tenho 2 filhos de 10 e 12 anos", False), ("liguei 3 vezes", False)],
+)
+def test_numero_longo_parece_documento(texto: str, tem: bool) -> None:
+    assert maria.tem_documento(texto) is tem
+
+
+def test_documento_nem_sai_do_visor() -> None:
+    chamadas: list[str] = []
+
+    def postar(rota: str, _corpo: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        chamadas.append(rota)
+        return 200, {}
+
+    with pytest.raises(FalhaDaConversa, match="não se usa documento"):
+        maria.falar("teste-visor-x", "meu CPF é 123.456.789-09", None, postar)
+    assert not chamadas
+
+
+def test_comeca_pelo_orquestrador_e_segue_o_link_responder() -> None:
+    chamadas: list[tuple[str, dict[str, Any]]] = []
+    respostas: list[dict[str, Any]] = [
+        {
+            "resposta": "Você é a vítima?",
+            "tipoResposta": "sim_nao",
+            "opcoes": ["Sim", "Não"],
+            "status": "em_andamento",
+            "_links": {"responder": {"href": "/atendimentos/respostas"}},
+        },
+        {"resposta": "Vou passar para o atendimento humano.", "status": "handoff_humano", "motivoHandoff": "nao_e_vitima"},
+    ]
+
+    def postar(rota: str, corpo: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        chamadas.append((rota, corpo))
+        return 200, respostas[len(chamadas) - 1]
+
+    primeira = maria.falar("teste-visor-x", "meu ex me ameaçou", None, postar)
+    assert chamadas[0] == ("/atendimentos/orquestrador", {"chatId": "teste-visor-x", "idUsuario": "teste-visor-x", "mensagem": "meu ex me ameaçou"})
+    assert primeira.opcoes == ("Sim", "Não") and maria.desfecho(primeira) is None
+    segunda = maria.falar("teste-visor-x", "Não", primeira, postar)
+    assert chamadas[1] == ("/atendimentos/respostas", {"chatId": "teste-visor-x", "resposta": "false"}), "Sim/Não vai como a Tykhe manda"
+    assert maria.desfecho(segunda) == "Vai para o atendimento humano (nao_e_vitima)"
+    with pytest.raises(FalhaDaConversa, match="já acabou"):
+        maria.falar("teste-visor-x", "oi", segunda, postar)
+
+
+def test_api_com_erro_diz_o_status() -> None:
+    with pytest.raises(FalhaDaConversa, match="respondeu 400: resposta não pode ser vazia"):
+        maria.falar("teste-visor-x", "oi", None, lambda _r, _c: (400, {"erro": "resposta não pode ser vazia"}))
+
+
+def test_link_fora_da_api_nao_e_seguido() -> None:
+    fala = maria.fala_de({"resposta": "x", "_links": {"responder": {"href": "https://outro.exemplo.org/x"}}})
+    assert fala.responder is None
+
+
+def _classificar(itens: list[tuple[int, str]]) -> list[classificador.Leitura]:
+    return [classificador.Leitura(s, "medo", None, "medo 2 1", 900, 224, 3, False, 2, True) for s, _ in itens]
+
+
+def test_a_conversa_simulada_vai_ao_fim_com_o_resumo(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    monkeypatch.setattr(classificador, "classificar", _classificar)
+    with caplog.at_level(logging.WARNING):
+        estado = tom.avancar(None, "Meu marido me bateu ontem e estou com medo", ADMIN)
+    assert estado["chat"].startswith("teste-visor-") and estado["fim"] is None
+    assert f"evento=simulador_com_a_maria detalhe={estado['chat']}" in caplog.text and "bateu" not in caplog.text
+    estado = tom.avancar(estado, "Sim", ADMIN)
+    estado = tom.avancar(estado, "Não", ADMIN)
+    assert estado["fim"] == "Vai para o atendimento humano (simulado)"
+    assert [m["autor"] for m in estado["mensagens"]] == ["assistido", "maria"] * 3
+    texto = " ".join(_textos(tom.conversa_com_a_maria(estado)))
+    assert "Desfecho: " in texto and "Medo" in texto and "Meu marido me bateu ontem" in texto and "#720" in texto
+    assert "sim, em alguma mensagem" in texto
+
+
+def test_documento_na_conversa_nao_entra_e_explica(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(classificador, "classificar", _classificar)
+    estado = tom.avancar(None, "oi, preciso de ajuda", ADMIN)
+    depois = tom.avancar(estado, "meu RG é 12.345.678-9", ADMIN)
+    assert len(depois["mensagens"]) == 2 and "não se usa documento" in depois["erro"]
+
+
+def test_a_frase_e_a_de_tom_mais_longe_do_neutro_na_emocao_principal() -> None:
+    lidas = [
+        {"seq": 1, "emocao": "medo", "tom": 3},
+        {"seq": 2, "emocao": "raiva", "tom": 1},
+        {"seq": 3, "emocao": "medo", "tom": 1},
+        {"seq": 4, "emocao": "medo", "tom": 2},
+    ]
+    textos = {1: "um", 2: "dois", 3: "três " + "x" * 200, 4: "quatro"}
+    r = tom.frase_da_conversa(lidas, textos)
+    assert r["emocao_principal"] == "medo" and r["frase"].startswith("três") and len(r["frase"]) == tom.TAMANHO_DA_FRASE
+    assert tom.frase_da_conversa([], {}) == {"emocao_principal": None, "frase": None}
+
+
+def test_a_tabela_por_conversa_mostra_o_emoticon_e_a_frase() -> None:
+    resultados = [
+        {
+            "chat": "c1",
+            "fluxo": "",
+            "fim": "",
+            "mensagens": 2,
+            "erro": None,
+            "itens": [{"seq": 1, "emocao": "medo", "saida": "medo 2 0"}],
+            "emocao_principal": "medo",
+            "frase": "estou com medo",
+        }
+    ]
+    texto = " ".join(_textos(tom._tabela_por_conversa(resultados)))
+    assert "😨" in texto and "Medo" in texto and "estou com medo" in texto
