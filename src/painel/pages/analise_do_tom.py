@@ -47,6 +47,7 @@ from painel.componentes.graficos_do_tom import (
 )
 from painel.dados import classificador, fonte_simulada_ligada, fontes
 from painel.dados import conversa_com_a_maria as maria
+from painel.dados import roteiro_da_maria as roteiro
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
     NAO_GRAVADA,
@@ -560,7 +561,7 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
             "Mensagens",
             f"{numero(len(escritas))} {'escrita' if len(escritas) == 1 else 'escritas'} e "
             f"{numero(len(da_pessoa) - len(escritas))} de botão da pessoa, "
-            f"{numero(len(mensagens) - len(da_pessoa))} da Maria",
+            f"{numero(sum(1 for m in mensagens if m.get('autor') == 'maria'))} da Maria",
         ),
     ]
     return pares
@@ -592,11 +593,20 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
     mensagens = list(estado.get("mensagens") or [])
     baloes: list[Any] = []
     for m in mensagens:
-        if m.get("autor") == "assistido":
+        if m.get("autor") == "verde":
+            baloes.append(html.Li([html.Strong("Verde (simulado): "), m.get("texto") or ""], className="tom-verde"))
+        elif m.get("autor") == "assistido":
             baloes.append(
                 html.Li(
                     [
-                        html.Div([html.Strong("Pessoa (teste)"), html.Span(m.get("hora") or "", className="cnv-hora")], className="cnv-balao-topo"),
+                        html.Div(
+                            [
+                                html.Strong("Pessoa (teste)"),
+                                *([html.Span("simulada", className="tom-simulada")] if m.get("simulada") else []),
+                                html.Span(m.get("hora") or "", className="cnv-hora"),
+                            ],
+                            className="cnv-balao-topo",
+                        ),
                         html.P(m.get("texto") or "", className="cnv-texto"),
                         html.Div(
                             [html.Span("Classificador", className="cnv-tom-origem"), *_rotulo(m)]
@@ -613,7 +623,14 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
             baloes.append(
                 html.Li(
                     [
-                        html.Div([html.Strong("Maria"), html.Span(m.get("hora") or "", className="cnv-hora")], className="cnv-balao-topo"),
+                        html.Div(
+                            [
+                                html.Strong("Maria"),
+                                *([html.Span("fala do fluxo, simulada no Visor", className="tom-simulada")] if m.get("simulada") else []),
+                                html.Span(m.get("hora") or "", className="cnv-hora"),
+                            ],
+                            className="cnv-balao-topo",
+                        ),
                         html.P(m.get("texto") or "", className="cnv-texto"),
                         *([html.Ul(opcoes, className="tom-opcoes")] if opcoes else []),
                     ],
@@ -625,7 +642,31 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
     if estado.get("erro"):
         pecas.append(html.P(estado["erro"], className="cnv-alerta", role="alert"))
     fim = estado.get("fim")
-    if not fim:
+    simulado = estado.get("roteiro") or {}
+    if not fim and simulado.get("passo"):
+        atual = roteiro.passo(simulado)
+        pecas.append(
+            html.Div(
+                [
+                    html.P(
+                        "Parte simulada: as falas são as do fluxo da Maria, e nada vai à Maria nem ao Verde."
+                        if atual.quem == "pessoa"
+                        else "O que o Verde responderia? Escolha, para ver o caminho que a Maria segue.",
+                        className="cnv-vazio",
+                    ),
+                    html.Div(
+                        [
+                            html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "roteiro", "v": str(i)}, n_clicks=0, className="cnv-chip", title=o)
+                            for i, o in enumerate(atual.opcoes)
+                        ],
+                        className="cnv-chips" + (" tom-chips-verde" if atual.quem == "verde" else ""),
+                        **aria(label="Resposta da pessoa" if atual.quem == "pessoa" else "Resposta do Verde, simulada"),
+                    ),
+                ],
+                className="tom-entrada",
+            )
+        )
+    elif not fim:
         fala = estado.get("fala") or {}
         botoes = [
             # O id leva o número da opção, não o texto: acento no id ("Não") não casava com o clique no navegador.
@@ -634,11 +675,29 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
         ]
         documento: list[Any] = []
         if maria.pede_documento(maria.FalaDaMaria(**fala) if fala else None):
+            segue = roteiro.pode_seguir(str(fala.get("texto") or ""))
             documento = [
                 html.P(
-                    "A Maria pediu um documento. No teste não se manda RG, CPF nem processo (o Verde de homologação tem dados reais): "
-                    "encerre aqui para ver o resumo, ou responda sem número para ver como ela reage.",
+                    "A Maria pediu um documento. No teste não se manda RG, CPF nem processo (o Verde de homologação tem dados reais). "
+                    + (
+                        "Siga o fluxo simulado até o desfecho: o Visor continua com as falas da Maria, e você escolhe o que o Verde responderia."
+                        if segue
+                        else "Encerre aqui para ver o resumo, ou responda sem número para ver como ela reage."
+                    ),
                     className="cnv-vazio",
+                ),
+                *(
+                    [
+                        html.Button(
+                            "Seguir o fluxo, simulado",
+                            id={"tipo": ACAO_DA_MARIA, "acao": "simular", "v": ""},
+                            n_clicks=0,
+                            className="cnv-botao",
+                            title="Continua com as falas do fluxo da Maria, sem mandar nada à Maria nem ao Verde",
+                        )
+                    ]
+                    if segue
+                    else []
                 ),
                 html.Button(
                     "Encerrar o teste aqui",
@@ -927,6 +986,37 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
     return {**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)}
 
 
+def comecar_o_simulado(estado: dict[str, Any]) -> dict[str, Any]:
+    """#89: a Maria pediu processo ou CPF; o Visor segue o fluxo sozinho, com as falas dela (dados/roteiro_da_maria.py)."""
+    fala = estado.get("fala") or {}
+    if estado.get("fim") or estado.get("roteiro") or not maria.pede_documento(maria.FalaDaMaria(**fala) if fala else None):
+        raise PreventUpdate
+    texto = str(fala.get("texto") or "")
+    if not roteiro.pode_seguir(texto):
+        raise PreventUpdate
+    mensagens = list(estado.get("mensagens") or [])
+    inicio, novas = roteiro.iniciar(texto, mensagens)
+    agora = hora_curta(datetime.now(FUSO))
+    return {**estado, "roteiro": inicio, "mensagens": mensagens + [{**m, "hora": agora} for m in novas], "erro": None}
+
+
+def seguir_roteiro(estado: dict[str, Any], indice: Any) -> dict[str, Any]:
+    """Um clique na parte simulada: a resposta da pessoa ou o que o Verde responderia."""
+    simulado = estado.get("roteiro") or {}
+    if estado.get("fim") or not simulado.get("passo"):
+        raise PreventUpdate
+    try:
+        escolha = roteiro.escolher(simulado, int(indice))
+    except (TypeError, ValueError):
+        raise PreventUpdate from None
+    agora = hora_curta(datetime.now(FUSO))
+    mensagens = list(estado.get("mensagens") or []) + [{**m, "hora": agora} for m in escolha.mensagens]
+    fim = None
+    if escolha.status:
+        fim = f"{maria.DESFECHOS.get(escolha.status, escolha.status)} ({escolha.motivo}), na parte simulada"
+    return {**estado, "roteiro": escolha.roteiro, "mensagens": mensagens, "fim": fim, "erro": None}
+
+
 def opcao_clicada(estado: Any, indice: Any) -> str:
     """O texto do botão da Maria pelo número dele; fora da lista, vazio."""
     opcoes = ((estado or {}).get("fala") or {}).get("opcoes") or [] if isinstance(estado, dict) else []
@@ -959,6 +1049,10 @@ def conversar(_acoes: Any, _nova: Any, campos: Any, estado: Any) -> Any:
         if not isinstance(estado, dict) or estado.get("fim"):
             raise PreventUpdate
         return {**estado, "fim": maria.PAROU_NO_DOCUMENTO, "erro": None}
+    if gatilho.get("acao") in ("simular", "roteiro"):
+        if not isinstance(estado, dict):
+            raise PreventUpdate
+        return comecar_o_simulado(estado) if gatilho.get("acao") == "simular" else seguir_roteiro(estado, gatilho.get("v"))
     texto = opcao_clicada(estado, gatilho.get("v")) if gatilho.get("acao") == "botao" else str((campos or [""])[0] or "")
     if not texto.strip():
         raise PreventUpdate

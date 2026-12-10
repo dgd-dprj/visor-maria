@@ -3274,6 +3274,9 @@ span.sis-zona { cursor: default; }
 .tom-frase-texto { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: #1d2a24; font-style: italic; overflow-wrap: anywhere; }
 .tom-opcoes { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .tom-desfecho { margin: 0; font-size: 14px; color: #114e2f; }
+.tom-verde { list-style: none; align-self: center; max-width: 100%; padding: 4px 10px; border: 1px dashed #9b8748; border-radius: 6px; font-size: 12px; color: #5c5c5c; background: #fbfaf3; }
+.tom-simulada { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #9b8748; border: 1px solid #ccc692; border-radius: 4px; padding: 0 5px; }
+.tom-chips-verde .cnv-chip { border-style: dashed; border-color: #9b8748; }
 .tom-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #9b8748; }
 .tom-chat .cnv-balao { width: fit-content; }
 .tom-tela .quadro-pe { display: block; padding: 0; }
