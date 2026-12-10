@@ -47,6 +47,7 @@ from painel.componentes.graficos_do_tom import (
 )
 from painel.dados import classificador, fonte_simulada_ligada, fontes
 from painel.dados import conversa_com_a_maria as maria
+from painel.dados import feedback_do_atendimento as feedback
 from painel.dados import roteiro_da_maria as roteiro
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
@@ -567,30 +568,8 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
     return pares
 
 
-def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
-    """O chat com a Maria: os balões, a resposta (botões ou texto) e, no fim, o desfecho e o resumo."""
-    pecas: list[Any] = []
-    if not estado:
-        pecas.append(
-            html.Div(
-                [
-                    html.Label("Primeira mensagem, como a pessoa escreveria", className="tom-rotulo"),
-                    dcc.Textarea(
-                        id={"tipo": CAMPO_DA_MARIA, "campo": "texto"},
-                        placeholder="Ex.: meu ex me ameaçou ontem e eu não sei o que fazer",
-                        className="tom-texto",
-                        maxLength=600,
-                    ),
-                    html.Div(
-                        html.Button("Começar a conversa", id={"tipo": ACAO_DA_MARIA, "acao": "enviar", "v": ""}, n_clicks=0, className="cnv-botao"),
-                        className="cnv-acoes",
-                    ),
-                ],
-                className="tom-entrada",
-            )
-        )
-        return pecas
-    mensagens = list(estado.get("mensagens") or [])
+def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo, simulada no Visor") -> list[Any]:
+    """Os balões do chat de teste: pessoa, Maria e a faixa do Verde simulado."""
     baloes: list[Any] = []
     for m in mensagens:
         if m.get("autor") == "verde":
@@ -626,7 +605,7 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
                         html.Div(
                             [
                                 html.Strong("Maria"),
-                                *([html.Span("fala do fluxo, simulada no Visor", className="tom-simulada")] if m.get("simulada") else []),
+                                *([html.Span(selo_da_maria, className="tom-simulada")] if m.get("simulada") else []),
                                 html.Span(m.get("hora") or "", className="cnv-hora"),
                             ],
                             className="cnv-balao-topo",
@@ -637,6 +616,34 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
                     className="cnv-balao cnv-maria",
                 )
             )
+    return baloes
+
+
+def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
+    """O chat com a Maria: os balões, a resposta (botões ou texto) e, no fim, o desfecho e o resumo."""
+    pecas: list[Any] = []
+    if not estado:
+        pecas.append(
+            html.Div(
+                [
+                    html.Label("Primeira mensagem, como a pessoa escreveria", className="tom-rotulo"),
+                    dcc.Textarea(
+                        id={"tipo": CAMPO_DA_MARIA, "campo": "texto"},
+                        placeholder="Ex.: meu ex me ameaçou ontem e eu não sei o que fazer",
+                        className="tom-texto",
+                        maxLength=600,
+                    ),
+                    html.Div(
+                        html.Button("Começar a conversa", id={"tipo": ACAO_DA_MARIA, "acao": "enviar", "v": ""}, n_clicks=0, className="cnv-botao"),
+                        className="cnv-acoes",
+                    ),
+                ],
+                className="tom-entrada",
+            )
+        )
+        return pecas
+    mensagens = list(estado.get("mensagens") or [])
+    baloes = _baloes(mensagens)
     pecas.append(html.Span(f"chatId {estado.get('chat') or ''}", className="cnv-sub cnv-mono"))
     pecas.append(html.Ol(baloes, className="cnv-baloes", **aria(label="Conversa de teste com a Maria")))
     if estado.get("erro"):
@@ -732,8 +739,48 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
         pecas.append(_fichas(resumo_da_conversa(mensagens)))
         da_pessoa = [{**m, "seq": i} for i, m in enumerate(m for m in mensagens if m.get("autor") == "assistido" and not m.get("botao"))]
         pecas += graficos(da_pessoa, "", com_linha=True)
-        pecas.append(html.P(FEEDBACK_AINDA_NAO, className="cnv-nota"))
+        pecas.append(_feedback_do_teste(estado.get("feedback")))
     return pecas
+
+
+def _feedback_do_teste(fb: dict[str, Any] | None) -> html.Div:
+    """O feedback no fim da conversa de teste: as perguntas propostas na #720, simuladas no Visor."""
+    if not fb:
+        return html.Div(html.P(FEEDBACK_AINDA_NAO, className="cnv-nota"))
+    pecas: list[Any] = [
+        html.H3("Feedback do atendimento", className="tom-feedback-titulo"),
+        html.P(
+            "Perguntas propostas na issue #720 da Maria, ainda não aprovadas: a Maria não pergunta isso ainda. "
+            "Aqui o Visor faz as perguntas, para testar a coleta e o tom da frase; nada vai à Maria.",
+            className="cnv-nota",
+        ),
+        html.Ol(_baloes(list(fb.get("mensagens") or []), "proposta da #720, simulada"), className="cnv-baloes", **aria(label="Feedback do atendimento")),
+    ]
+    atual = feedback.passo(fb)
+    if atual is not None:
+        botoes = [
+            html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "feedback", "v": str(i)}, n_clicks=0, className="cnv-chip", title=o)
+            for i, o in enumerate(atual.opcoes)
+        ]
+        escrita: list[Any] = []
+        if atual.escrita:
+            escrita = [
+                html.Label("A frase da pessoa", className="tom-rotulo"),
+                dcc.Textarea(
+                    id={"tipo": CAMPO_DA_MARIA, "campo": "texto"},
+                    placeholder="Ex.: fui ouvida sem pressa, mas demorou para chegar no encaminhamento",
+                    className="tom-texto",
+                    maxLength=600,
+                ),
+                html.Div(
+                    html.Button("Responder", id={"tipo": ACAO_DA_MARIA, "acao": "feedback_frase", "v": ""}, n_clicks=0, className="cnv-botao"),
+                    className="cnv-acoes",
+                ),
+            ]
+        pecas.append(html.Div([*escrita, html.Div(botoes, className="cnv-chips", **aria(label="Resposta da pessoa"))], className="tom-entrada"))
+    else:
+        pecas.append(_fichas(feedback.resumo(fb)))
+    return html.Div(pecas, className="tom-feedback")
 
 
 def _conversa_com_a_maria() -> html.Section:
@@ -983,7 +1030,39 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
         lida = classificador.classificar([(rodada, texto)])[0]
         estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora})
     estado["mensagens"].append({"autor": "maria", "texto": fala.texto, "opcoes": list(fala.opcoes), "hora": hora_curta(datetime.now(FUSO))})
-    return {**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)}
+    return _com_feedback({**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)})
+
+
+def _com_feedback(estado: dict[str, Any]) -> dict[str, Any]:
+    """Com o desfecho (não o "parou no documento"), começam as perguntas de feedback propostas na #720."""
+    if not estado.get("fim") or estado["fim"] == maria.PAROU_NO_DOCUMENTO or estado.get("feedback"):
+        return estado
+    vd = feedback.e_violencia_domestica(list(estado.get("mensagens") or []), bool(estado.get("roteiro")))
+    agora = hora_curta(datetime.now(FUSO))
+    inicio = feedback.iniciar(vd)
+    return {**estado, "feedback": {**inicio, "mensagens": [{**m, "hora": agora} for m in inicio["mensagens"]]}}
+
+
+def responder_feedback(estado: dict[str, Any], indice: Any = None, frase: str | None = None) -> dict[str, Any]:
+    """Um botão do feedback (nota, acolhimento, "não quero escrever") ou a frase escrita, que vai ao classificador."""
+    fb = estado.get("feedback") or {}
+    if feedback.passo(fb) is None:
+        raise PreventUpdate
+    antes = len(fb.get("mensagens") or [])
+    try:
+        if frase is not None:
+            if not frase.strip():
+                raise PreventUpdate
+            texto = frase.strip()[:600]
+            leitura = None if texto == "0" else classificador.classificar([(0, texto)])[0]._asdict()
+            fb = feedback.escrever(fb, texto, leitura)
+        else:
+            fb = feedback.escolher(fb, int(indice))
+    except (TypeError, ValueError):
+        raise PreventUpdate from None
+    agora = hora_curta(datetime.now(FUSO))
+    mensagens = [m if i < antes else {**m, "hora": agora} for i, m in enumerate(fb["mensagens"])]
+    return {**estado, "feedback": {**fb, "mensagens": mensagens}, "erro": None}
 
 
 def comecar_o_simulado(estado: dict[str, Any]) -> dict[str, Any]:
@@ -1014,7 +1093,7 @@ def seguir_roteiro(estado: dict[str, Any], indice: Any) -> dict[str, Any]:
     fim = None
     if escolha.status:
         fim = f"{maria.DESFECHOS.get(escolha.status, escolha.status)} ({escolha.motivo}), na parte simulada"
-    return {**estado, "roteiro": escolha.roteiro, "mensagens": mensagens, "fim": fim, "erro": None}
+    return _com_feedback({**estado, "roteiro": escolha.roteiro, "mensagens": mensagens, "fim": fim, "erro": None})
 
 
 def opcao_clicada(estado: Any, indice: Any) -> str:
@@ -1053,6 +1132,12 @@ def conversar(_acoes: Any, _nova: Any, campos: Any, estado: Any) -> Any:
         if not isinstance(estado, dict):
             raise PreventUpdate
         return comecar_o_simulado(estado) if gatilho.get("acao") == "simular" else seguir_roteiro(estado, gatilho.get("v"))
+    if gatilho.get("acao") in ("feedback", "feedback_frase"):
+        if not isinstance(estado, dict):
+            raise PreventUpdate
+        if gatilho.get("acao") == "feedback":
+            return responder_feedback(estado, gatilho.get("v"))
+        return responder_feedback(estado, frase=str((campos or [""])[0] or ""))
     texto = opcao_clicada(estado, gatilho.get("v")) if gatilho.get("acao") == "botao" else str((campos or [""])[0] or "")
     if not texto.strip():
         raise PreventUpdate
