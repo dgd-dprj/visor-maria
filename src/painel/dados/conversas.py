@@ -187,6 +187,10 @@ class LeitorDeConversas:
         self._trava = threading.Lock()
         self._acesso: tuple[float, Acesso] | None = None
 
+    def acesso(self) -> Acesso:
+        """O endereço e a chave da API do release (#89: a conversa de teste com a Maria usa o mesmo segredo)."""
+        return self._acesso_agora()
+
     def _acesso_agora(self) -> Acesso:
         with self._trava:
             if self._acesso is None or self._relogio() - self._acesso[0] >= RELER_O_SEGREDO_S:

@@ -3267,6 +3267,21 @@ span.sis-zona { cursor: default; }
 .tom-tela .tom-voltar:hover, .tom-tela .tom-voltar:focus-visible { background: #e8e1cb; }
 .tom-alerta { color: #b3261e; font-weight: 700; }
 .tom-etiqueta { font-size: 11px; font-weight: 700; color: #1d2a24; white-space: nowrap; }
+/* #89: o emoticon com a emoção, a frase de cada conversa, os botões da Maria e o desfecho da conversa de teste. */
+.tom-emoticon { margin-right: 4px; font-size: 13px; }
+.tom-frase { min-width: 200px; max-width: 360px; }
+.tom-frase .cnv-tom { display: inline-flex; align-items: center; }
+.tom-frase-texto { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: #1d2a24; font-style: italic; overflow-wrap: anywhere; }
+.tom-opcoes { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.tom-desfecho { margin: 0; font-size: 14px; color: #114e2f; }
+.tom-verde { list-style: none; align-self: center; max-width: 100%; padding: 4px 10px; border: 1px dashed #9b8748; border-radius: 6px; font-size: 12px; color: #5c5c5c; background: #fbfaf3; }
+.tom-simulada { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #9b8748; border: 1px solid #ccc692; border-radius: 4px; padding: 0 5px; }
+.tom-chips-verde .cnv-chip { border-style: dashed; border-color: #9b8748; }
+.tom-envio { border-style: solid; border-color: #114e2f; color: #114e2f; background: #ffffff; }
+.tom-acolhe { text-decoration: underline dotted #ccc692; text-underline-offset: 3px; }
+.tom-acolhe-nota { display: block; margin-bottom: 6px; font-size: 10px; letter-spacing: 0.3px; color: #ccc692; }
+.tom-feedback {display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid #ccc692; }
+.tom-feedback-titulo { margin: 0; font-size: 16px; color: #114e2f; }
 .tom-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #9b8748; }
 .tom-chat .cnv-balao { width: fit-content; }
 .tom-tela .quadro-pe { display: block; padding: 0; }
@@ -3289,4 +3304,4 @@ span.sis-zona { cursor: default; }
 .tmud-quem { font-weight: 600; white-space: nowrap; }
 .tmud-onde { color: #55605a; white-space: nowrap; }
 .tmud-tabela code { font-family: var(--fonte-mono); font-size: 12px; background: #f5f4e9; border-radius: 6px; padding: 1px 5px; }
-.tmud-quadro { gap: 14px; }
+.tmud-quadro { gap: 14px; }.cnv-tom-outra { opacity: 0.85; border-style: dotted; }

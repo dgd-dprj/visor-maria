@@ -51,6 +51,24 @@ EMOCOES = EMOCOES_V4 + EMOCOES_ANTIGAS
 VIOLENCIAS = (("nenhuma", "Sem violência"), ("possivel", "Possível violência"), ("relata", "Relata violência"))
 RISCOS = (("sem_risco", "Sem risco agora"), ("risco", "Risco agora"))
 NOME_DA_EMOCAO, NOME_DA_VIOLENCIA, NOME_DO_RISCO = dict(EMOCOES), dict(VIOLENCIAS), dict(RISCOS)
+# #89 (visor): o emoticon de cada emoção, sempre junto do nome (nunca sozinho, para quem não enxerga o desenho).
+EMOTICON_DA_EMOCAO = {
+    "medo": "😨",
+    "culpa": "😔",
+    "tristeza": "😢",
+    "angustia": "😣",
+    "raiva": "😠",
+    "confusao": "😕",
+    "neutra": "😐",
+    "alivio": "😌",
+    "alegria": "😊",
+    # As emoções antigas (v1, v2) têm o seu próprio, para não repetir o de nenhuma do v4.
+    "normal": "🙂",
+    "triste": "😞",
+    "ansioso": "😟",
+    "irritado": "😤",
+    "vulneravel": "🥺",
+}
 ORDEM_DA_VIOLENCIA = {chave: i for i, (chave, _) in enumerate(VIOLENCIAS)}
 ORDEM_DA_EMOCAO = {chave: i for i, (chave, _) in enumerate(EMOCOES_ANTIGAS)}
 TONS = ((1, "1 muito negativo"), (2, "2 negativo"), (3, "3 neutro"), (4, "4 positivo"), (5, "5 muito positivo"))
@@ -85,8 +103,9 @@ def com_violencia(itens: list[dict[str, Any]]) -> bool:
 
 
 def contagem_de_emocoes(itens: list[dict[str, Any]]) -> list[tuple[str, int]]:
-    """As 9 emoções do v4, sempre; as antigas só quando aparecem."""
-    conta = Counter(i["emocao"] for i in bons(itens) if i.get("emocao"))
+    """As 9 emoções do v4, sempre; as antigas só quando aparecem. No v6 contam também as outras emoções de cada
+    mensagem (uma mensagem com angústia e medo conta nas duas)."""
+    conta = Counter(e for i in bons(itens) if i.get("emocao") for e in (i["emocao"], *(i.get("outras") or ())))
     return [(chave, conta[chave]) for chave, _ in EMOCOES_V4] + [(chave, conta[chave]) for chave, _ in EMOCOES_ANTIGAS if conta[chave]]
 
 
