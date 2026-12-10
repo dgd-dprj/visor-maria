@@ -16,9 +16,14 @@ data "aws_iam_policy_document" "conversas" {
   # O classificador de tom da Maria (#649), rodado sob pedido na tela (src/painel/dados/classificador.py): só este
   # modelo, só em São Paulo, onde a Maria roda o mesmo classificador. Cerca de 230 tokens por mensagem (medido em 07/12).
   statement {
-    sid       = "ClassificadorDeTom"
-    actions   = ["bedrock:InvokeModel"]
-    resources = ["arn:aws:bedrock:sa-east-1::foundation-model/qwen.qwen3-32b-v1:0"]
+    sid     = "ClassificadorDeTom"
+    actions = ["bedrock:InvokeModel"]
+    resources = [
+      "arn:aws:bedrock:sa-east-1::foundation-model/qwen.qwen3-32b-v1:0",
+      # maria-langgraph-pp #714: a chamada vai pelo projeto sentimento-zdr, com retenção zero (#712), e chamar por um
+      # projeto exige InvokeModel também no ARN dele.
+      "arn:aws:bedrock:sa-east-1:${local.conta}:project/proj_g4uengtpffhdsmnqhqh6",
+    ]
   }
 }
 
