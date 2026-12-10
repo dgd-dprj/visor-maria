@@ -101,6 +101,22 @@ def test_a_conversa_simulada_vai_ao_fim_com_o_resumo(monkeypatch: pytest.MonkeyP
     assert "sim, em alguma mensagem" in texto
 
 
+def test_o_botao_vai_pelo_numero_sem_acento_no_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(classificador, "classificar", _classificar)
+    estado = tom.avancar(None, "oi, preciso de ajuda", ADMIN)
+    ids = [b.id for b in _botoes(tom.conversa_com_a_maria(estado))]
+    assert [i["v"] for i in ids] == ["0", "1"], "o id leva o número, não o texto com acento"
+    assert tom.opcao_clicada(estado, "1") == "Não" and tom.opcao_clicada(estado, "9") == "" and tom.opcao_clicada(None, "0") == ""
+
+
+def _botoes(componente: Any) -> list[Any]:
+    if isinstance(componente, (list, tuple)):
+        return [b for c in componente for b in _botoes(c)]
+    achados = [componente] if isinstance(getattr(componente, "id", None), dict) and componente.id.get("acao") == "botao" else []
+    filhos = getattr(componente, "children", None)
+    return achados + (_botoes(filhos) if filhos is not None else [])
+
+
 def test_documento_na_conversa_nao_entra_e_explica(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(classificador, "classificar", _classificar)
     estado = tom.avancar(None, "oi, preciso de ajuda", ADMIN)
