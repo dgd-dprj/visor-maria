@@ -78,19 +78,12 @@ RESPOSTAS_DE_BOTAO = {"true": "Sim", "false": "Não"}
 _PARTE = re.compile(r"^(?P<origem>.+)-assunto-(?P<n>\d+)$")
 # Sempre tenta estes assuntos, além dos que a lista conhece: o chatId do assunto pode não ter passado pelos logs.
 ASSUNTOS_SEMPRE_TENTADOS = (2, 3)
-# #88: o chatId das conversas de teste (roteiro de QA, testes à mão e homologação). As da fonte simulada (simuladoNN)
-# fazem as vezes das reais, para conferir o desenho.
-PREFIXOS_DE_TESTE = ("qa-", "teste-", "teste_", "hm-")
 
 
 def origem_e_parte(chat_id: str) -> tuple[str, int]:
     """("abc", 1) para "abc"; ("abc", 2) para "abc-assunto-2"."""
     achado = _PARTE.match(chat_id)
     return (achado["origem"], int(achado["n"])) if achado else (chat_id, 1)
-
-
-def e_teste(chat_id: str) -> bool:
-    return chat_id.lower().startswith(PREFIXOS_DE_TESTE)
 
 
 # Como a API do release aceita (Swagger da #653): até 100 caracteres, sem /, ?, # nem espaço.
@@ -368,12 +361,20 @@ def juntar_assuntos(conversas: list[ConversaRecente]) -> list[ConversaRecente]:
 
 
 def _consultar_os_logs_do_release(inicio: datetime, fim: datetime, consulta: str = CONSULTA_DA_LISTA) -> list[dict[str, str]]:
+    return _consultar_os_logs(Ambiente.RELEASE, inicio, fim, consulta)
+
+
+# #88: onde cada ambiente grava as linhas com chatId. A produção roda em São Paulo desde 17/11.
+GRUPO_DAS_CONVERSAS = {Ambiente.RELEASE: fontes.GRUPO_RELEASE, Ambiente.PRODUCAO: fontes.GRUPO_PRODUCAO_SP}
+
+
+def _consultar_os_logs(ambiente: Ambiente, inicio: datetime, fim: datetime, consulta: str) -> list[dict[str, str]]:
     import boto3
 
-    logs = boto3.client("logs", region_name=fontes.REGIAO[Ambiente.RELEASE])
-    qid = logs.start_query(logGroupNames=[fontes.GRUPO_RELEASE], startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=consulta)[
-        "queryId"
-    ]
+    logs = boto3.client("logs", region_name=fontes.REGIAO[ambiente])
+    qid = logs.start_query(
+        logGroupNames=[GRUPO_DAS_CONVERSAS[ambiente]], startTime=int(inicio.timestamp()), endTime=int(fim.timestamp()), queryString=consulta
+    )["queryId"]
     prazo, espera = time.monotonic() + ESPERA_DA_LISTA_S, 0.5
     while time.monotonic() < prazo:
         resposta = logs.get_query_results(queryId=qid)
@@ -396,6 +397,7 @@ def conversas_simuladas(agora: datetime) -> list[ConversaRecente]:
             agora - timedelta(hours=3 * i, minutes=40),
             fluxos[i % len(fluxos)],
             6 + (i * 5) % 11,
+            ambiente=Ambiente.PRODUCAO if i % 3 == 2 else Ambiente.RELEASE,
         )
         for i in range(8)
     ]
@@ -429,9 +431,13 @@ def ler_conversas_recentes(consultar: Callable[[datetime, datetime], list[dict[s
 _HISTORICO_GUARDADO: tuple[float, Leitura[list[ConversaRecente]]] | None = None
 
 
-def ler_historico_de_conversas(consultar: Callable[[datetime, datetime, str], list[dict[str, str]]] | None = None) -> Leitura[list[ConversaRecente]]:
-    """#88: a lista da tela Conversas: tudo o que os logs do release guardam (30 dias), com os próximos assuntos dentro
-    da conversa de origem. Só em memória, por 1 minuto. A falha não fica guardada."""
+def ler_historico_de_conversas(
+    consultar: Callable[[Ambiente, datetime, datetime, str], list[dict[str, str]]] | None = None,
+) -> Leitura[list[ConversaRecente]]:
+    """#88: a lista da tela Conversas: tudo o que os logs do release e da produção guardam (30 dias), com os próximos
+    assuntos dentro da conversa de origem e o ambiente de cada uma. Da produção vêm só o chatId, as horas e o fluxo: ela
+    não grava o texto (#649). Só em memória, por 1 minuto. A falha não fica guardada; se só um ambiente falha, a lista
+    vem com o outro e o motivo diz qual faltou."""
     global _HISTORICO_GUARDADO
     agora = datetime.now(FUSO)
     fonte = fontes.fonte_historico_de_conversas()
@@ -440,22 +446,41 @@ def ler_historico_de_conversas(consultar: Callable[[datetime, datetime, str], li
     with _TRAVA:
         if consultar is None and _HISTORICO_GUARDADO is not None and time.monotonic() - _HISTORICO_GUARDADO[0] < GUARDAR_A_LISTA_S:
             return _HISTORICO_GUARDADO[1]
-    try:
-        linhas = (consultar or _consultar_os_logs_do_release)(agora - timedelta(days=fontes.DIAS_DO_HISTORICO), agora, CONSULTA_DO_HISTORICO)
-    except Exception as erro:  # noqa: BLE001  (sem permissão, sem credencial ou sem resposta: a tela diz e segue)
-        registro.warning("Conversas: não li o histórico do release (%s)", type(erro).__name__)
-        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release não responderam agora. Tente de novo em alguns minutos.")
-    conversas = juntar_assuntos(conversas_das_linhas(linhas))
-    leitura = Leitura(conversas or None, Estado.OK if conversas else Estado.VAZIO, fonte, agora)
-    with _TRAVA:
-        _HISTORICO_GUARDADO = (time.monotonic(), leitura)
+    chamar = consultar or _consultar_os_logs
+    conversas: list[ConversaRecente] = []
+    faltaram: list[Ambiente] = []
+    for ambiente in (Ambiente.RELEASE, Ambiente.PRODUCAO):
+        try:
+            linhas = chamar(ambiente, agora - timedelta(days=fontes.DIAS_DO_HISTORICO), agora, CONSULTA_DO_HISTORICO)
+        except Exception as erro:  # noqa: BLE001  (sem permissão, sem credencial ou sem resposta: a tela diz e segue)
+            registro.warning("Conversas: não li o histórico de %s (%s)", ambiente, type(erro).__name__)
+            faltaram.append(ambiente)
+            continue
+        conversas += [c._replace(ambiente=ambiente) for c in juntar_assuntos(conversas_das_linhas(linhas))]
+    if len(faltaram) == 2:
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release e da produção não responderam agora. Tente de novo em alguns minutos.")
+    conversas.sort(key=lambda c: c.fim, reverse=True)
+    motivo = (
+        f"Os logs {'da produção' if faltaram[0] is Ambiente.PRODUCAO else 'do release'} não responderam agora: a lista está sem eles." if faltaram else None
+    )
+    leitura = Leitura(conversas or None, Estado.OK if conversas else Estado.VAZIO, fonte, agora, motivo)
+    if not faltaram:
+        with _TRAVA:
+            _HISTORICO_GUARDADO = (time.monotonic(), leitura)
     return leitura
+
+
+def conversa_da_lista(chat_id: str, ambiente: Ambiente) -> ConversaRecente | None:
+    """#88: a linha da lista guardada (chatId, horas, fluxo), para a conversa da produção, que não tem texto."""
+    guardado = _HISTORICO_GUARDADO[1].valor if _HISTORICO_GUARDADO is not None else None
+    origem = origem_e_parte(chat_id)[0]
+    return next((c for c in guardado or [] if c.chat_id == origem and c.ambiente is ambiente), None)
 
 
 def _partes_conhecidas(origem: str) -> list[str]:
     """Os `-assunto-N` desta conversa que a lista guardada conhece, mais os que sempre se tenta."""
     guardado = _HISTORICO_GUARDADO[1].valor if _HISTORICO_GUARDADO is not None else None
-    conhecidas = next((c.partes for c in guardado or [] if c.chat_id == origem), ())
+    conhecidas = next((c.partes for c in guardado or [] if c.chat_id == origem and c.ambiente is Ambiente.RELEASE), ())
     tentadas = [f"{origem}-assunto-{n}" for n in ASSUNTOS_SEMPRE_TENTADOS]
     return sorted(set(conhecidas) | set(tentadas), key=lambda c: origem_e_parte(c)[1])
 

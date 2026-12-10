@@ -15,7 +15,7 @@ from painel.dados import conversas as dados_das_conversas
 from painel.dados import fontes, obter_fonte
 from painel.dados.consultas import CONSULTAS
 from painel.dados.conversas import NAO_GRAVADA, SEM_SEGREDO, ConversaRecente, FalhaDaConversa, LeitorDeConversas, MensagemDaConversa, mensagens_de
-from painel.dados.modelo import FUSO, Estado, Leitura
+from painel.dados.modelo import FUSO, Ambiente, Estado, Leitura
 from painel.pages import conversas
 
 SEGREDO = json.dumps({"endereco": "https://release.exemplo.org/", "chave": "chave-de-teste"})
@@ -249,10 +249,10 @@ def test_conversa_nao_gravada_mostra_o_motivo() -> None:
 
 def test_a_tela_abre_com_a_lista_simulada(layout_da_tela: Callable[[str], Any]) -> None:
     texto = " ".join(_textos(layout_da_tela("Conversas")))
-    assert f"release, últimos {fontes.DIAS_DO_HISTORICO} dias" in texto and "Escolha uma conversa na lista" in texto
+    assert f"últimos {fontes.DIAS_DO_HISTORICO} dias" in texto and "Escolha uma conversa na lista" in texto
     assert "Só administração" in texto
-    assert "Reais 8" in texto and "Testes 0" in texto, "as simuladas fazem as vezes das reais"
-    assert "simulado01" in texto and "Release" in texto, "o chatId inteiro e o ambiente em cada item"
+    assert "Release 6" in texto and "Produção 2" in texto, "o filtro de ambiente, com a contagem"
+    assert "simulado01" in texto and "simulado03" not in texto, "abre no release, com o chatId inteiro"
 
 
 # ── #88: o histórico inteiro, os assuntos juntos e o chatId de cada parte ─────
@@ -264,10 +264,12 @@ def _linha(chat: str, inicio: str, fim: str, linhas: int = 3, fluxo: str = "f") 
 
 def test_o_historico_junta_os_assuntos_na_conversa_de_origem(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PAINEL_FONTE", "real")
-    pedidas: list[tuple[datetime, datetime, str]] = []
+    pedidas: list[tuple[Ambiente, datetime, datetime, str]] = []
 
-    def consultar(inicio: datetime, fim: datetime, consulta: str) -> list[dict[str, str]]:
-        pedidas.append((inicio, fim, consulta))
+    def consultar(ambiente: Ambiente, inicio: datetime, fim: datetime, consulta: str) -> list[dict[str, str]]:
+        pedidas.append((ambiente, inicio, fim, consulta))
+        if ambiente is Ambiente.PRODUCAO:
+            return [_linha("prod-1", "20:00", "20:30")]
         return [
             _linha("abc", "19:00", "19:05", 4),
             _linha("abc-assunto-2", "19:06", "19:20", 5, "g"),
@@ -276,15 +278,38 @@ def test_o_historico_junta_os_assuntos_na_conversa_de_origem(monkeypatch: pytest
         ]
 
     leitura = dados_das_conversas.ler_historico_de_conversas(consultar)
-    assert leitura.valor is not None
+    assert leitura.valor is not None and leitura.motivo is None
+    assert leitura.valor[0].chat_id == "prod-1", "release e produção juntos, da mais recente"
     por_chat = {c.chat_id: c for c in leitura.valor}
-    assert set(por_chat) == {"abc", "qa-1", "sozinha"}
+    assert set(por_chat) == {"abc", "qa-1", "sozinha", "prod-1"}
+    assert por_chat["prod-1"].ambiente is Ambiente.PRODUCAO and por_chat["abc"].ambiente is Ambiente.RELEASE
     abc = por_chat["abc"]
     assert (abc.linhas, abc.partes, abc.fluxo) == (9, ("abc-assunto-2",), "g"), "linhas somadas e o fluxo da última parte"
     assert abc.inicio.hour == 16 and abc.fim.minute == 20
-    inicio, fim, consulta = pedidas[0]
+    assert {p[0] for p in pedidas} == {Ambiente.RELEASE, Ambiente.PRODUCAO}
+    _, inicio, fim, consulta = pedidas[0]
     assert (fim - inicio).days == fontes.DIAS_DO_HISTORICO
     assert "historico_lido" in consulta and f"limit {fontes.CONVERSAS_NO_HISTORICO}" in consulta
+    assert dados_das_conversas.conversa_da_lista("prod-1", Ambiente.PRODUCAO) == por_chat["prod-1"]
+    assert dados_das_conversas.conversa_da_lista("prod-1", Ambiente.RELEASE) is None
+
+
+def test_um_ambiente_sem_resposta_nao_some_com_o_outro(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PAINEL_FONTE", "real")
+
+    def consultar(ambiente: Ambiente, _inicio: datetime, _fim: datetime, _consulta: str) -> list[dict[str, str]]:
+        if ambiente is Ambiente.PRODUCAO:
+            raise TimeoutError
+        return [_linha("abc", "19:00", "19:05")]
+
+    leitura = dados_das_conversas.ler_historico_de_conversas(consultar)
+    assert leitura.estado is Estado.OK and leitura.valor is not None and [c.chat_id for c in leitura.valor] == ["abc"]
+    assert "produção" in (leitura.motivo or "")
+
+    def nenhum(_a: Ambiente, _i: datetime, _f: datetime, _c: str) -> list[dict[str, str]]:
+        raise TimeoutError
+
+    assert dados_das_conversas.ler_historico_de_conversas(nenhum).estado is Estado.INDISPONIVEL
 
 
 def test_a_leitura_do_visor_nao_conta_como_atividade() -> None:
@@ -295,11 +320,6 @@ def test_a_leitura_do_visor_nao_conta_como_atividade() -> None:
 @pytest.mark.parametrize(("chat", "esperado"), [("abc", ("abc", 1)), ("abc-assunto-2", ("abc", 2)), ("a-assunto-x", ("a-assunto-x", 1))])
 def test_origem_e_parte(chat: str, esperado: tuple[str, int]) -> None:
     assert dados_das_conversas.origem_e_parte(chat) == esperado
-
-
-@pytest.mark.parametrize(("chat", "teste"), [("qa-123", True), ("QA-123", True), ("teste-x", True), ("hm-1", True), ("6b19aa", False), ("simulado01", False)])
-def test_e_teste(chat: str, teste: bool) -> None:
-    assert dados_das_conversas.e_teste(chat) is teste
 
 
 def _resposta(chat: str, mensagens: list[tuple[int, int, str, str, str]]) -> dict[str, Any]:
@@ -355,16 +375,29 @@ def test_parte_que_falha_nao_derruba_a_conversa(monkeypatch: pytest.MonkeyPatch)
     assert leitura.estado is Estado.OK and leitura.valor is not None and len(leitura.valor) == 1
 
 
-def test_a_lista_separa_reais_e_testes_e_mostra_de_30_em_30() -> None:
+def test_a_lista_separa_release_e_producao_e_mostra_de_30_em_30() -> None:
     agora = datetime(2026, 12, 4, 20, 0, tzinfo=FUSO)
-    reais = [ConversaRecente(f"real{i:03d}", agora, agora, "f", 3) for i in range(45)]
-    testes = [ConversaRecente("qa-1", agora, agora, "f", 3)]
-    leitura = Leitura(reais + testes, Estado.OK, fontes.fonte_historico_de_conversas(), agora)
+    release = [ConversaRecente(f"rel{i:03d}", agora, agora, "f", 3) for i in range(45)]
+    producao = [ConversaRecente("prod-1", agora, agora, "f", 3, ambiente=Ambiente.PRODUCAO)]
+    leitura = Leitura(release + producao, Estado.OK, fontes.fonte_historico_de_conversas(), agora)
     texto = " ".join(_textos(conversas._lista(leitura, "", "", agora)))
-    assert "Reais 45" in texto and "Testes 1" in texto
-    assert "real029" in texto and "real030" not in texto and "qa-1" not in texto
+    assert "Release 45" in texto and "Produção 1" in texto
+    assert "rel029" in texto and "rel030" not in texto and "prod-1" not in texto
     assert "Ver mais 15 (faltam 15)" in texto and "30 de 45" in texto
-    mais = " ".join(_textos(conversas._lista(leitura, "", "", agora, conversas.REAIS, 60)))
-    assert "real044" in mais and "Ver mais" not in mais
-    so_testes = " ".join(_textos(conversas._lista(leitura, "", "", agora, conversas.TESTES)))
-    assert "qa-1" in so_testes and "real000" not in so_testes
+    mais = " ".join(_textos(conversas._lista(leitura, "", "", agora, "release", 60)))
+    assert "rel044" in mais and "Ver mais" not in mais
+    so_producao = " ".join(_textos(conversas._lista(leitura, "", "", agora, "producao")))
+    assert "prod-1" in so_producao and "rel000" not in so_producao and "não grava o texto" in so_producao
+
+
+def test_a_escolha_guarda_o_ambiente() -> None:
+    assert conversas.ler_escolha(conversas.escolha_de("abc", Ambiente.PRODUCAO)) == (Ambiente.PRODUCAO, "abc")
+    assert conversas.ler_escolha(conversas.escolha_de("abc", Ambiente.RELEASE)) == (Ambiente.RELEASE, "abc")
+
+
+def test_a_conversa_da_producao_mostra_so_horas_e_fluxo() -> None:
+    agora = datetime(2026, 12, 4, 20, 0, tzinfo=FUSO)
+    c = ConversaRecente("prod-1", agora, agora, "", 7, ("prod-1-assunto-2",), Ambiente.PRODUCAO)
+    texto = " ".join(_textos(conversas._conversa_da_producao("prod-1", c, agora)))
+    assert "prod-1" in texto and "Produção" in texto and "Antes do fluxo" in texto and "Assunto 2: prod-1-assunto-2" in texto
+    assert "não grava o texto" in texto and "Rodar o classificador" not in texto
