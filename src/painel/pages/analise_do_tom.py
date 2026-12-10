@@ -617,8 +617,9 @@ def conversa_com_a_maria(estado: dict[str, Any] | None) -> list[Any]:
     if not fim:
         fala = estado.get("fala") or {}
         botoes = [
-            html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "botao", "v": o}, n_clicks=0, className="cnv-chip", title=f"Responder {o}")
-            for o in fala.get("opcoes") or []
+            # O id leva o número da opção, não o texto: acento no id ("Não") não casava com o clique no navegador.
+            html.Button(o, id={"tipo": ACAO_DA_MARIA, "acao": "botao", "v": str(i)}, n_clicks=0, className="cnv-chip", title=f"Responder {o}")
+            for i, o in enumerate(fala.get("opcoes") or [])
         ]
         pecas.append(
             html.Div(
@@ -894,6 +895,15 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
     return {**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)}
 
 
+def opcao_clicada(estado: Any, indice: Any) -> str:
+    """O texto do botão da Maria pelo número dele; fora da lista, vazio."""
+    opcoes = ((estado or {}).get("fala") or {}).get("opcoes") or [] if isinstance(estado, dict) else []
+    try:
+        return str(opcoes[int(indice)])
+    except (TypeError, ValueError, IndexError):
+        return ""
+
+
 @callback(
     Output(ID_DA_CONVERSA_DE_TESTE, "data"),
     Input({"tipo": ACAO_DA_MARIA, "acao": ALL, "v": ALL}, "n_clicks"),
@@ -913,7 +923,7 @@ def conversar(_acoes: Any, _nova: Any, campos: Any, estado: Any) -> Any:
         return None
     if not isinstance(gatilho, dict):
         raise PreventUpdate
-    texto = str(gatilho.get("v") or "") if gatilho.get("acao") == "botao" else str((campos or [""])[0] or "")
+    texto = opcao_clicada(estado, gatilho.get("v")) if gatilho.get("acao") == "botao" else str((campos or [""])[0] or "")
     if not texto.strip():
         raise PreventUpdate
     return avancar(estado if isinstance(estado, dict) else None, texto, ve)
