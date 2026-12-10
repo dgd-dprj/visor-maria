@@ -45,7 +45,7 @@ from painel.componentes.graficos_do_tom import (
     com_risco,
     graficos,
 )
-from painel.dados import classificador, fonte_simulada_ligada, fontes
+from painel.dados import classificador, conducao, fonte_simulada_ligada, fontes
 from painel.dados import conversa_com_a_maria as maria
 from painel.dados import feedback_do_atendimento as feedback
 from painel.dados import roteiro_da_maria as roteiro
@@ -568,6 +568,24 @@ def resumo_da_conversa(mensagens: list[dict[str, Any]]) -> list[tuple[str, str]]
     return pares
 
 
+def _acolhimento(acolhe: dict[str, Any] | None) -> list[Any]:
+    """Antes da fala da Maria: a frase de risco e o acolhimento da emoção, do catálogo revisado (#299), simulados no Visor."""
+    if not acolhe:
+        return []
+    nome = NOME_DA_EMOCAO.get(acolhe.get("grupo") or "", acolhe.get("grupo") or "")
+    if acolhe.get("ja_acolheu"):
+        return [html.Span("a Maria do release já acolheu nesta fala", className="tom-acolhe-nota")]
+    pecas: list[Any] = []
+    if acolhe.get("risco"):
+        pecas.append(html.P(acolhe["risco"], className="cnv-texto tom-acolhe tom-acolhe-risco"))
+    if acolhe.get("frase"):
+        pecas.append(html.P(acolhe["frase"], className="cnv-texto tom-acolhe"))
+    origem = f"pelo sentimento: {nome}" + (" e risco agora" if acolhe.get("risco") else "")
+    if not pecas:
+        return [html.Span(f"{origem}, sem frase de acolhimento no catálogo", className="tom-acolhe-nota")]
+    return [*pecas, html.Span(f"{origem} (catálogo revisado, simulado no Visor)", className="tom-acolhe-nota")]
+
+
 def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo, simulada no Visor") -> list[Any]:
     """Os balões do chat de teste: pessoa, Maria e a faixa do Verde simulado."""
     baloes: list[Any] = []
@@ -610,6 +628,7 @@ def _baloes(mensagens: list[dict[str, Any]], selo_da_maria: str = "fala do fluxo
                             ],
                             className="cnv-balao-topo",
                         ),
+                        *_acolhimento(m.get("acolhimento")),
                         html.P(m.get("texto") or "", className="cnv-texto"),
                         *([html.Ul(opcoes, className="tom-opcoes")] if opcoes else []),
                     ],
@@ -1024,12 +1043,26 @@ def avancar(estado: dict[str, Any] | None, texto: str, ve: QuemVe) -> dict[str, 
     except FalhaDaConversa as erro:
         return {**estado, "erro": str(erro)}
     # A resposta de botão (Sim, Não, uma opção) não diz como a pessoa está: não vai ao classificador nem ao resumo.
+    da_maria: dict[str, Any] = {"autor": "maria", "texto": fala.texto, "opcoes": list(fala.opcoes)}
     if anterior is not None and texto in anterior.opcoes:
         estado["mensagens"].append({"autor": "assistido", "texto": texto, "hora": agora, "botao": True})
     else:
         lida = classificador.classificar([(rodada, texto)])[0]
         estado["mensagens"].append({**lida._asdict(), "autor": "assistido", "texto": texto, "hora": agora})
-    estado["mensagens"].append({"autor": "maria", "texto": fala.texto, "opcoes": list(fala.opcoes), "hora": hora_curta(datetime.now(FUSO))})
+        # O acolhimento pelo sentimento (catálogo revisado, #299), como ficaria antes da fala da Maria.
+        if not lida.falhou:
+            escolhido = conducao.escolher(lida.emocao, lida.tom, lida.risco, estado.get("acolhimentos"))
+            ja_acolheu = any(f.texto in fala.texto for f in (conducao.RISCO, *(x for g in conducao.ACOLHIMENTO.values() for x in g)))
+            da_maria["acolhimento"] = {
+                "grupo": escolhido.grupo,
+                "risco": escolhido.risco.texto if escolhido.risco else None,
+                "frase": escolhido.frase.texto if escolhido.frase else None,
+                "id": escolhido.frase.id if escolhido.frase else None,
+                "ja_acolheu": ja_acolheu,
+            }
+            if not ja_acolheu:
+                estado["acolhimentos"] = conducao.guardar(estado.get("acolhimentos"), escolhido)
+    estado["mensagens"].append({**da_maria, "hora": hora_curta(datetime.now(FUSO))})
     return _com_feedback({**estado, "fala": fala._asdict(), "fim": maria.desfecho(fala)})
 
 
