@@ -71,6 +71,10 @@ NOTIFICACOES = (("Alertas", "Notificações", "sino"),)
 # As telas feitas: os testes de regra valem para cada uma.
 TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA + NOTIFICACOES if t[0] not in EM_BREVE)
 VISOES = (("gestao", "Gestão", GESTAO), ("tecnica", "Técnica", TECNICA))
+# #92: o símbolo de cada visão, para a chave Gestão/Técnica caber no menu recolhido (só os símbolos).
+ICONE_DA_VISAO = {"gestao": "pasta", "tecnica": "ferramenta"}
+RECOLHER = "Recolher o menu"
+EXPANDIR = "Expandir o menu"
 
 
 def caminhos_por_visao() -> dict[str, list[str]]:
@@ -92,12 +96,14 @@ def _itens(telas: tuple[tuple[str, str, str], ...] = TELAS) -> list[dcc.Link | h
     for nome, rotulo, nome_do_icone in telas:
         if nome in caminhos and nome not in EM_BREVE:
             # O id carrega o caminho: o callback de cliente `marcarTelaAtual` destaca a tela aberta.
+            # #92: o nome fica num elemento próprio (o menu recolhido o esconde só da vista) e no title.
             itens.append(
                 dcc.Link(
-                    [icone(nome_do_icone), rotulo],
+                    [icone(nome_do_icone), html.Span(rotulo, className="menu-item-rotulo")],
                     href=caminhos[nome],
                     className="menu-item",
                     id={"tipo": "menu-link", "caminho": caminhos[nome]},
+                    title=rotulo,
                 )
             )
         else:
@@ -110,7 +116,7 @@ def _em_breve(rotulo: str, nome_do_icone: str) -> html.Span:
     return html.Span(
         [icone(nome_do_icone), html.Span(rotulo, className="menu-item-rotulo"), html.Small("em breve", className="menu-em-breve")],
         className="menu-item menu-item-desativado",
-        title="Tela ainda não feita",
+        title=f"{rotulo}: tela ainda não feita",
         **aria(disabled="true"),
     )
 
@@ -173,17 +179,34 @@ def menu() -> list[html.Div | html.Nav]:
         html.Div(id="menu-fundo", className="menu-fundo", n_clicks=0),
         html.Nav(
             [
-                dcc.Link(
-                    [html.P("VISOR", className="menu-marca"), html.P("Aplicações da DGD · Defensoria RJ", className="menu-instituicao")],
-                    href="/",
-                    className="menu-topo menu-topo-link",
-                    title=VOLTAR_A_ENTRADA,
+                # #92: a marca e, ao lado, o botão que recolhe o menu aos símbolos (como no VS Code).
+                html.Div(
+                    [
+                        dcc.Link(
+                            [
+                                html.P([html.Span("V"), html.Span("ISOR", className="menu-marca-resto")], className="menu-marca"),
+                                html.P("Aplicações da DGD · Defensoria RJ", className="menu-instituicao"),
+                            ],
+                            href="/",
+                            className="menu-topo menu-topo-link",
+                            title=VOLTAR_A_ENTRADA,
+                        ),
+                        html.Button(
+                            icone("painel-lateral"),
+                            id="menu-recolher",
+                            className="menu-recolher",
+                            n_clicks=0,
+                            title=RECOLHER,
+                            **aria(controls="menu", expanded="true", label=RECOLHER),
+                        ),
+                    ],
+                    className="menu-cabeca",
                 ),
                 # Pedido de 02/12: a tela de entrada com item fixo no menu, fora do canvas, para
                 # voltar a ela de qualquer tela. Fica destacada quando aberta.
                 html.Div(
                     dcc.Link(
-                        [icone("inicio"), "Todas as aplicações"],
+                        [icone("inicio"), html.Span("Todas as aplicações", className="menu-item-rotulo")],
                         href="/",
                         className="menu-item",
                         id={"tipo": "menu-link", "caminho": "/"},
@@ -202,7 +225,7 @@ def menu() -> list[html.Div | html.Nav]:
                         href="/alertas",
                         className="menu-item",
                         id={"tipo": "menu-link", "caminho": "/alertas"},
-                        title="Alertas",
+                        title="Notificações",
                     ),
                     className="menu-notificacoes",
                 ),
@@ -218,7 +241,17 @@ def menu() -> list[html.Div | html.Nav]:
                     title="Trocar de aplicação. Aberta: Maria",
                 ),
                 html.Div(
-                    [html.Button(rotulo, id=f"visao-{visao}", n_clicks=0, className="visao-opcao", **aria(pressed="false")) for visao, rotulo, _ in VISOES],
+                    [
+                        html.Button(
+                            [icone(ICONE_DA_VISAO[visao]), html.Span(rotulo, className="visao-rotulo")],
+                            id=f"visao-{visao}",
+                            n_clicks=0,
+                            className="visao-opcao",
+                            title=rotulo,
+                            **aria(pressed="false"),
+                        )
+                        for visao, rotulo, _ in VISOES
+                    ],
                     className="visao-troca",
                     role="group",
                     **aria(label="Visão"),

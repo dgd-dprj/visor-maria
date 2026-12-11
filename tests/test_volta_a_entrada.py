@@ -38,7 +38,9 @@ def test_a_entrada_tem_item_fixo_no_menu() -> None:
     """Pedido de 02/12: "Todas as aplicações" fica sempre no menu, nas duas visões."""
     fixos = [link for link in _links(menu()) if link.to_plotly_json()["props"].get("id") == {"tipo": "menu-link", "caminho": "/"}]
     assert len(fixos) == 1
-    assert "Todas as aplicações" in fixos[0].to_plotly_json()["props"]["children"]
+    # #92: o nome fica num elemento próprio, que o menu recolhido esconde só da vista.
+    nomes = [getattr(filho, "children", filho) for filho in fixos[0].to_plotly_json()["props"]["children"]]
+    assert "Todas as aplicações" in nomes
 
 
 def test_marcar_a_tela_atual_nao_apaga_o_botao_da_aplicacao() -> None:
