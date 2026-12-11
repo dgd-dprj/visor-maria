@@ -74,6 +74,10 @@ VISOES = (("gestao", "Gestão", GESTAO), ("tecnica", "Técnica", TECNICA))
 # #92: o símbolo de cada visão, para a chave Gestão/Técnica caber no menu recolhido (só os símbolos).
 ICONE_DA_VISAO = {"gestao": "pasta", "tecnica": "ferramenta"}
 RECOLHER = "Recolher o menu"
+# O símbolo do Visor (#92, proposta B escolhida em 11/12): em palha, para o fundo verde do menu; e no quadrado
+# verde, para o fundo claro do topo do celular e para o ícone da aba do navegador.
+SIMBOLO = "/assets/visor-simbolo.svg"
+SIMBOLO_EM_FUNDO = "/assets/visor-icone.svg"
 EXPANDIR = "Expandir o menu"
 
 
@@ -167,7 +171,12 @@ def topo_movel() -> html.Div:
                 n_clicks=0,
                 **aria(controls="menu", expanded="false", label="Abrir o menu"),
             ),
-            dcc.Link("Visor Maria", href="/", className="topo-marca", title=VOLTAR_A_ENTRADA),
+            dcc.Link(
+                [html.Img(src=SIMBOLO_EM_FUNDO, alt="", className="topo-simbolo"), "Visor Maria"],
+                href="/",
+                className="topo-marca",
+                title=VOLTAR_A_ENTRADA,
+            ),
         ],
         className="topo-movel",
     )
@@ -184,8 +193,12 @@ def menu() -> list[html.Div | html.Nav]:
                     [
                         dcc.Link(
                             [
-                                html.P([html.Span("V"), html.Span("ISOR", className="menu-marca-resto")], className="menu-marca"),
-                                html.P("Aplicações da DGD · Defensoria RJ", className="menu-instituicao"),
+                                # A marca escolhida em 11/12 (proposta B, "Mira"): os cantos de um visor e o pulso de um monitor.
+                                html.Img(src=SIMBOLO, alt="", className="menu-simbolo"),
+                                html.Div(
+                                    [html.P("VISOR", className="menu-marca"), html.P("Aplicações da DGD · Defensoria RJ", className="menu-instituicao")],
+                                    className="menu-marca-texto",
+                                ),
                             ],
                             href="/",
                             className="menu-topo menu-topo-link",

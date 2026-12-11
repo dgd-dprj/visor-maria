@@ -356,6 +356,8 @@ def _pagina(
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(titulo)} · Visor Maria</title>"
+        # O ícone da aba (#92): o símbolo do Visor, o mesmo do painel. /assets/ é livre do login.
+        '<link rel="icon" type="image/svg+xml" href="/assets/visor-icone.svg">'
         '<link rel="preconnect" href="https://fonts.googleapis.com">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=League+Spartan:wght@600;700&display=swap">'
         f"<style>{_ESTILO}</style></head><body>"
