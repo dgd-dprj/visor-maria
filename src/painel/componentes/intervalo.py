@@ -472,11 +472,14 @@ function (valor, id) {
   return window.dash_clientside.no_update;
 }
 """
-# Põe o filtro no endereço sem recarregar a página.
+# Põe o filtro no endereço sem recarregar a página. O que não é do período nem do dia (a faixa
+# de horas, ?horas=) fica como está.
 ENDERECO_JS = """
 function (busca) {
   if (busca === null || busca === undefined) return window.dash_clientside.no_update;
-  var novo = window.location.pathname + busca;
+  var nossos = ["periodo", "de", "ate", "mes", "dia"], r = new URLSearchParams(busca);
+  new URLSearchParams(window.location.search).forEach(function (v, k) { if (nossos.indexOf(k) < 0 && !r.has(k)) r.append(k, v); });
+  var q = r.toString(), novo = window.location.pathname + (q ? "?" + q : "");
   if (novo !== window.location.pathname + window.location.search) window.history.replaceState(null, "", novo);
   return window.dash_clientside.no_update;
 }

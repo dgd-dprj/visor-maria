@@ -127,6 +127,82 @@ def trinta(agora: datetime) -> list[date]:
     return [hoje - timedelta(days=n) for n in range(DIAS_DO_REGISTRO - 1, -1, -1)]
 
 
+def anterior(dias: list[date], agora: datetime) -> list[date] | None:
+    """O mesmo número de dias logo antes do recorte, para comparar. None se algum desses dias
+    já saiu do registro (30 dias): por isso a comparação vai até 15 dias."""
+    if not dias:
+        return None
+    n = (dias[-1] - dias[0]).days + 1
+    antes = [dias[0] - timedelta(days=k) for k in range(n, 0, -1)]
+    guardados = set(trinta(agora))
+    return antes if all(d in guardados for d in antes) else None
+
+
+def variacao(agora_: int, antes: int, em_pontos: bool, bom_subir: bool | None) -> tuple[str, str]:
+    """(texto, tom) da diferença: "▲ 12%" para quantidade, "▼ 3 p.p." para porcentagem.
+    O tom é bom ou ruim quando subir é bom (`bom_subir`), e suave quando não se sabe."""
+    if em_pontos:
+        d = agora_ - antes
+        texto = "= igual" if d == 0 else f"{'▲' if d > 0 else '▼'} {abs(d)} p.p."
+    elif antes == 0:
+        d = agora_
+        texto = "= igual" if agora_ == 0 else "▲ novo"
+    else:
+        d = round(100 * (agora_ - antes) / antes)
+        texto = "= igual" if d == 0 else f"{'▲' if d > 0 else '▼'} {abs(d)}%"
+    tom = "suave" if d == 0 or bom_subir is None else ("bom" if (d > 0) == bom_subir else "ruim")
+    return texto, tom
+
+
+# ── A faixa de horas (régua de horas, 11/12) ─────────────────────────────────
+
+
+def faixa_de_horas(texto: object) -> tuple[int, int] | None:
+    """ "14-16" vira (14, 16): das 14h às 16h, a hora do fim fora. None é o dia todo
+    (também para um texto que não é uma faixa)."""
+    if not isinstance(texto, str):
+        return None
+    try:
+        de, ate = (int(p) for p in texto.split("-"))
+    except ValueError:
+        return None
+    if not 0 <= de < ate <= 24 or (de, ate) == (0, 24):
+        return None
+    return de, ate
+
+
+def escrever_faixa(faixa: tuple[int, int] | None) -> str:
+    """ "das 14h às 16h", "das 14h às 15h", "o dia todo"."""
+    return "o dia todo" if faixa is None else f"das {faixa[0]}h às {faixa[1]}h"
+
+
+def hora_de(momento: datetime) -> int:
+    return momento.astimezone(FUSO).hour
+
+
+def so_nas_horas(valor: MariaPorHora, faixa: tuple[int, int] | None) -> MariaPorHora:
+    """Só as horas da faixa, em todos os dias: as conversas que começaram nelas, e os motivos e o
+    Verde que aconteceram nelas."""
+    if faixa is None:
+        return valor
+    de, ate = faixa
+    return MariaPorHora(
+        tuple(h for h in valor.fluxos if de <= hora_de(h.hora) < ate),
+        tuple(c for c in valor.motivos if de <= hora_de(c.hora) < ate),
+        tuple(c for c in valor.verde if de <= hora_de(c.hora) < ate),
+    )
+
+
+def por_hora_do_dia(valor: MariaPorHora, fluxo: str | None, dias: Iterable[date]) -> list[int]:
+    """As conversas que começaram em cada hora (0h a 23h), somando os dias: o volume da régua."""
+    quais = set(dias)
+    horas = [0] * 24
+    for h in valor.fluxos:
+        if (fluxo is None or h.fluxo == fluxo) and dia_de(h.hora) in quais:
+            horas[hora_de(h.hora)] += h.comecaram
+    return horas
+
+
 def dias_do_verde_recusando(valor: MariaPorHora) -> set[date]:
     return {d for d, c in verde_por_dia(valor).items() if sum(c.values()) and c["recusadas"] / sum(c.values()) > RECUSA_QUE_MARCA}
 

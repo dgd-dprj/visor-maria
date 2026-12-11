@@ -33,13 +33,38 @@ DESEMPENHO = Tela(
             por_dentro="desempenho._selo: olha dados.horas.estado (Estado.OK). Refeito a cada volta do relógio pelo callback atualizar.",
         ),
         Quadro(
-            nome="PERÍODO",
-            mostra="O filtro no canto direito: Hoje, 7 dias, 15 dias, 30 dias ou um mês no calendário. A tela abre em 30 dias.",
-            como_ler="Muda os indicadores, os motivos e o funil. O gráfico de 30 dias e as regras do atendimento não mudam com ele.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "Dois botões no canto direito. O do período ('30 dias · 12/11 a 11/12') abre o calendário de dois meses, com os atalhos "
+                "Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado; clique no primeiro dia e depois no último. O do horário ('Dia todo') "
+                "abre a régua de horas. A tela abre em 30 dias, o dia todo."
+            ),
+            como_ler=(
+                "O período muda os indicadores, os motivos e o funil. O gráfico de 30 dias e as regras do atendimento não mudam com ele. "
+                "As horas são de Brasília."
+            ),
             de_onde="Só recorta a mesma leitura de 30 dias: os logs guardam 30 dias.",
             por_dentro=(
-                "componentes/cabecalho.filtro_de_periodo(ID_DO_PERIODO, inicial=TRINTA_DIAS) e painel/periodo.montar. Período que passa de "
+                "componentes/intervalo.filtro_de_intervalo(ID_DO_PERIODO) e intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False), "
+                "como na Resultados. O endereço guarda o filtro: ?periodo=7dias, ?de=&ate=, ?mes=, ?dia= e ?horas=14-16. Período que passa de "
                 "DIAS_DO_REGISTRO (30) ganha o aviso 'O período passa dos 30 dias que os logs guardam'."
+            ),
+        ),
+        Quadro(
+            nome="Régua de horas (botão do horário)",
+            mostra=(
+                "As 24 horas lado a lado, cada uma com uma barra clara da quantidade de conversas que começaram nela no período, e os atalhos "
+                "Dia todo, Madrugada (0h às 6h), Manhã (6h às 12h), Tarde (12h às 18h) e Noite (18h às 24h)."
+            ),
+            como_ler=(
+                "Clique numa hora para ver só ela, ou arraste por várias (das 14h às 16h, por exemplo). A faixa vale para todos os dias do "
+                "período. Muda os indicadores, o gráfico de 30 dias, os motivos e o funil; as regras do atendimento olham sempre o dia todo, "
+                "e a faixa vermelha do 401 do Verde também. As barras são só para orientar: o número de cada hora aparece ao passar o mouse."
+            ),
+            de_onde="A mesma leitura hora a hora dos logs de produção: as conversas contam na hora em que começaram; os motivos e o Verde, na hora em que aconteceram.",
+            por_dentro=(
+                "componentes/regua.py (filtro_de_horas, miolo, REGUA_JS no navegador) e conversas.so_nas_horas, faixa_de_horas e "
+                "por_hora_do_dia. O valor fica no dcc.Store desemp-horas como '14-16' (a hora do fim fora) ou None."
             ),
         ),
         Quadro(
@@ -146,11 +171,22 @@ DESEMPENHO = Tela(
             ),
         ),
         Quadro(
-            nome="FILTRO DOS GRÁFICOS",
-            mostra="Aparece com um dia ou um trecho do funil escolhido: um botão para cada um, com o x para tirar, e o botão Limpar.",
-            como_ler="O x tira só aquele filtro; Limpar tira o dia e o trecho de uma vez. Clicar de novo no gráfico também tira.",
-            de_onde="Do que foi clicado na tela.",
-            por_dentro="desempenho._filtros; cliques com o='tirar' e v='dia', 'trecho' ou 'tudo' tratados em proxima.",
+            nome="FILTROS ATIVOS",
+            mostra=(
+                "A linha logo abaixo dos tipos, como na Resultados: o período (com x quando não é o de 30 dias), o horário, o dia e o "
+                "trecho do funil escolhidos, cada um com x, e Limpar. À direita, 'Comparar com o período anterior' e 'Copiar link'."
+            ),
+            como_ler=(
+                "O x tira só aquele filtro; Limpar tira todos e volta aos 30 dias, o dia todo. 'Comparar com o período anterior' (desligado "
+                "por padrão) mostra nos cartões de concluídas, atendimento humano e paradas a diferença, em pontos percentuais, para o mesmo "
+                "número de dias logo antes, na mesma faixa de horas. Só funciona com até 15 dias, porque o registro guarda 30. 'Copiar link' "
+                "copia o endereço, que guarda os filtros."
+            ),
+            de_onde="Do que foi escolhido na tela.",
+            por_dentro=(
+                "desempenho._filtros e _botao_comparar; conversas.anterior e variacao (as mesmas da Resultados). Cliques com o='tirar' e "
+                "v='periodo', 'horas', 'dia', 'trecho' ou 'tudo'; o período e as horas voltam ao padrão em escolher."
+            ),
         ),
         Quadro(
             nome="Por que não concluíram",
@@ -273,8 +309,17 @@ DESEMPENHO = Tela(
             "Ver um dia só",
             (
                 "No gráfico de 30 dias, clique na barra do dia.",
-                "A faixa no topo diz 'Filtrado em' o dia, e aparece o botão 'Dia' em FILTRO DOS GRÁFICOS.",
+                "A faixa no topo diz 'Filtrado em' o dia, e aparece o botão 'Dia' em FILTROS ATIVOS.",
                 "Para voltar, clique de novo no mesmo dia, no x do botão, em Limpar ou em Tirar o filtro.",
+            ),
+        ),
+        Tarefa(
+            "Ver só um horário (por exemplo, das 14h às 16h)",
+            (
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela. Os atalhos escolhem Madrugada, Manhã, Tarde ou Noite.",
+                "Os números passam a contar só essa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece em FILTROS ATIVOS.",
+                "Para voltar, clique no x do horário, em Limpar, ou em 'Dia todo' na régua.",
             ),
         ),
         Tarefa(

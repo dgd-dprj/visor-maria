@@ -3497,3 +3497,48 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .result-compara-quando { flex-basis: 100%; font-size: 0.68rem; letter-spacing: 0.04em; color: #8a948d; }
 .result-compara strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) { .result-filtros-acoes { margin-left: 0; } }
+
+/* ── A régua de horas (etapa 3 dos filtros, Desempenho, 11/12) ── */
+.filtros-lado { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 8px; }
+.regua-caixa { position: relative; }
+.regua-botao { list-style: none; }
+.regua-botao::-webkit-details-marker { display: none; }
+.regua-caixa[open] .regua-botao { border-color: #114e2f; }
+.regua-miolo { display: flex; flex-direction: column; gap: 12px; width: 520px; max-width: 100%; }
+.regua-atalhos { display: flex; flex-wrap: wrap; gap: 4px; }
+.regua-atalho { min-height: 32px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 9px; background: #ffffff; color: #1d2a24; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.regua-atalho:hover { border-color: #114e2f; }
+.regua-atalho.ativo { border-color: #114e2f; background: #114e2f; color: #ffffff; font-weight: 700; }
+.regua-atalho:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.regua-trilho { display: flex; flex-direction: column; gap: 4px; }
+.regua-horas { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 64px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.regua-hora { position: relative; display: flex; align-items: flex-end; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: #f3f4ef; cursor: pointer; overflow: hidden; }
+.regua-hora:hover { background: #e9ecdf; }
+.regua-hora:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; z-index: 1; }
+.regua-volume { display: block; width: 100%; border-radius: 3px 3px 0 0; background: #ccc692; }
+.regua-hora.na-faixa { background: #e7eee9; }
+.regua-hora.na-faixa .regua-volume { background: #114e2f; }
+/* Enquanto arrasta, só a prévia fica marcada. */
+.regua-caixa.arrastando .regua-hora.na-faixa:not(.previa) { background: #f3f4ef; }
+.regua-caixa.arrastando .regua-hora.na-faixa:not(.previa) .regua-volume { background: #ccc692; }
+.regua-hora.previa { background: #e7eee9; }
+.regua-hora.previa .regua-volume { background: #114e2f; }
+.regua-marcas { position: relative; height: 16px; }
+.regua-marca { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.7rem; color: #55605a; font-variant-numeric: tabular-nums; }
+.regua-marca:first-child { transform: none; }
+.regua-marca:last-child { transform: translateX(-100%); }
+.regua-dica { margin: 0; font-size: 0.78rem; color: #55605a; }
+.desemp-compara { border-top: 0; padding-top: 4px; gap: 6px; }
+.desemp-compara-quando { font-size: 0.7rem; color: #8a948d; }
+@media (max-width: 1099px) {
+  .filtros-lado { justify-content: flex-start; }
+  /* O quadro se alinha ao começo dos filtros, e não ao botão, para caber na tela. */
+  .filtros-lado { position: relative; }
+  .regua-caixa { position: static; }
+  .regua-caixa .intervalo-painel { right: auto; left: 0; }
+}
+@media (max-width: 599px) {
+  .regua-caixa[open] .intervalo-painel { position: fixed; top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .regua-miolo { width: auto; }
+  .regua-horas { height: 72px; }
+}

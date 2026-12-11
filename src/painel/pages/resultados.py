@@ -21,7 +21,7 @@ As outras aplicações têm aba com o lugar de cada número, até se conectarem 
 from __future__ import annotations
 
 import base64
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from functools import partial
 from typing import Any, NamedTuple
 
@@ -33,6 +33,7 @@ from painel import periodo
 from painel.componentes import conversas, filtro_de_dia, intervalo
 from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, quadro, quadro_do_canvas, texto_de_falha
 from painel.componentes.cabecalho import cabecalho
+from painel.componentes.conversas import anterior, variacao
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DO_REGISTRO
@@ -217,33 +218,6 @@ def _dias_do_recorte(dados: Leituras, escolha: Escolha) -> list[date]:
     trecho = escolha.dias_do_trecho
     dias = _no_registro(dados)
     return [d for d in dias if trecho[0] <= d <= trecho[1]] if trecho else dias
-
-
-def anterior(dias: list[date], agora: datetime) -> list[date] | None:
-    """O mesmo número de dias logo antes do recorte, para comparar. None se algum desses dias
-    já saiu do registro (30 dias): por isso a comparação vai até 15 dias."""
-    if not dias:
-        return None
-    n = (dias[-1] - dias[0]).days + 1
-    antes = [dias[0] - timedelta(days=k) for k in range(n, 0, -1)]
-    guardados = set(conversas.trinta(agora))
-    return antes if all(d in guardados for d in antes) else None
-
-
-def variacao(agora_: int, antes: int, em_pontos: bool, bom_subir: bool | None) -> tuple[str, str]:
-    """(texto, tom) da diferença: "▲ 12%" para quantidade, "▼ 3 p.p." para porcentagem.
-    O tom é bom ou ruim quando subir é bom (`bom_subir`), e suave quando não se sabe."""
-    if em_pontos:
-        d = agora_ - antes
-        texto = "= igual" if d == 0 else f"{'▲' if d > 0 else '▼'} {abs(d)} p.p."
-    elif antes == 0:
-        d = agora_
-        texto = "= igual" if agora_ == 0 else "▲ novo"
-    else:
-        d = round(100 * (agora_ - antes) / antes)
-        texto = "= igual" if d == 0 else f"{'▲' if d > 0 else '▼'} {abs(d)}%"
-    tom = "suave" if d == 0 or bom_subir is None else ("bom" if (d > 0) == bom_subir else "ruim")
-    return texto, tom
 
 
 def _comparacao(t: conversas.Dia, antes: conversas.Dia, rotulo_antes: str) -> html.Span:
