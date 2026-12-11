@@ -341,16 +341,41 @@ HISTORICO = Tela(
     quando_usar=("Quando quiser saber a tendência do atendimento, explicar por que um dia foi ruim, ou comparar uma semana com a outra."),
     quadros=(
         Quadro(
+            nome="AMBIENTE e PERÍODO E HORÁRIO",
+            mostra=(
+                "No canto direito do topo: o ambiente (Produção ou Release) e dois botões, os mesmos da aba Resumo dos fluxos. O do período "
+                "('30 dias · 12/11 a 11/12') abre o calendário de dois meses, com os atalhos Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês "
+                "passado; clique no primeiro dia e depois no último. O do horário ('Dia todo') abre a régua de horas: clique numa hora, "
+                "arraste por várias, ou use Madrugada, Manhã, Tarde e Noite. A tela abre em 30 dias, o dia todo."
+            ),
+            como_ler=(
+                "O período muda a tela toda. O horário vale para todos os dias do período e muda todos os números: cada conversa conta na "
+                "hora em que começou. Só a faixa do Verde recusando a credencial segue o dia todo, porque marca dias (a nota das barras avisa). "
+                "As horas são de Brasília. O endereço da página guarda o período e o horário: o link copiado abre a tela igual."
+            ),
+            de_onde="Só recorta a mesma leitura: os logs guardam 30 dias. Um período que começa antes disso ganha um aviso e conta só os dias guardados.",
+            por_dentro=(
+                "componentes/intervalo (ID_DO_PERIODO 'historico-periodo', registrar com com_ligados=False, PADRAO 30 dias) e componentes/regua "
+                "(ID_DAS_HORAS 'historico-horas'); abas_dos_fluxos.topo(..., periodo_e_horas=). Leituras.nas_horas passa por conversas.so_nas_horas; "
+                "o incidente usa Leituras.valor, o dia todo. Endereço: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."
+            ),
+        ),
+        Quadro(
             nome="Filtro dos gráficos",
-            mostra="Uma faixa no topo com o que você escolheu clicando: um dia, uma semana ou um fluxo.",
+            mostra=(
+                "Uma faixa no topo com o período e o que você escolheu: o período (quando não é o de 30 dias), o horário, e o que você "
+                "clicou na tela: um dia, uma semana ou um fluxo. À direita, o botão 'Copiar link'."
+            ),
             como_ler=(
                 "Dia e semana não valem juntos: escolher um tira o outro. O fluxo vale junto com eles. "
-                "O x de cada etiqueta tira aquela escolha, e Limpar tira tudo."
+                "O x de cada etiqueta tira aquela escolha, e Limpar tira tudo e volta aos 30 dias, o dia todo. "
+                "'Copiar link' copia o endereço, que guarda o período e o horário."
             ),
-            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (hist-escolha).",
+            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (hist-escolha), e o período e o horário no endereço.",
             por_dentro=(
                 "Escolha(dia, semana, fluxo) e proxima() em pages/historico.py. A semana é guardada como 'primeiro:último' em ISO, "
-                "que continua certa se o período mudar; um dia ou semana fora do período deixa de valer."
+                "que continua certa se o período mudar; um dia ou semana fora do período deixa de valer. 'periodo' e 'horas' voltam ao "
+                "padrão no callback escolher, que ignora o disparo de um botão que acabou de ser redesenhado (n_clicks 0)."
             ),
         ),
         Quadro(
@@ -460,7 +485,17 @@ HISTORICO = Tela(
             titulo="Trocar o ambiente ou o período",
             passos=(
                 "No topo, em Ambiente, escolha Produção ou Release.",
-                "Em Período, escolha Hoje, 7, 15 ou 30 dias, ou um mês no calendário.",
+                "Clique no botão do período e escolha um atalho (Hoje, Ontem, 7, 15 ou 30 dias, Este mês, Mês passado), ou clique no primeiro e no último dia no calendário.",
+                "A tela inteira se refaz, e 'Período' aparece no Filtro dos gráficos. Para voltar aos 30 dias, clique no x dele ou em Limpar.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver só um horário (por exemplo, das 14h às 16h)",
+            passos=(
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela.",
+                "Os cartões, as barras, a linha, os fluxos e as semanas passam a contar só as conversas que começaram nessa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece no Filtro dos gráficos.",
+                "Para voltar, clique no x do horário, em Limpar, ou em 'Dia todo' na régua.",
             ),
         ),
     ),
@@ -496,7 +531,17 @@ HISTORICO = Tela(
         ),
         Pergunta(
             pergunta="Por que não consigo ver antes de 30 dias?",
-            resposta=("Os registros da Maria guardam só 30 dias. Um período fora disso aparece com o aviso de que fica fora dos dias que os logs guardam."),
+            resposta=(
+                "Os registros da Maria guardam só 30 dias. Um período que começa antes ganha o aviso de que passa dos 30 dias e conta só os "
+                "dias guardados; um período todo fora disso aparece com o aviso de que fica fora dos dias que os logs guardam."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que a faixa do Verde não muda quando escolho um horário?",
+            resposta=(
+                "Porque ela marca dias: os dias seguidos em que o Verde recusou mais de 10% das consultas, contando o dia todo. "
+                "Os números das conversas, sim, contam só o horário escolhido."
+            ),
         ),
     ),
     termos=(
@@ -521,17 +566,20 @@ HISTORICO = Tela(
     ),
     cuidados=(
         "Esta aba não abre já filtrada num dia vindo de outra tela; escolha o dia clicando nas barras.",
-        "A faixa do Verde mostra só a maior sequência de dias seguidos de recusa dentro do período.",
+        "A faixa do Verde mostra só a maior sequência de dias seguidos de recusa dentro do período, e segue o dia todo mesmo com um horário escolhido.",
         "O dia de hoje vai só até a hora da leitura, escrita embaixo do gráfico das barras.",
         "As abas Onde param, Triagem e Problemas aparecem como em breve, sem link.",
-        "Os registros guardam só 30 dias: um período mais antigo fica sem dados.",
+        "Os registros guardam só 30 dias: um período mais antigo fica sem dados, e um que começa antes ganha um aviso.",
+        "O período e o horário vão no endereço da página, mas trocar de aba pelo link das abas abre a outra tela no padrão dela.",
         "Nada aqui identifica uma conversa ou uma pessoa: são só contagens.",
     ),
     codigo=(
         "pages/historico.py (register_page em abas_dos_fluxos.HISTORICO, /fluxos/historico). Uma leitura só: fonte.maria_por_hora do ambiente "
         "(cache de 15 min), recortada em recortar() pelo período, o dia ou a semana e o fluxo; contas e incidente do Verde em componentes/conversas.py "
         "(dias_do_verde_recusando, maior_sequencia). Gráficos são SVG ou HTML montados no servidor, com botões por dia para a dica e o clique. "
-        "Não usa filtro_de_dia: o layout ignora ?dia=."
+        "O filtro_de_dia só entra pelo armazém vazio da tela 'historico', que o calendário (componentes/intervalo) lê e grava; o dia "
+        "escolhido fica no hist-escolha, e o layout ignora ?dia=. O layout lê ?periodo=, ?de=&ate=, ?mes= e ?horas=. O callback atualizar "
+        "roda a cada volta do relógio (1 min) e a cada troca de ambiente, período, horário ou escolha, e redesenha a régua."
     ),
     apelidos=("Histórico", "Aba Histórico"),
 )
