@@ -20,17 +20,59 @@ FLUXOS = Tela(
     ),
     quadros=(
         Quadro(
+            nome="AMBIENTE e PERÍODO E HORÁRIO",
+            mostra=(
+                "No canto direito do topo: o ambiente (Produção ou Release) e dois botões. O do período ('30 dias · 12/11 a 11/12') abre o "
+                "calendário de dois meses, com os atalhos Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado; clique no primeiro dia e "
+                "depois no último. O do horário ('Dia todo') abre a régua de horas: clique numa hora, arraste por várias, ou use Madrugada, "
+                "Manhã, Tarde e Noite. A tela abre em 30 dias, o dia todo."
+            ),
+            como_ler=(
+                "O período muda a tela toda. O horário vale para todos os dias do período e muda os cartões, o funil e as conversas da "
+                "tabela Comparar os fluxos; a triagem, o tempo médio e os problemas não separam por hora e seguem o dia todo (o quadro avisa). "
+                "As horas são de Brasília. O endereço da página guarda o período, o horário e o dia: o link copiado abre a tela igual."
+            ),
+            de_onde="Só recorta as mesmas leituras: os logs guardam 30 dias.",
+            por_dentro=(
+                "componentes/intervalo (ID_DO_PERIODO 'fluxos-periodo', registrar com com_ligados=False) e componentes/regua "
+                "(ID_DAS_HORAS 'fluxos-horas'); abas_dos_fluxos.topo(..., periodo_e_horas=). As contas por hora passam por "
+                "conversas.so_nas_horas (_nas_horas). Endereço: ?periodo=, ?de=&ate=, ?mes=, ?dia= e ?horas=14-16."
+            ),
+        ),
+        Quadro(
             nome="Filtro dos gráficos",
-            mostra="Uma faixa no topo com o que você escolheu clicando na tela: um fluxo ou uma etapa do funil.",
+            mostra=(
+                "Uma faixa no topo com o período e o que você escolheu: o período (quando não é o de 30 dias), o horário, o dia, um fluxo "
+                "ou uma etapa do funil. À direita, os botões 'Mapa dia × hora' e 'Copiar link'."
+            ),
             como_ler=(
                 "Sem escolha, ela só lembra que dá para clicar num fluxo ou numa etapa. "
-                "Com escolha, aparece uma etiqueta com um x, que tira aquela escolha, e o botão Limpar, que tira tudo. "
-                "Clicar de novo no mesmo cartão, linha ou etapa também tira."
+                "Com escolha, aparece uma etiqueta com um x, que tira aquela escolha, e o botão Limpar, que tira tudo e volta aos 30 dias, o dia todo. "
+                "Clicar de novo no mesmo cartão, linha ou etapa também tira. 'Copiar link' copia o endereço, que guarda os filtros."
             ),
-            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (flx-escolha).",
+            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (flx-escolha), e o período e o horário no endereço.",
             por_dentro=(
-                "Escolha(fluxo, etapa) e proxima() em pages/fluxos.py: o mesmo ponto de novo tira; trocar de fluxo tira a etapa; "
-                "'tirar' com 'tudo' limpa. O callback escolher ignora o disparo de um botão que acabou de ser redesenhado (n_clicks 0)."
+                "Escolha(fluxo, etapa, mapa) e proxima() em pages/fluxos.py: o mesmo ponto de novo tira; trocar de fluxo tira a etapa; "
+                "'tirar' com 'tudo' limpa, mas mantém o mapa aberto. 'periodo', 'horas' e 'dia' voltam ao padrão no callback escolher, "
+                "que ignora o disparo de um botão que acabou de ser redesenhado (n_clicks 0)."
+            ),
+        ),
+        Quadro(
+            nome="Quando as conversas começam (mapa dia × hora)",
+            mostra=(
+                "Abre pelo botão 'Mapa dia × hora' e fica fechado até lá. Uma grade com os dias do período nas linhas (com o dia da semana) "
+                "e as 24 horas nas colunas; cada quadrado tem a cor das conversas que começaram naquele dia e naquela hora."
+            ),
+            como_ler=(
+                "Quanto mais escuro, mais conversas. O número aparece ao passar o mouse. Serve para ver padrões, como 'toda segunda de manhã'. "
+                "Clique num quadrado para ver a tela toda só naquele dia e naquela hora: o dia vai para o filtro de dia e a hora para a régua. "
+                "Clique de novo no mesmo quadrado para tirar os dois. Com um fluxo escolhido, o mapa é só dele. Ele não muda com o dia nem "
+                "com o horário: mostra sempre o período inteiro, com o recorte marcado."
+            ),
+            de_onde="Da mesma leitura hora a hora dos logs da Maria no CloudWatch, pela hora de Brasília em que cada conversa começou.",
+            por_dentro=(
+                "_quadro_do_mapa(): Counter por (dia, hora) sobre maria_por_hora.fluxos, nos dias_do_periodo; cinco tons (_tom, as classes "
+                "porapp-escala da Por aplicação). O clique (o='celula', v='AAAA-MM-DD:H') passa por no_mapa() e grava o filtro de dia e a régua."
             ),
         ),
         Quadro(
@@ -158,8 +200,26 @@ FLUXOS = Tela(
             titulo="Trocar o ambiente ou o período",
             passos=(
                 "No topo, em Ambiente, escolha Produção ou Release.",
-                "Em Período, escolha Hoje, 7, 15 ou 30 dias, ou um mês no calendário.",
+                "Clique no botão do período e escolha um atalho (Hoje, Ontem, 7, 15 ou 30 dias, Este mês, Mês passado), ou clique no primeiro e no último dia no calendário.",
                 "A tela inteira se refaz. Os registros guardam só 30 dias, então dias mais antigos ficam de fora.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver só um horário (por exemplo, das 14h às 16h)",
+            passos=(
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela.",
+                "Os cartões, o funil e a tabela passam a contar só essa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece no Filtro dos gráficos.",
+                "Para voltar, clique no x do horário, em Limpar, ou em 'Dia todo' na régua.",
+            ),
+        ),
+        Tarefa(
+            titulo="Achar o dia e a hora em que as conversas se concentram",
+            passos=(
+                "No Filtro dos gráficos, clique em 'Mapa dia × hora'.",
+                "Olhe os quadrados mais escuros; passe o mouse para ver o número.",
+                "Clique num quadrado para ver a tela toda só naquele dia e hora; clique de novo para tirar.",
+                "Para fechar o mapa, clique de novo no botão 'Mapa dia × hora'.",
             ),
         ),
         Tarefa(
@@ -204,6 +264,13 @@ FLUXOS = Tela(
             resposta=(
                 "A triagem conta rodadas, não conversas: a mesma conversa pode precisar de outra pergunta antes de achar o caminho. "
                 "E só entra quem escreveu o pedido com as próprias palavras."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que a triagem e os problemas não mudam quando escolho um horário?",
+            resposta=(
+                "Porque essas leituras são contadas por dia, sem a hora. Com um horário escolhido, esses quadros avisam que seguem o dia todo. "
+                "Os cartões, o funil e as conversas da tabela, sim, contam só o horário."
             ),
         ),
         Pergunta(

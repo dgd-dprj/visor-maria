@@ -3542,3 +3542,26 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .regua-miolo { width: auto; }
   .regua-horas { height: 72px; }
 }
+
+/* Fluxos (11/12): o calendário novo, a régua de horas e o mapa dia × hora. */
+.flx-filtro .result-filtros-acoes { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.flx-filtro-periodo { font-size: 12px; color: #1d2a24; }
+.flx-mapa-rolagem { overflow-x: auto; }
+.flx-mapa-grade { display: grid; grid-template-columns: 74px repeat(24, minmax(12px, 1fr)); gap: 2px; min-width: 380px; }
+.flx-mapa-hora { font-size: 10px; color: #55605a; white-space: nowrap; overflow: visible; height: 14px; }
+.flx-mapa-dia { font-size: 11px; color: #55605a; white-space: nowrap; align-self: center; font-variant-numeric: tabular-nums; }
+.flx-mapa-dia.escolhido { color: #114e2f; font-weight: 700; }
+.flx-mapa .flx-mapa-celula { height: 16px; border-radius: 3px; }
+.flx-mapa .flx-mapa-celula.escolhido { box-shadow: 0 0 0 2px #9b8748; position: relative; z-index: 1; }
+.flx-mapa .flx-mapa-celula:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
+.flx-mapa-legenda { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 11px; color: #55605a; }
+/* No topo da Fluxos os botões ficam à direita: o calendário e a régua abrem alinhados pela direita deles. */
+@media (min-width: 600px) and (max-width: 1099px) {
+  .flx-topo .intervalo-caixa { position: static; }
+  .flx-topo .intervalo-caixa .intervalo-painel, .flx-topo .regua-caixa .intervalo-painel { left: auto; right: 0; }
+}
+@media (max-width: 599px) {
+  .flx-mapa-grade { grid-template-columns: 56px repeat(24, minmax(11px, 1fr)); }
+  .flx-mapa .flx-mapa-celula { height: 14px; }
+  .flx-filtro .result-filtros-acoes { margin-left: 0; }
+}
