@@ -709,7 +709,7 @@ ACESSOS = Tela(
     chave="/acessos",
     nome="Acessos e mudanças",
     onde_fica="No menu, na visão Técnica, o item Acessos e mudanças. No celular, o menu abre pelo botão Menu.",
-    em_uma_frase="Mostra quem entrou no Visor, quem tentou e não conseguiu, o que mudou nas aplicações no mês e como o próprio Visor está.",
+    em_uma_frase="Mostra quem entrou no Visor, quem tentou e não conseguiu, o que mudou nas aplicações no período e como o próprio Visor está.",
     para_quem=(
         "Para a administração do Visor, que libera quem é da equipe e acompanha as mudanças de permissão e de segredo. "
         "Quem não é da administração vê a tela sem as pessoas e sem os emails."
@@ -720,14 +720,33 @@ ACESSOS = Tela(
     ),
     quadros=(
         Quadro(
-            nome="Cartões: Entraram hoje, Com acesso, Tentativas recusadas em 7 dias e Publicações em produção em 7 dias",
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, "
+                "como abria com o calendário do mês."
+            ),
+            como_ler=(
+                "O período vale para as recusas, as publicações e o que mudou. O horário vale para o que tem hora: das 14h às 16h mostra "
+                "as publicações, as mudanças e as recusas com email dessa faixa, em qualquer dia do período. As barras da régua contam as "
+                "mudanças (e, para a administração, as recusas) de cada hora. Quem entrou hoje, quem tem acesso, Como o Visor está, Quem "
+                "entrou e os papéis são o estado de agora e não seguem o período; a tela diz isso quando há filtro."
+            ),
+            de_onde="Das mesmas leituras da tela: as mudanças são lidas mês a mês, para cada mês que o período toca.",
+            por_dentro=(
+                "pages/acessos.py, ler(), juntar() e por_hora(); componentes/intervalo e componentes/regua. O endereço guarda ?periodo=, "
+                "?de=&ate=, ?mes= (também os links antigos) e ?horas=14-16."
+            ),
+        ),
+        Quadro(
+            nome="Cartões: Entraram hoje, Com acesso, Tentativas recusadas no período e Publicações em produção no período",
             mostra=(
                 "Quatro números: quem entrou hoje, quantos emails estão na lista de acesso, quantas entradas foram recusadas "
-                "nos últimos 7 dias e quantas publicações a Maria teve na produção nos últimos 7 dias."
+                "no período e quantas publicações a Maria teve na produção no período."
             ),
             como_ler=(
                 "Recusas que crescem de repente pedem atenção: pode ser alguém da equipe fora da lista ou alguém de fora tentando. "
-                "Um número em cinza quer dizer que a leitura não respondeu."
+                "Um número em cinza quer dizer que a leitura não respondeu. As recusas são contadas por dia: com o horário escolhido, "
+                "o cartão diz que é o dia todo."
             ),
             de_onde=(
                 "Entraram hoje e as recusas vêm do log do próprio Visor; Com acesso, da lista de acesso no Parameter Store; "
@@ -735,13 +754,20 @@ ACESSOS = Tela(
             ),
             por_dentro=(
                 "Para a administração, Entraram hoje conta emails diferentes nas linhas visor_quem de hoje; para os outros, as entradas aceitas "
-                "na linha anônima visor_acesso. As recusas somam entrada_recusada e sessao_expirada. Com acesso só conta: os emails não saem da leitura."
+                "na linha anônima visor_acesso. As recusas somam entrada_recusada e sessao_expirada. Com acesso só conta: os emails não saem da leitura. "
+                "As publicações são os pedidos que entraram na main da Maria, os mesmos de O que mudou."
             ),
         ),
         Quadro(
             nome="Filtro da tela",
-            mostra="A faixa com o papel e a aplicação escolhidos, cada um com um x para tirar, e o botão Limpar.",
-            como_ler="Sem nada escolhido, a tela mostra tudo. O filtro vale para Quem entrou e para O que mudou.",
+            mostra=(
+                "A faixa com o período, o horário, o papel e a aplicação escolhidos, cada um com um x para tirar, o botão Limpar e "
+                "Copiar link. No mês corrente, o período aparece sem x."
+            ),
+            como_ler=(
+                "Sem nada escolhido, a tela mostra o mês corrente, o dia todo. O papel vale para Quem entrou; a aplicação, para O que mudou. "
+                "Limpar volta ao mês corrente e ao dia todo. Copiar link manda a mesma vista para alguém."
+            ),
         ),
         Quadro(
             nome="Como o Visor está",
@@ -767,7 +793,10 @@ ACESSOS = Tela(
         Quadro(
             nome="Quem entrou e onde foi",
             mostra="Para a administração: cada pessoa que entrou, o papel dela, as telas que abriu e a última vez, nos últimos 30 dias.",
-            como_ler=("Clicar no papel filtra a tabela. Quem não é da administração vê no lugar um aviso de que essa parte é só da administração."),
+            como_ler=(
+                "Clicar no papel filtra a tabela. Ela não segue o período nem o horário: o log junta as vezes de cada pessoa nos 30 dias. "
+                "Quem não é da administração vê no lugar um aviso de que essa parte é só da administração."
+            ),
             de_onde="Do log do Visor, na linha que guarda o email, gravada a cada entrada e a cada tela aberta desde 04/12.",
             por_dentro=(
                 "login.registrar_quem e app.registrar_a_tela gravam visor_quem evento detalhe papel email; real.acessos_com_quem agrupa por email, "
@@ -782,8 +811,8 @@ ACESSOS = Tela(
         Quadro(
             nome="O que mudou, em todas as aplicações",
             mostra=(
-                "As 8 mudanças mais recentes do mês escolhido: quando, a aplicação, o que mudou, quem fez e onde ficou registrado. "
-                "Em cima, o total do mês e quem fez."
+                "As 8 mudanças mais recentes do período e do horário escolhidos: quando, a aplicação, o que mudou, quem fez e onde ficou "
+                "registrado. Em cima, o total do período e quem fez."
             ),
             como_ler=(
                 "Mudança de permissão ou de segredo que ninguém da equipe reconhece pede atenção. A tela nunca mostra o valor de um segredo. "
@@ -794,7 +823,8 @@ ACESSOS = Tela(
                 "na conta da AWS (CloudTrail). As renovações feitas pelas rotinas aparecem com Onde igual a GitHub Actions."
             ),
             por_dentro=(
-                "real.pedidos_do_mes e real.mudancas_na_conta, com o mês do calendário. O CloudTrail é lido por LookupEvents, uma chamada por tipo "
+                "real.pedidos_do_mes e real.mudancas_na_conta, uma vez para cada mês que o período toca, juntas e recortadas pelos dias "
+                "(acessos.juntar). O CloudTrail é lido por LookupEvents, uma chamada por tipo "
                 "de evento (fontes.MUDANCAS_NO_CLOUDTRAIL), em us-east-1 e sa-east-1, só as que deram certo. Quem fez é o primeiro nome; o email "
                 "do usuário do IAM nunca sai da leitura. O CloudTrail guarda 90 dias."
             ),
@@ -802,10 +832,14 @@ ACESSOS = Tela(
         Quadro(
             nome="Entradas recusadas",
             mostra=(
-                "A contagem dos últimos 7 dias por motivo: fora da lista, email sem confirmação no Google e sessão expirada. "
-                "Para a administração, também a tabela com o email inteiro, o dia, a hora e o motivo."
+                "A contagem do período por motivo: fora da lista, email sem confirmação no Google e sessão expirada. "
+                "Para a administração, também a tabela com o email inteiro, o dia, a hora e o motivo, no período e no horário."
             ),
-            como_ler=("Fora da lista com email da equipe é alguém para incluir na lista de acesso. Sessão expirada é normal: o login vale 8 horas."),
+            como_ler=(
+                "Fora da lista com email da equipe é alguém para incluir na lista de acesso. Sessão expirada é normal: o login vale 8 horas. "
+                "A contagem por motivo é do dia todo, mesmo com o horário escolhido. O log do Visor guarda 30 dias: num período mais antigo, "
+                "a tela avisa que as recusas de antes não aparecem."
+            ),
             de_onde="Do log do Visor: a contagem pela linha sem identificação, e os emails pela linha que só a administração lê.",
         ),
     ),
@@ -816,7 +850,18 @@ ACESSOS = Tela(
         ),
         Tarefa(
             "Ver as mudanças de outro mês",
-            ("Em O que mudou, abra o calendário do mês.", "Escolha o ano e o mês. O filtro da aplicação sai ao trocar o mês."),
+            (
+                "No alto, abra o calendário e clique em Mês passado, ou no primeiro e no último dia do mês.",
+                "O filtro da aplicação sai ao trocar o período. Para voltar ao mês corrente, clique no x do período ou em Limpar.",
+            ),
+        ),
+        Tarefa(
+            "Ver o que mudou numa tarde",
+            (
+                "No alto, escolha os dias no calendário.",
+                "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.",
+                "O que mudou, as publicações e a tabela das recusas mostram só essa faixa.",
+            ),
         ),
         Tarefa(
             "Liberar alguém que foi recusado",
@@ -840,7 +885,7 @@ ACESSOS = Tela(
             "O login do Visor vale 8 horas contadas da entrada. Depois disso a pessoa entra de novo, e a tela conta isso como sessão expirada.",
         ),
         Pergunta(
-            "Por que o mês antigo mostra poucas mudanças da conta?",
+            "Por que um período antigo mostra poucas mudanças da conta?",
             "O CloudTrail guarda só os últimos 90 dias. Mudanças de antes disso não aparecem; os pedidos do GitHub continuam aparecendo.",
         ),
     ),
@@ -850,10 +895,12 @@ ACESSOS = Tela(
         "Sem a lista da administração, ninguém vê as pessoas nem os emails, só as contagens.",
         "A coluna Quem fez mostra o primeiro nome tirado do usuário da AWS ou do GitHub; um nome que o Visor não conhece aparece como está lá.",
         "Ligar e desligar uma ferramenta do conector de IA aparece como mudança feita pelo Visor, sem dizer quem clicou.",
+        "Desde 11/12, os cartões das recusas e das publicações e a tabela das recusas seguem o período, que abre no mês corrente: "
+        "antes eles mostravam sempre os últimos 7 dias. Para ver a semana, escolha 7 dias no calendário.",
     ),
     codigo=(
-        "src/painel/pages/acessos.py (ler, quem_ve, monitor, mudancas, pessoas, recusas_por_motivo). Leituras: fonte.acessos, acessos_com_quem, "
-        "pessoas_com_acesso, mudancas_nas_aplicacoes, pedidos_do_mes, mudancas_na_conta, maquina_do_visor, publicacoes_do_visor, "
+        "src/painel/pages/acessos.py (ler, juntar, quem_ve, monitor, mudancas, pessoas, recusas_por_motivo, por_hora). Leituras: fonte.acessos, "
+        "acessos_com_quem, pessoas_com_acesso, pedidos_do_mes e mudancas_na_conta (um por mês do período), maquina_do_visor, publicacoes_do_visor, "
         "leituras_com_falha, orcamento_do_visor e custos_da_conta. A lista da administração é conector_ia.lista_da_administracao "
         "(/visor-maria/emails-administracao); a permissão de ler o CloudTrail e o EC2 está em infra/painel/governanca.tf."
     ),

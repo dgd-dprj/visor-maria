@@ -132,7 +132,8 @@ def para_a_url(guardado: Any, dia: date | None, agora: datetime, padrao: Escolha
     p = periodo.montar(escolha, data, agora, mes)
     if escolha == Escolha.INTERVALO:
         partes = {"de": p.primeiro_dia.isoformat(), "ate": p.ultimo_dia.isoformat()}
-    elif escolha == Escolha.MES:
+    elif escolha == Escolha.MES and not (padrao is Escolha.MES and not mes):
+        # A tela que abre no mês corrente (Acessos e mudanças, 11/12) não põe o padrão no endereço.
         partes = {"mes": f"{p.primeiro_dia:%Y-%m}"}
     elif escolha != padrao.value:
         partes = {"periodo": escolha}
