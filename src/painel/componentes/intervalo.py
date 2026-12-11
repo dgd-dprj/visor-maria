@@ -39,7 +39,6 @@ from painel.dados.fontes import DIAS_DO_REGISTRO
 from painel.dados.modelo import FUSO
 from painel.periodo import Escolha
 
-DIA = "intervalo-dia"
 ATALHO = "intervalo-atalho"
 TIRAR = "intervalo-tirar"
 # Domingo primeiro, como nos calendários do Brasil.
@@ -117,22 +116,6 @@ def intervalo(de: date, ate: date) -> dict[str, Any]:
     return valor(Escolha.INTERVALO, f"{inicio.isoformat()}{periodo.SEPARADOR}{fim.isoformat()}")
 
 
-def clicar(pendente: str | None, dia: str) -> tuple[dict[str, Any] | None, str | None]:
-    """O clique num dia: o primeiro marca o começo (fica pendente); o segundo fecha o
-    intervalo. Devolve (valor novo ou None, pendente)."""
-    try:
-        clicado = date.fromisoformat(dia)
-    except ValueError:
-        return None, pendente
-    if pendente is None:
-        return None, clicado.isoformat()
-    try:
-        comeco = date.fromisoformat(pendente)
-    except ValueError:
-        return None, clicado.isoformat()
-    return intervalo(comeco, clicado), None
-
-
 # ── O endereço da página ─────────────────────────────────────────────────────
 
 
@@ -179,6 +162,11 @@ def rotulo(p: periodo.Periodo) -> str:
     if p.escolha is Escolha.HOJE:
         return f"Hoje · {faixa}"
     return f"{len(p.dias)} {'dia' if len(p.dias) == 1 else 'dias'} · {faixa}"
+
+
+def _dados(**pares: str) -> dict[str, Any]:
+    """Atributos data-* (o navegador lê data-dia e data-filtro), como ria."""
+    return {f"data-{nome}": valor for nome, valor in pares.items()}
 
 
 def _mes_seguinte(mes: date, n: int = 1) -> date:
@@ -247,10 +235,9 @@ def _dia(
         dica = f"{nome}: {conta} {'conversa' if n == 1 else 'conversas'} da Maria{movimento}"
     return html.Button(
         [html.Span(str(d.day), className="intervalo-dia-numero"), html.Span(conta or "", className="intervalo-dia-conta", **aria(hidden="true"))],
-        id={"tipo": DIA, "filtro": filtro, "dia": d.isoformat()},
-        n_clicks=0,
         type="button",
         disabled=fora,
+        **_dados(dia=d.isoformat(), filtro=filtro),
         className=" ".join(classes),
         title=dica,
         **aria(label=dica, pressed="true" if "no-periodo" in classes else "false"),
@@ -403,6 +390,7 @@ def filtro_de_intervalo(id_: str, agora: datetime, inicial: dict[str, Any], calo
                 ],
                 id=f"{id_}-caixa",
                 className="intervalo-caixa",
+                **_dados(filtro=id_),
             ),
             html.P(id=f"{id_}-texto", className="periodo-texto", **aria(live="polite")),
         ],
@@ -479,11 +467,87 @@ def ligados(id_: str, guardado: Any, dia: filtro_de_dia.Filtro, agora: datetime,
 
 # ── Os callbacks ─────────────────────────────────────────────────────────────
 
+# A escolha dos dias, toda no navegador (11/12): o primeiro clique marca o começo na hora,
+# passar o mouse mostra o intervalo que vai ficar, o segundo clique grava o período no
+# dcc.Store (`set_props`), e só então o servidor relê os dados. Esc desfaz o primeiro
+# clique (ou fecha o quadro), e clicar fora fecha. Instalado uma vez por página.
+SELECAO_JS = """
+function (id) {
+  if (window.visorIntervalo) return window.dash_clientside.no_update;
+  window.visorIntervalo = true;
+  var PRIMEIRO = "PRIMEIRO_CLIQUE", SEGUNDO = "SEGUNDO_CLIQUE";
+  function gravar(id, valor) { window.dash_clientside.set_props(id, { data: valor }); }
+  function dias(caixa) { return caixa.querySelectorAll(".intervalo-dia[data-dia]"); }
+  function dica(caixa, texto) { var p = caixa.querySelector(".intervalo-dica"); if (p) p.textContent = texto; }
+  function previa(caixa, a, b) {
+    var de = a < b ? a : b, ate = a < b ? b : a;
+    dias(caixa).forEach(function (d) {
+      var x = d.dataset.dia, dentro = !!a && x >= de && x <= ate;
+      d.classList.toggle("previa", dentro);
+      d.classList.toggle("previa-inicio", dentro && x === de);
+      d.classList.toggle("previa-fim", dentro && x === ate);
+      d.classList.toggle("pendente", !!a && x === a);
+    });
+  }
+  function cancelar(caixa) {
+    if (!caixa.dataset.pendente) return false;
+    delete caixa.dataset.pendente;
+    caixa.classList.remove("selecionando");
+    previa(caixa, null, null);
+    dica(caixa, SEGUNDO);
+    gravar(caixa.dataset.filtro + "-pendente", null);
+    return true;
+  }
+  function fechar(caixa) { cancelar(caixa); caixa.removeAttribute("open"); }
+  document.addEventListener("click", function (ev) {
+    var dia = ev.target.closest(".intervalo-dia[data-dia]");
+    if (dia && !dia.disabled) {
+      var caixa = dia.closest(".intervalo-caixa"), x = dia.dataset.dia, a = caixa.dataset.pendente;
+      if (!a) {
+        caixa.dataset.pendente = x;
+        caixa.classList.add("selecionando");
+        previa(caixa, x, x);
+        dica(caixa, PRIMEIRO);
+        gravar(caixa.dataset.filtro + "-pendente", x);
+        return;
+      }
+      var de = a < x ? a : x, ate = a < x ? x : a;
+      delete caixa.dataset.pendente;
+      previa(caixa, de, ate);
+      dica(caixa, "");
+      gravar(caixa.dataset.filtro + "-pendente", null);
+      gravar(caixa.dataset.filtro, { escolha: "intervalo", data: de + "/" + ate, mes: null });
+      return;
+    }
+    if (ev.target.closest(".intervalo-atalho")) { var c = ev.target.closest(".intervalo-caixa"); if (c) cancelar(c); return; }
+    document.querySelectorAll(".intervalo-caixa[open]").forEach(function (caixa) { if (!caixa.contains(ev.target)) fechar(caixa); });
+  });
+  document.addEventListener("mouseover", function (ev) {
+    var dia = ev.target.closest(".intervalo-dia[data-dia]");
+    if (!dia || dia.disabled) return;
+    var caixa = dia.closest(".intervalo-caixa");
+    if (caixa && caixa.dataset.pendente) previa(caixa, caixa.dataset.pendente, dia.dataset.dia);
+  });
+  document.addEventListener("focusin", function (ev) {
+    var dia = ev.target.closest && ev.target.closest(".intervalo-dia[data-dia]");
+    if (!dia) return;
+    var caixa = dia.closest(".intervalo-caixa");
+    if (caixa && caixa.dataset.pendente) previa(caixa, caixa.dataset.pendente, dia.dataset.dia);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    document.querySelectorAll(".intervalo-caixa[open]").forEach(function (caixa) {
+      if (!cancelar(caixa)) { caixa.removeAttribute("open"); var b = caixa.querySelector("summary"); if (b) b.focus(); }
+    });
+  });
+  return window.dash_clientside.no_update;
+}
+""".replace("PRIMEIRO_CLIQUE", PRIMEIRO_CLIQUE).replace("SEGUNDO_CLIQUE", SEGUNDO_CLIQUE)
 # Fecha o quadro quando o período muda (o <details> abre e fecha no navegador).
 FECHAR_JS = """
 function (valor, id) {
   var caixa = document.getElementById(id + "-caixa");
-  if (caixa) caixa.removeAttribute("open");
+  if (caixa) { caixa.removeAttribute("open"); caixa.classList.remove("selecionando"); delete caixa.dataset.pendente; }
   return window.dash_clientside.no_update;
 }
 """
@@ -517,14 +581,12 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
         Output(id_, "data"),
         Output(f"{id_}-pendente", "data"),
         Output(armazem, "data", allow_duplicate=True),
-        Input({"tipo": DIA, "filtro": id_, "dia": ALL}, "n_clicks"),
         Input({"tipo": ATALHO, "filtro": id_, "valor": ALL}, "n_clicks"),
         Input({"tipo": TIRAR, "filtro": id_, "qual": ALL}, "n_clicks"),
-        State(f"{id_}-pendente", "data"),
         State(armazem, "data"),
         prevent_initial_call=True,
     )
-    def escolher(_dias: list[Any], _atalhos: list[Any], _tirar: list[Any], pendente: str | None, guardado: Any) -> tuple[Any, ...]:
+    def escolher(_atalhos: list[Any], _tirar: list[Any], guardado: Any) -> tuple[Any, ...]:
         gatilho = dash.ctx.triggered_id
         if not isinstance(gatilho, Mapping) or not (dash.ctx.triggered and dash.ctx.triggered[0].get("value")):
             # Um botão que acabou de entrar na tela (n_clicks 0).
@@ -535,9 +597,6 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
             if novo is None:
                 raise PreventUpdate
             return novo, None, no_update
-        if gatilho["tipo"] == DIA:
-            novo, marcado = clicar(pendente, gatilho["dia"])
-            return (novo if novo is not None else no_update), marcado, no_update
         qual = gatilho["qual"]
         f = filtro_de_dia.filtro(guardado)
         if qual == "periodo":
@@ -578,10 +637,10 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
         Output(f"{id_}-rotulo", "children"),
         Input(id_, "data"),
         Input(f"{id_}-visivel", "data"),
-        Input(f"{id_}-pendente", "data"),
         Input(f"{id_}-calor", "data"),
+        State(f"{id_}-pendente", "data"),
     )
-    def desenhar(guardado: Any, visivel: str | None, pendente: str | None, calor: Any) -> tuple[Any, str]:
+    def desenhar(guardado: Any, visivel: str | None, calor: Any, pendente: str | None) -> tuple[Any, str]:
         agora = datetime.now(FUSO)
         return miolo(id_, guardado, visivel, pendente, calor if isinstance(calor, Mapping) else None, agora), rotulo(montar(guardado, agora, padrao))
 
@@ -597,6 +656,7 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
         return etiquetas(id_, guardado, f, agora, padrao), para_a_url(guardado, f.dia, agora, padrao)
 
     # Os três só mexem no navegador; a saída é uma etiqueta vazia (`-feito`), que nunca muda.
+    clientside_callback(SELECAO_JS, Output(f"{id_}-feito", "dir"), Input(id_, "id"))
     clientside_callback(FECHAR_JS, Output(f"{id_}-feito", "title"), Input(id_, "data"), State(id_, "id"), prevent_initial_call=True)
     clientside_callback(ENDERECO_JS, Output(f"{id_}-feito", "className"), Input(f"{id_}-endereco", "data"), prevent_initial_call=True)
     clientside_callback(COPIAR_JS, Output(f"{id_}-feito", "lang"), Input(f"{id_}-copiar", "n_clicks"), State(id_, "id"), prevent_initial_call=True)

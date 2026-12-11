@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any
 
 from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo
@@ -26,12 +27,20 @@ def test_intervalo_nao_entra_no_filtro_antigo_nem_na_ferramenta_da_ia() -> None:
     assert "intervalo" not in ferramentas_ia.PERIODOS
 
 
-def test_dois_cliques_fecham_o_intervalo() -> None:
-    novo, pendente = intervalo.clicar(None, "2026-12-03")
-    assert novo is None and pendente == "2026-12-03"
-    novo, pendente = intervalo.clicar(pendente, "2026-12-01")
-    assert pendente is None
-    assert novo == intervalo.valor(Escolha.INTERVALO, "2026-12-01/2026-12-03")
+def test_dias_levam_a_data_para_o_navegador_escolher() -> None:
+    """A escolha dos dias é no navegador (SELECAO_JS): cada dia diz a data e o filtro, e o código grava no Store."""
+    botoes = [b for m in intervalo.miolo("x", intervalo.valor("7dias"), None, None, {}, AGORA) for b in _botoes(m)]
+    assert {b.to_plotly_json()["props"].get("data-dia") for b in botoes} >= {"2026-12-01", "2026-12-11"}
+    assert all(b.to_plotly_json()["props"].get("data-filtro") == "x" for b in botoes)
+    assert "set_props" in intervalo.SELECAO_JS and "Escape" in intervalo.SELECAO_JS and intervalo.PRIMEIRO_CLIQUE in intervalo.SELECAO_JS
+
+
+def _botoes(no: object) -> list[Any]:
+    if isinstance(no, list | tuple):
+        return [b for filho in no for b in _botoes(filho)]
+    achados = [no] if "intervalo-dia" in str(getattr(no, "className", "")).split() else []
+    filhos = getattr(no, "children", None)
+    return achados + (_botoes(filhos) if filhos is not None else [])
 
 
 def test_atalhos() -> None:

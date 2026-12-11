@@ -3452,6 +3452,14 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .intervalo-dia.ponta-inicio .intervalo-dia-numero, .intervalo-dia.ponta-fim .intervalo-dia-numero, .intervalo-dia.pendente .intervalo-dia-numero { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #1d2a24; font-weight: 800; }
 .intervalo-dia.sem-registro { color: #8a948d; font-weight: 400; }
 .intervalo-dia.sem-registro .intervalo-dia-numero { border: 1px dashed #c9cec5; }
+.intervalo-caixa.selecionando .intervalo-dia.no-periodo:not(.previa) { background: none; }
+.intervalo-caixa.selecionando .intervalo-dia.ponta-inicio:not(.pendente):not(.previa-inicio) .intervalo-dia-numero, .intervalo-caixa.selecionando .intervalo-dia.ponta-fim:not(.pendente):not(.previa-fim) .intervalo-dia-numero { box-shadow: none; font-weight: 600; }
+.intervalo-dia.previa { background: #f3f1dc; border-radius: 0; }
+.intervalo-dia.previa-inicio { border-radius: 12px 0 0 12px; }
+.intervalo-dia.previa-fim { border-radius: 0 12px 12px 0; }
+.intervalo-dia.previa-inicio.previa-fim { border-radius: 12px; }
+.intervalo-dia.previa-inicio .intervalo-dia-numero, .intervalo-dia.previa-fim .intervalo-dia-numero { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #1d2a24; font-weight: 800; }
+.intervalo-caixa.selecionando .intervalo-dica { color: #114e2f; font-weight: 700; }
 .intervalo-pe { width: 0; min-width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 10px; border-top: 1px solid #eceee8; }
 .intervalo-dica { flex: 1; margin: 0; font-size: 0.8rem; color: #55605a; }
 .intervalo-fuso { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.74rem; color: #55605a; }
