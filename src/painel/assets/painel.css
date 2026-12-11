@@ -3389,6 +3389,9 @@ span.sis-zona { cursor: default; }
   :root[data-menu="cheio"] .menu-fundo { display: block; position: fixed; inset: 0; background: var(--fundo-menu-aberto); z-index: 15; }
 }
 
+/* No celular vale o botão "Menu" de cima; recolher não se aplica. */
+@media (max-width: 599px) { .menu-recolher { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .menu-recolher .icone { transition: none; }
 }
