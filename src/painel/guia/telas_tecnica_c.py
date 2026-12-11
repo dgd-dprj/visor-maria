@@ -1278,36 +1278,67 @@ TODAS_AS_MUDANCAS = Tela(
     chave="/acessos/mudancas",
     nome="Todas as mudanças",
     onde_fica="Em Acessos e mudanças, o botão Todas as mudanças, ao lado do mês de O que mudou. A volta é o link Acessos e mudanças, no alto.",
-    em_uma_frase="Mostra tudo o que mudou em cada aplicação no mês, com quem fez e onde ficou registrado.",
+    em_uma_frase="Mostra tudo o que mudou em cada aplicação no período, com quem fez e onde ficou registrado.",
     para_quem="Só para a administração, como diz o alto da tela.",
-    quando_usar="Quando a mudança procurada não está entre as 8 mais recentes de Acessos e mudanças, ou para ver um mês inteiro.",
+    quando_usar="Quando a mudança procurada não está entre as 8 mais recentes de Acessos e mudanças, ou para ver um mês inteiro ou alguns dias.",
     quadros=(
         Quadro(
+            nome="PERÍODO E HORÁRIO",
+            mostra=("No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, como antes."),
+            como_ler=(
+                "O período escolhe os dias da tabela, mesmo entre dois meses. O horário vale para todos os dias do período, pela hora de cada "
+                "mudança (Brasília): das 14h às 16h mostra só o que mudou nessa faixa. As barras da régua contam as mudanças de cada hora. "
+                "O filtro da tabela mostra o que está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da "
+                "administração."
+            ),
+            de_onde="Das mesmas fontes da tabela, lidas mês a mês: o período lê os meses que toca e fica com os dias dele.",
+            por_dentro=(
+                "pages/todas_as_mudancas.py, meses_do_periodo(), nas_horas() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, "
+                "?mes= (o link antigo continua abrindo) e ?horas=."
+            ),
+        ),
+        Quadro(
             nome="Meses",
-            mostra="O mês anterior e o corrente, cada um com quantas mudanças houve e quem fez.",
-            como_ler="Clicar num mês escolhe aquele mês, como o calendário do alto. O mês escolhido fica em verde.",
+            mostra="O mês anterior e o corrente, cada um com quantas mudanças houve e quem fez, no mês inteiro e no dia todo.",
+            como_ler="Clicar num mês põe aquele mês no calendário do alto. O mês escolhido fica em verde.",
             de_onde="Do GitHub e do CloudTrail, como a tabela.",
         ),
         Quadro(
-            nome="Mudanças do mês",
+            nome="Mudanças do período",
             mostra="A tabela: dia, hora, aplicação, o que mudou, quem fez e onde ficou registrado (GitHub, CloudTrail ou GitHub Actions).",
             como_ler="Os botões de aplicação e de quem fez filtram a tabela. Nunca aparece o valor de segredo ou de parâmetro, só o nome.",
             de_onde="Dos pedidos que entraram na main no GitHub e das mudanças na conta da AWS pelo CloudTrail, que guarda 90 dias.",
-            por_dentro="componentes/mudancas.py, mudancas_de(): fonte.pedidos_do_mes(mês) e fonte.mudancas_na_conta(mês); o mês que passou fica guardado.",
+            por_dentro=(
+                "componentes/mudancas.py, mudancas_de(): fonte.pedidos_do_mes(mês) e fonte.mudancas_na_conta(mês) para cada mês do período; "
+                "o mês que passou fica guardado."
+            ),
         ),
     ),
     tarefas=(
-        Tarefa("Achar quem mudou uma permissão", ("Escolha o mês.", "Clique em Conta ou na aplicação, e procure na tabela.")),
+        Tarefa("Achar quem mudou uma permissão", ("Escolha o período no calendário do alto.", "Clique em Conta ou na aplicação, e procure na tabela.")),
         Tarefa("Ver só o que uma pessoa mudou", ("Clique no nome dela, em Quem fez.", "Para voltar, clique em Todos.")),
+        Tarefa(
+            "Ver o que mudou numa noite",
+            ("No alto, escolha os dias no calendário.", "Na régua de horas, escolha Noite ou arraste das 18h às 24h.", "A tabela mostra só essas mudanças."),
+        ),
     ),
     perguntas=(
-        Pergunta("Por que um mês antigo não mostra mudanças na conta?", "O CloudTrail guarda 90 dias. Os pedidos do GitHub continuam aparecendo."),
+        Pergunta(
+            "Por que um período antigo não mostra mudanças na conta?",
+            "O CloudTrail guarda 90 dias, e a tela avisa. Os pedidos do GitHub continuam aparecendo.",
+        ),
         Pergunta("Aparece a senha ou o token que mudou?", "Não. O CloudTrail não guarda o valor, e o Visor mostra só o nome do segredo ou do parâmetro."),
         Pergunta("O que quer dizer GitHub Actions em Onde?", "A mudança foi feita por uma rotina automática, como a renovação da credencial do Verde."),
     ),
     termos=("cloudtrail", "pull_request", "github_actions", "segredo", "parameter_store", "papel"),
-    cuidados=("Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",),
-    codigo="src/painel/pages/todas_as_mudancas.py (ler, filtradas, pessoas, _cartoes, _tabela, Escolha) e src/painel/componentes/mudancas.py.",
+    cuidados=(
+        "Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",
+        "Os cartões dos meses contam o mês inteiro, no dia todo: o período e o horário filtram só a tabela.",
+    ),
+    codigo=(
+        "src/painel/pages/todas_as_mudancas.py (ler, meses_do_periodo, filtradas, nas_horas, por_hora, pessoas, _cartoes, _tabela, _filtro, "
+        "atualizar, tirar, Escolha) e src/painel/componentes/mudancas.py."
+    ),
     apelidos=("todas as mudanças", "histórico de mudanças", "auditoria completa"),
 )
 
