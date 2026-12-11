@@ -56,7 +56,9 @@ from painel.dados.conversas import (
     ler_historico_de_conversas,
     ler_linha_do_tempo,
     origem_e_parte,
+    por_hora,
 )
+from painel.dados.conversas import no_periodo as conversas_no_periodo
 from painel.dados.modelo import FUSO, NOME_DO_AMBIENTE, Ambiente, Estado, Leitura, nome_do_fluxo
 
 dash.register_page(__name__, path="/conversas", name="Conversas", order=14, title="Conversas · Visor Maria")
@@ -197,23 +199,7 @@ def no_periodo(conversas: list[ConversaRecente], p: periodo.Periodo | None, faix
     """11/12: as conversas cuja última linha cai nos dias do período e, com a régua, nas horas dela."""
     if p is None and faixa is None:
         return conversas
-    escolhidas = []
-    for c in conversas:
-        fim = c.fim.astimezone(FUSO)
-        if p is not None and not p.primeiro_dia <= fim.date() <= p.ultimo_dia:
-            continue
-        if faixa is not None and not faixa[0] <= fim.hour < faixa[1]:
-            continue
-        escolhidas.append(c)
-    return escolhidas
-
-
-def por_hora(conversas: list[ConversaRecente]) -> list[int]:
-    """Quantas conversas terminaram em cada hora do dia, para as barras da régua."""
-    horas = [0] * 24
-    for c in conversas:
-        horas[c.fim.astimezone(FUSO).hour] += 1
-    return horas
+    return conversas_no_periodo(conversas, p.primeiro_dia if p else None, p.ultimo_dia if p else None, faixa)
 
 
 def nome_do_periodo(p: periodo.Periodo | None, faixa: tuple[int, int] | None) -> str:

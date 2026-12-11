@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 
 from painel.dados import fonte_simulada_ligada, fontes
@@ -477,6 +477,27 @@ def ler_historico_de_conversas(
     return leitura
 
 
+def no_periodo(conversas: list[ConversaRecente], primeiro: date | None, ultimo: date | None, faixa: tuple[int, int] | None = None) -> list[ConversaRecente]:
+    """11/12: as conversas cuja última linha cai entre os dois dias (inclusive) e, com a régua, nas horas dela."""
+    escolhidas = []
+    for c in conversas:
+        fim = c.fim.astimezone(FUSO)
+        if primeiro is not None and ultimo is not None and not primeiro <= fim.date() <= ultimo:
+            continue
+        if faixa is not None and not faixa[0] <= fim.hour < faixa[1]:
+            continue
+        escolhidas.append(c)
+    return escolhidas
+
+
+def por_hora(conversas: list[ConversaRecente]) -> list[int]:
+    """Quantas conversas terminaram em cada hora do dia, para as barras da régua."""
+    horas = [0] * 24
+    for c in conversas:
+        horas[c.fim.astimezone(FUSO).hour] += 1
+    return horas
+
+
 def conversa_da_lista(chat_id: str, ambiente: Ambiente) -> ConversaRecente | None:
     """#88: a linha da lista guardada (chatId, horas, fluxo), para a conversa da produção, que não tem texto."""
     guardado = _HISTORICO_GUARDADO[1].valor if _HISTORICO_GUARDADO is not None else None
@@ -504,22 +525,32 @@ def juntar_partes(por_parte: list[list[MensagemDaConversa]]) -> list[MensagemDaC
 # (sentimento_nao_classificou e sentimento_saida_invalida); o rótulo bom vai para o banco, e a tela o lê pela API.
 CONSULTA_DO_TOM = "filter evento like /^sentimento_/ | stats count(*) as n by evento"
 EVENTOS_DO_TOM = {"sentimento_nao_classificou": "não classificou (falha ou prazo)", "sentimento_saida_invalida": "saída fora do formato"}
-_EVENTOS_GUARDADOS: tuple[float, Leitura[dict[str, int]]] | None = None
+_EVENTOS_GUARDADOS: dict[tuple[Any, ...], tuple[float, Leitura[dict[str, int]]]] = {}
 
 
-def ler_eventos_do_tom(consultar: Callable[[datetime, datetime, str], list[dict[str, str]]] | None = None) -> Leitura[dict[str, int]]:
-    """As falhas do classificador da Maria nos logs do release, nos últimos dias, por evento. 5 minutos na memória."""
-    global _EVENTOS_GUARDADOS
+def ler_eventos_do_tom(
+    consultar: Callable[[datetime, datetime, str], list[dict[str, str]]] | None = None,
+    inicio: datetime | None = None,
+    fim: datetime | None = None,
+    faixa: tuple[int, int] | None = None,
+) -> Leitura[dict[str, int]]:
+    """As falhas do classificador da Maria nos logs do release, por evento: nos últimos dias ou, desde 11/12, entre
+    `inicio` e `fim` e só nas horas da `faixa` (hora de Brasília). 5 minutos na memória."""
     agora = datetime.now(FUSO)
     fonte = fontes.fonte_eventos_do_tom()
     if fonte_simulada_ligada():
         return Leitura({"sentimento_nao_classificou": 0, "sentimento_saida_invalida": 0}, Estado.OK, fonte, agora)
+    inicio = inicio or agora - timedelta(days=fontes.DIAS_DAS_CONVERSAS)
+    fim = min(fim or agora, agora)
+    chave = (inicio.isoformat(timespec="minutes"), fim.isoformat(timespec="minutes") if fim < agora - timedelta(minutes=5) else "agora", faixa)
     with _TRAVA:
-        if consultar is None and _EVENTOS_GUARDADOS is not None and time.monotonic() - _EVENTOS_GUARDADOS[0] < 300:
-            return _EVENTOS_GUARDADOS[1]
+        guardado = _EVENTOS_GUARDADOS.get(chave)
+        if consultar is None and guardado is not None and time.monotonic() - guardado[0] < 300:
+            return guardado[1]
+    consulta = f"filter evento like /^sentimento_/{fontes.filtro_da_faixa_no_logs(faixa)} | stats count(*) as n by evento"
     try:
         chamar = consultar or _consultar_os_logs_do_release
-        linhas = chamar(agora - timedelta(days=fontes.DIAS_DAS_CONVERSAS), agora, CONSULTA_DO_TOM)
+        linhas = chamar(inicio, max(fim, inicio), consulta)
     except Exception as erro:  # noqa: BLE001
         registro.warning("Análise do tom: não li os eventos do classificador (%s)", type(erro).__name__)
         return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs do release não responderam agora.")
@@ -529,7 +560,7 @@ def ler_eventos_do_tom(consultar: Callable[[datetime, datetime, str], list[dict[
             contagem[linha["evento"]] = int(float(linha.get("n") or 0))
     leitura = Leitura(contagem, Estado.OK, fonte, agora)
     with _TRAVA:
-        _EVENTOS_GUARDADOS = (time.monotonic(), leitura)
+        _EVENTOS_GUARDADOS[chave] = (time.monotonic(), leitura)
     return leitura
 
 

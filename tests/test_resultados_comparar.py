@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+from painel.componentes.conversas import anterior, variacao
 from painel.dados.modelo import FUSO
 from painel.pages import resultados as r
 
@@ -15,25 +16,25 @@ def _dias(de: date, n: int) -> list[date]:
 
 
 def test_periodo_anterior_e_o_mesmo_numero_de_dias_logo_antes() -> None:
-    assert r.anterior(_dias(date(2026, 12, 5), 7), AGORA) == _dias(date(2026, 11, 28), 7)
-    assert r.anterior([date(2026, 12, 10)], AGORA) == [date(2026, 12, 9)]
+    assert anterior(_dias(date(2026, 12, 5), 7), AGORA) == _dias(date(2026, 11, 28), 7)
+    assert anterior([date(2026, 12, 10)], AGORA) == [date(2026, 12, 9)]
 
 
 def test_sem_comparacao_quando_o_anterior_sai_do_registro() -> None:
     # 30 dias: o anterior teria 30 dias antes do registro.
-    assert r.anterior(_dias(date(2026, 11, 12), 30), AGORA) is None
+    assert anterior(_dias(date(2026, 11, 12), 30), AGORA) is None
     # 15 dias cabem; 16 não.
-    assert r.anterior(_dias(date(2026, 11, 27), 15), AGORA) is not None
-    assert r.anterior(_dias(date(2026, 11, 26), 16), AGORA) is None
-    assert r.anterior([], AGORA) is None
+    assert anterior(_dias(date(2026, 11, 27), 15), AGORA) is not None
+    assert anterior(_dias(date(2026, 11, 26), 16), AGORA) is None
+    assert anterior([], AGORA) is None
 
 
 def test_variacao_em_quantidade_e_em_pontos() -> None:
-    assert r.variacao(112, 100, False, None) == ("▲ 12%", "suave")
-    assert r.variacao(40, 43, True, True) == ("▼ 3 p.p.", "ruim")
-    assert r.variacao(45, 40, True, True) == ("▲ 5 p.p.", "bom")
-    assert r.variacao(5, 0, False, None) == ("▲ novo", "suave")
-    assert r.variacao(7, 7, True, True) == ("= igual", "suave")
+    assert variacao(112, 100, False, None) == ("▲ 12%", "suave")
+    assert variacao(40, 43, True, True) == ("▼ 3 p.p.", "ruim")
+    assert variacao(45, 40, True, True) == ("▲ 5 p.p.", "bom")
+    assert variacao(5, 0, False, None) == ("▲ novo", "suave")
+    assert variacao(7, 7, True, True) == ("= igual", "suave")
 
 
 def test_comparar_liga_e_desliga_e_limpar_tira() -> None:

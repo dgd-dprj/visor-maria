@@ -10,6 +10,7 @@ import pytest
 
 from painel import periodo
 from painel.dados import conversas as dados_das_conversas
+from painel.dados import fontes
 from painel.dados.conversas import (
     ConversaRecente,
     PassoDoCaso,
@@ -18,6 +19,7 @@ from painel.dados.conversas import (
     consulta_do_caso,
     ler_linha_do_tempo,
     passos_das_linhas,
+    por_hora,
 )
 from painel.dados.modelo import FUSO, Ambiente, Estado, Leitura
 from painel.pages import conversas
@@ -121,7 +123,7 @@ def test_a_lista_filtra_pelo_periodo_e_pelo_horario() -> None:
     assert {c.fim.day for c in conversas.no_periodo(lista, sete)} == {9, 10, 11}
     assert [(c.fim.day, c.fim.hour) for c in conversas.no_periodo(lista, sete, (14, 16))] == [(9, 14), (10, 14), (11, 14)]
     assert conversas.no_periodo(lista, None) == lista
-    assert conversas.por_hora(lista)[14] == 4 and conversas.por_hora(lista)[9] == 4 and sum(conversas.por_hora(lista)) == 8
+    assert por_hora(lista)[14] == 4 and por_hora(lista)[9] == 4 and sum(por_hora(lista)) == 8
     assert conversas.nome_do_periodo(periodo.montar("30dias", None, agora), None) == "últimos 30 dias"
     assert conversas.nome_do_periodo(sete, (14, 16)) == "7 dias · 05/12 a 11/12, das 14h às 16h"
     antigo = periodo.montar("intervalo", "2026-10-01/2026-10-05", agora)
@@ -130,7 +132,7 @@ def test_a_lista_filtra_pelo_periodo_e_pelo_horario() -> None:
 
 def test_a_lista_diz_quando_o_periodo_nao_tem_conversa() -> None:
     agora = datetime.now(FUSO)
-    lida = Leitura([_conversa(agora - timedelta(days=2))], Estado.OK, dados_das_conversas.fontes.fonte_historico_de_conversas(), agora)
+    lida = Leitura([_conversa(agora - timedelta(days=2))], Estado.OK, fontes.fonte_historico_de_conversas(), agora)
     hoje = periodo.montar("hoje", None, agora)
     texto = " ".join(_textos(conversas._lista(lida, "", "", agora, p=hoje)))
     assert "Nenhuma conversa no release neste período." in texto
@@ -156,7 +158,7 @@ def test_o_endereco_abre_a_lista_filtrada() -> None:
 
 def _passos() -> Leitura[list[PassoDoCaso]]:
     agora = datetime(2026, 12, 10, 17, 30, tzinfo=FUSO)
-    return Leitura(dados_das_conversas.passos_simulados(agora), Estado.OK, dados_das_conversas.fontes.fonte_linha_do_tempo(), agora)
+    return Leitura(dados_das_conversas.passos_simulados(agora), Estado.OK, fontes.fonte_linha_do_tempo(), agora)
 
 
 def test_a_linha_do_tempo_mostra_cada_passo_com_hora_minuto_e_segundo() -> None:
@@ -181,7 +183,7 @@ def test_a_conversa_tem_o_modo_linha_do_tempo_e_o_codigo() -> None:
     assert ("linha", "Linha do tempo") in conversas.MODOS
     agora = datetime.now(FUSO)
     mensagens = dados_das_conversas.conversa_simulada("simulado01", agora)
-    lida = Leitura(mensagens, Estado.OK, dados_das_conversas.fontes.fonte_conversa(), agora)
+    lida = Leitura(mensagens, Estado.OK, fontes.fonte_conversa(), agora)
     texto = " ".join(_textos(conversas._conversa("simulado01", lida, conversas.LINHA, None, "K7F2Q", _passos())))
     assert "Código do caso" in texto and "K7F2Q" in texto and "Linha do tempo do caso" in texto
     baloes = " ".join(_textos(conversas._conversa("simulado01", lida, conversas.BALOES, None, "K7F2Q", None)))
@@ -203,7 +205,7 @@ def test_tirar_volta_o_periodo_e_o_horario(monkeypatch: pytest.MonkeyPatch) -> N
 
     resultados: dict[str, Any] = {}
     for v in ("periodo", "horas", "tudo"):
-        monkeypatch.setattr(conversas.dash, "ctx", Ctx(v))
+        monkeypatch.setattr(dash, "ctx", Ctx(v))
         resultados[v] = conversas.tirar([1])
     assert resultados["periodo"][0] == {"escolha": "30dias", "data": None, "mes": None} or resultados["periodo"][0]["escolha"] == "30dias"
     assert resultados["periodo"][1] is dash.no_update

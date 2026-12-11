@@ -3572,6 +3572,8 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 @media (min-width: 600px) and (max-width: 1099px) {
   .flx-topo .intervalo-caixa { position: static; }
   .flx-topo .intervalo-caixa .intervalo-painel, .flx-topo .regua-caixa .intervalo-painel { left: auto; right: 0; }
+  /* Quando a trilha é longa e os filtros descem de linha, eles continuam à direita: o quadro aberto cabe na tela (Análise do tom, 768). */
+  .flx-topo > .flx-filtros { margin-left: auto; }
 }
 @media (max-width: 599px) {
   .flx-mapa-grade { grid-template-columns: 56px repeat(24, minmax(11px, 1fr)); }

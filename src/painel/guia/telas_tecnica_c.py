@@ -944,7 +944,7 @@ CONVERSAS = Tela(
                 "está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da administração."
             ),
             de_onde="Da mesma lista das conversas: filtrar não faz consulta nova.",
-            por_dentro="pages/conversas.py, no_periodo() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=.",
+            por_dentro="dados/conversas.py, no_periodo() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=.",
         ),
         Quadro(
             nome="Conversas recentes",
@@ -1082,22 +1082,46 @@ ANALISE_DO_TOM = Tela(
     ),
     quadros=(
         Quadro(
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre nos últimos 7 dias; "
+                "os logs guardam 30."
+            ),
+            como_ler=(
+                "O período e o horário escolhem as conversas da rodada pela última linha de cada uma: das 14h às 16h pega as conversas que "
+                "terminaram nessa faixa, em qualquer dia do período. As barras da régua contam as conversas do release de cada hora. O filtro "
+                "da rodada mostra o que está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da administração."
+            ),
+            de_onde="Da mesma lista das conversas de Conversas: filtrar não faz consulta nova.",
+            por_dentro=(
+                "pages/analise_do_tom.py, conversas_do_periodo() e _filtro(); dados/conversas.py, no_periodo() e por_hora(). O endereço guarda "
+                "?periodo=, ?de=&ate=, ?mes= e ?horas=."
+            ),
+        ),
+        Quadro(
             nome="O que a Maria já fez",
-            mostra="Quantas mensagens lidas têm tom gravado pela Maria e quantas vezes o classificador dela falhou ou respondeu fora do formato.",
+            mostra=(
+                "Quantas mensagens lidas têm tom gravado pela Maria e quantas vezes o classificador dela falhou ou respondeu fora do formato, "
+                "no período e no horário escolhidos."
+            ),
             como_ler="Sem tom gravado, a classificação da Maria está desligada no release (CLASSIFICAR_TOM); a tela avisa.",
             de_onde="Da API do release (o tom gravado em cada mensagem) e dos logs do release (as falhas).",
-            por_dentro="dados/conversas.py, ler_eventos_do_tom(): eventos sentimento_nao_classificou e sentimento_saida_invalida, 7 dias.",
+            por_dentro=(
+                "dados/conversas.py, ler_eventos_do_tom(início, fim, faixa): eventos sentimento_nao_classificou e sentimento_saida_invalida; "
+                "a contagem de cada período fica 1 minuto na memória."
+            ),
         ),
         Quadro(
             nome="Rodar nas conversas do release",
             mostra=(
-                "O classificador passa por cada conversa recente e a tela cresce enquanto ele lê: a barra de progresso, os números, o "
-                "gráfico da emoção, o do risco agora, a tabela por fluxo e a tabela por conversa, com o rótulo de cada mensagem em ordem."
+                "O classificador passa por cada conversa do release no período, até 30, das mais recentes, e a tela cresce enquanto ele lê: "
+                "a barra de progresso, os números, o gráfico da emoção, o do risco agora, a tabela por fluxo e a tabela por conversa, com o "
+                "rótulo de cada mensagem em ordem. O botão diz quantas conversas vai ler; a análise diz de que período foi a rodada."
             ),
             como_ler=(
                 "Na tabela por conversa, cada rótulo é a resposta do modelo: a emoção (medo, culpa, tristeza, angústia, raiva, confusão, "
                 "neutra, alívio ou alegria), o tom de 1 (muito mal) a 5 (muito bem) e o risco agora (0 ou 1). ? é saída fora do formato; x, "
-                "sem resposta."
+                "sem resposta. A coluna Caso traz o código do caso, o mesmo das fichas de Conversas, para citar a conversa sem o chatId."
             ),
             de_onde="Da API do release (as conversas) e do Bedrock em São Paulo (o classificador). Nada é gravado; o resultado fica na aba.",
             por_dentro="pages/analise_do_tom.py: ler_uma() por conversa, 3 por volta de 2,5 s; o navegador guarda só os rótulos.",
@@ -1110,7 +1134,10 @@ ANALISE_DO_TOM = Tela(
         ),
     ),
     tarefas=(
-        Tarefa("Ver como o classificador lê as conversas", ("Clique em Rodar nas conversas recentes.", "Acompanhe os gráficos e as tabelas crescendo.")),
+        Tarefa(
+            "Ver como o classificador lê as conversas",
+            ("No alto, escolha o período e, se quiser, o horário.", "Clique em Rodar.", "Acompanhe os gráficos e as tabelas crescendo."),
+        ),
         Tarefa("Testar uma frase", ("Escreva a frase no chat de teste, ou clique num exemplo.", "Clique em Enviar e veja o rótulo.")),
         Tarefa("Parar a leitura", ("Clique em Parar. O que já foi lido continua na tela.",)),
     ),
@@ -1118,6 +1145,14 @@ ANALISE_DO_TOM = Tela(
         Pergunta("Quanto custa rodar?", "Cerca de 230 tokens por mensagem no Bedrock: centavos de dólar por mil mensagens."),
         Pergunta("O resultado fica guardado?", "Só na aba do navegador, até fechar a aba. O Visor não grava; o log guarda quem rodou e em qual conversa."),
         Pergunta("Por que é igual ao que a Maria faria?", "É o mesmo prompt, o mesmo modelo e os mesmos cuidados do classificador da Maria (#649)."),
+        Pergunta(
+            "Por que o período tem mais conversas do que a rodada lê?",
+            "A rodada lê no máximo 30, das mais recentes, para o custo e o tempo ficarem pequenos. Para ler outras, escolha um período menor.",
+        ),
+        Pergunta(
+            "Por que um período antigo aparece vazio?",
+            "As conversas e as falhas vêm dos logs, que guardam 30 dias. O filtro da rodada avisa quando o período começa antes disso.",
+        ),
     ),
     termos=("tom_da_ia", "modelo_de_ia", "bedrock", "release", "conversa", "log"),
     cuidados=(
@@ -1126,9 +1161,9 @@ ANALISE_DO_TOM = Tela(
     ),
     codigo=(
         "src/painel/pages/analise_do_tom.py (ler_uma, totais, por_fluxo, analise, chat_de_teste, grafico_de_barras, comecar_ou_parar, "
-        "ler_a_proxima, simular) e src/painel/dados/classificador.py."
+        "ler_a_proxima, simular, conversas_do_periodo, texto_do_botao, _filtro, tirar, atualizar_o_periodo) e src/painel/dados/classificador.py."
     ),
-    apelidos=("análise de sentimento", "sentimento", "simulador", "chat de teste", "classificador"),
+    apelidos=("análise de sentimento", "sentimento", "simulador", "chat de teste", "classificador", "rodada", "código do caso"),
 )
 
 # ── Todas as mudanças ────────────────────────────────────────────────────────
