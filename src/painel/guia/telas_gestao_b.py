@@ -61,7 +61,7 @@ DESEMPENHO = Tela(
                 "período. Muda os indicadores, o gráfico de 30 dias, os motivos e o funil; as regras do atendimento olham sempre o dia todo, "
                 "e a faixa vermelha do 401 do Verde também. As barras são só para orientar: o número de cada hora aparece ao passar o mouse."
             ),
-            de_onde="A mesma leitura hora a hora dos logs de produção: as conversas contam na hora em que começaram; os motivos e o Verde, na hora em que aconteceram.",
+            de_onde="A mesma leitura hora a hora dos logs de produção: as conversas e os motivos contam na hora em que a conversa começou; o Verde, na hora em que aconteceu.",
             por_dentro=(
                 "componentes/regua.py (filtro_de_horas, miolo, REGUA_JS no navegador) e conversas.so_nas_horas, faixa_de_horas e "
                 "por_hora_do_dia. O valor fica no dcc.Store desemp-horas como '14-16' (a hora do fim fora) ou None."
@@ -94,7 +94,9 @@ DESEMPENHO = Tela(
             ),
             como_ler=(
                 "Os cartões contam só o fluxo escolhido no quadro de 30 dias (a tela abre em Pessoa presa), menos o do Verde. Todos dizem "
-                "'meta a definir': ainda não há meta, por isso o topo diz '0 com meta'."
+                "'meta a definir': ainda não há meta, por isso o topo diz '0 com meta'. Conversas, Verde e maior motivo olham o último dia; "
+                "com um horário que hoje ainda não começou (Noite às 15h), olham o dia anterior do período, e com o período só de hoje "
+                "dizem 'ainda não'."
             ),
             de_onde=(
                 "Dos logs de produção no CloudWatch, contados hora a hora pelo Logs Insights: os eventos de conversa criada, resposta "
@@ -148,7 +150,7 @@ DESEMPENHO = Tela(
             nome="MAIOR MOTIVO DO ATEND. HUMANO",
             mostra="O motivo de atendimento humano mais comum no último dia do recorte, com a parte dele nos encaminhamentos do dia.",
             como_ler="Mostra para onde olhar primeiro. 'Nenhum' quer dizer que nenhuma conversa foi para o atendimento humano no dia.",
-            de_onde="Dos motivos (motivoHandoff) dos atendimentos finalizados, no dia em que terminaram.",
+            de_onde="Dos motivos (motivoHandoff) dos atendimentos finalizados, no dia em que a conversa começou, como o cartão de atendimento humano.",
             por_dentro="motivos_por_dia(valor, fluxo).most_common(1); nome pelo NOME_DO_DESENHO ou nome_do_desfecho.",
         ),
         Quadro(

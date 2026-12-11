@@ -453,7 +453,7 @@ POR_APLICACAO = Tela(
                 "O primeiro cartão é onde há mais a ganhar. Clicar num cartão faz o calendário e os gráficos de hora mostrarem só aquele motivo. "
                 "Sem motivo, o cartão vazio diz por quê."
             ),
-            de_onde="Dos logs de produção: o motivo registrado quando a conversa vai para o atendimento humano, na hora em que terminou.",
+            de_onde="Dos logs de produção: o motivo registrado quando a conversa vai para o atendimento humano, contado na hora em que a conversa começou (desde 11/12), como o atendimento humano.",
             por_dentro="_maiores_motivos: motivos.most_common(3) de _motivos(valor, escolha, recorte); nomes em NOME_DO_CARTAO, cores em COR_DO_CARTAO.",
         ),
         Quadro(
@@ -668,7 +668,7 @@ RESULTADOS = Tela(
                 "O motivo do topo é o que mais pesa. Clicar num motivo filtra a tela: a Semana a semana passa a mostrar os casos dele em cada trecho "
                 "e o gráfico do 401 mostra quanto ele pesou."
             ),
-            de_onde="Dos logs de produção: o motivo registrado no fim da conversa que vai para o atendimento humano, no dia em que terminou.",
+            de_onde="Dos logs de produção: o motivo registrado no fim da conversa que vai para o atendimento humano, contado no dia em que a conversa começou (desde 11/12): o total bate com o atendimento humano dos fluxos.",
             por_dentro="_motivos: conversas.somar_motivos(conversas.motivos_por_dia(valor, fluxo), dias); nomes e cores em conversas.MOTIVOS_DO_DESENHO.",
         ),
         Quadro(

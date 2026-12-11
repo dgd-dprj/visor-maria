@@ -1,8 +1,8 @@
 """As contas das conversas da Maria por dia, para as telas da Gestão do layout novo.
 
 Tudo sai da leitura hora a hora (dados.maria_por_hora, só contagens). Cada conversa conta
-no dia em que começou; os motivos do atendimento humano e o Verde, no dia em que
-aconteceram. As telas Desempenho do atendimento e Resultados usam as mesmas contas, para
+no dia (e na hora) em que começou, e o motivo do atendimento humano também (11/12); o Verde,
+no dia em que aconteceu. As telas Desempenho do atendimento e Resultados usam as mesmas contas, para
 os números delas baterem.
 """
 

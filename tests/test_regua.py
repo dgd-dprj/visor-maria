@@ -155,3 +155,17 @@ def test_periodo_e_horas_sincronizados_as_partes_somam_o_todo(cenario: str) -> N
             assert dict(soma) == todo, (escolha, partes[0])
         dados = t["ler"](escolha, data, None)
         assert sum(t["_volume"](dados, t["Escolha"]())) == todo["conversas"]
+
+
+def test_cartoes_de_um_dia_com_faixa_que_hoje_ainda_nao_chegou() -> None:
+    """Item 2 da sincronia (11/12): Noite às 15h olha ontem; com só hoje no recorte, diz que não chegou."""
+    ultimo_dia = _tela()["ultimo_dia"]
+    agora = datetime(2026, 12, 11, 15, 10, tzinfo=FUSO)
+    hoje, ontem = date(2026, 12, 11), date(2026, 12, 10)
+    sete = [date(2026, 12, 5 + k) for k in range(7)]
+    assert ultimo_dia(sete, agora, (18, 24)) == (ontem, False)
+    assert ultimo_dia(sete, agora, (14, 16)) == (hoje, False)  # já começou: hoje, mesmo pela metade
+    assert ultimo_dia(sete, agora, (15, 16)) == (hoje, False)
+    assert ultimo_dia(sete, agora, None) == (hoje, False)
+    assert ultimo_dia([hoje], agora, (18, 24)) == (hoje, True)
+    assert ultimo_dia([ontem], agora, (18, 24)) == (ontem, False)

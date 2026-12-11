@@ -278,9 +278,19 @@ CONVERSAS_POR_HORA = (
     " | stats count(*) as comecaram, sum(fim) as terminaram, sum(hum) as humano, sum(sem) as sem_resposta, sum(par) as pararam,"
     " sum(par2) as pararam_ate2, sum(par4) as pararam_ate4 by datefloor(tl, 1h) as hora, fluxoId"
 )
+# Os motivos do atendimento humano na hora em que a conversa começou (11/12), como o atendimento
+# humano de CONVERSAS_POR_HORA: a mesma conversa (chatId) com o mesmo filtro (f > 0 e e > 0), e o
+# motivo do último encaminhamento. Antes contava na hora em que terminou, e com a régua de horas os
+# motivos e o cartão de atendimento humano não batiam (noite +9%, meia-noite -18%). Conferido na
+# AWS em 11/12: a soma dá o atendimento humano, hora a hora, e toda conversa sai com motivo.
 MOTIVOS_POR_HORA = (
-    'filter evento = "atendimento_finalizado" and ispresent(motivoHandoff)'
-    " | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1h) as hora, fluxoId, motivoHandoff"
+    'filter evento in ["atendimento_criado", "resposta_recebida", "atendimento_finalizado"]'
+    ' | fields (evento = "atendimento_criado") as cri, (evento = "atendimento_finalizado") as fin,'
+    ' (evento = "atendimento_finalizado" and ispresent(motivoHandoff)) as enc'
+    " | stats sum(cri) as c, sum(fin) as f, sum(enc) as e, min(@timestamp) as t, latest(motivoHandoff) as motivo by fluxoId, chatId"
+    " | filter c > 0 and f > 0 and e > 0"
+    " | fields fromMillis(t - 10800000) as tl"
+    " | stats count(*) as n by datefloor(tl, 1h) as hora, fluxoId, motivo"
 )
 VERDE_POR_HORA = (
     'filter evento = "verde_chamada"'
@@ -1874,7 +1884,7 @@ class FonteReal:
 
     def maria_por_hora(self, ambiente: Ambiente) -> Leitura[MariaPorHora]:
         """Os 30 dias da Maria hora a hora (tela Por aplicação), em três consultas ao mesmo tempo:
-        as conversas pela hora em que começaram, os motivos e o Verde pela hora em que aconteceram."""
+        as conversas e os motivos pela hora em que a conversa começou, e o Verde pela hora em que aconteceu."""
 
         def gerar(agora: datetime) -> MariaPorHora | None:
             inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
@@ -1901,7 +1911,7 @@ class FonteReal:
             if not horas:
                 return None
             por_motivo = tuple(
-                ContagemNaHora(_hora_no_fuso(linha["hora"]), linha.get("motivoHandoff", ""), _inteiro(linha, "n"), linha.get("fluxoId", ""))
+                ContagemNaHora(_hora_no_fuso(linha["hora"]), linha.get("motivo", ""), _inteiro(linha, "n"), linha.get("fluxoId", ""))
                 for linha in motivos
                 if linha.get("hora")
             )

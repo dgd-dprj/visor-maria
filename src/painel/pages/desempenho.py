@@ -590,6 +590,18 @@ def _cartao(
     )
 
 
+def ultimo_dia(dias: list[date], agora: datetime, faixa: tuple[int, int] | None) -> tuple[date, bool]:
+    """O dia dos três cartões de um dia só (conversas, Verde e maior motivo): o último do recorte.
+    Com uma faixa de horas que hoje ainda não começou (Noite às 15h), o dia anterior do recorte,
+    para o cartão não dizer "nenhuma" só porque a hora não chegou (11/12). Se o recorte é só hoje,
+    (hoje, True): a faixa de hoje ainda não chegou."""
+    hoje = agora.astimezone(FUSO).date()
+    dia = dias[-1] if dias else hoje
+    if faixa is None or dia != hoje or agora.astimezone(FUSO).hour >= faixa[0]:
+        return dia, False
+    return (dias[-2], False) if len(dias) > 1 else (dia, True)
+
+
 def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Section:
     """Os seis indicadores do canvas: as conversas, o Verde e o maior motivo no último dia do
     recorte; concluídas, atendimento humano e paradas no recorte inteiro."""
@@ -603,8 +615,10 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
         quanto += f", {regua.rotulo(dados.horas_do_dia)}"
     t = _somar(por_dia, dias)
     leitura = [dados.horas]
-    dia = dias[-1] if dias else dados.agora.date()
+    faixa = dados.horas_do_dia
+    dia, ainda_nao = ultimo_dia(dias, dados.agora, faixa)
     no_dia = "hoje" if dia == dados.agora.date() else f"em {dia:%d/%m}"
+    nao_chegou = f"hoje ainda não chegou às {faixa[0]}h" if faixa else ""
     cartoes: list[Any] = []
 
     recorde_dia = max(trinta, key=lambda d: por_dia.get(d, Dia()).comecaram)
@@ -613,14 +627,14 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
     cartoes.append(
         _cartao(
             f"CONVERSAS EM {dia:%d/%m}",
-            numero(n_dia),
-            "conversas que começaram no dia",
-            "bom",
+            "ainda não" if ainda_nao else numero(n_dia),
+            nao_chegou if ainda_nao else "conversas que começaram no dia" + (f", {regua.rotulo(faixa)}" if faixa else ""),
+            "suave" if ainda_nao else "bom",
             [float(por_dia.get(d, Dia()).comecaram) for d in trinta],
             leitura,
             dados.agora,
-            barra=f"{_pc(n_dia, recorde)}% do recorde: {numero(recorde)} em {recorde_dia:%d/%m}" if recorde else "",
-            barra_parte=n_dia / recorde if recorde else 0.0,
+            barra=f"{_pc(n_dia, recorde)}% do recorde: {numero(recorde)} em {recorde_dia:%d/%m}" if recorde and not ainda_nao else "",
+            barra_parte=n_dia / recorde if recorde and not ainda_nao else None,
         )
     )
 
@@ -666,9 +680,13 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
     cartoes.append(
         _cartao(
             "VERDE ACEITOU A CONSULTA",
-            numero(v["aceitas"]) if total_verde else "nenhuma",
-            f"de {numero(total_verde)} consultas {no_dia} · {numero(total_verde - v['aceitas'])} com erro" if total_verde else f"consulta {no_dia}",
-            "bom" if aceitas >= VERDE_NORMAL or not total_verde else "atencao",
+            "ainda não" if ainda_nao else numero(v["aceitas"]) if total_verde else "nenhuma",
+            nao_chegou
+            if ainda_nao
+            else f"de {numero(total_verde)} consultas {no_dia} · {numero(total_verde - v['aceitas'])} com erro"
+            if total_verde
+            else f"consulta {no_dia}",
+            "suave" if ainda_nao else "bom" if aceitas >= VERDE_NORMAL or not total_verde else "atencao",
             [_pc(verde.get(d, Counter())["aceitas"], sum(verde.get(d, Counter()).values())) for d in trinta],
             leitura,
             dados.agora,
@@ -696,7 +714,17 @@ def _indicadores(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html
             )
         )
     else:
-        cartoes.append(_cartao("MAIOR MOTIVO DO ATEND. HUMANO", "nenhum", f"encaminhamento {no_dia}", "suave", [0.0] * len(trinta), leitura, dados.agora))
+        cartoes.append(
+            _cartao(
+                "MAIOR MOTIVO DO ATEND. HUMANO",
+                "ainda não" if ainda_nao else "nenhum",
+                nao_chegou if ainda_nao else f"encaminhamento {no_dia}",
+                "suave",
+                [0.0] * len(trinta),
+                leitura,
+                dados.agora,
+            )
+        )
     return html.Section(
         [
             html.Div(
@@ -844,7 +872,7 @@ def _trinta_dias(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None, 
 
 
 def _contagens(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> tuple[Counter[str], dict[str, dict[date, int]]]:
-    """Os motivos (no dia em que terminaram) e as paradas (no dia em que começaram), no recorte
+    """Os motivos e as paradas, no dia em que a conversa começou (11/12), no recorte
     e por dia, para o detalhe."""
     dias = _dias_do_por_que(dados, escolha)
     motivos = _motivos_por_dia(valor, escolha.fluxo)
@@ -1054,7 +1082,7 @@ def _por_que(dados: Leituras, escolha: Escolha, valor: MariaPorHora) -> html.Sec
     total_por_motivo, serie = _contagens(dados, escolha, valor)
     dias = _dias_do_por_que(dados, escolha)
     total = sum(total_por_motivo.values())
-    sub = f"{numero(total)} conversas não concluídas na Maria · contadas no dia em que terminaram"
+    sub = f"{numero(total)} conversas não concluídas na Maria · contadas no dia em que começaram"
     direita = html.Span(_rotulo_do_por_que(dados, escolha, dias), className="porapp-total desemp-rotulo-cinza")
     if not total:
         corpo: Any = [
