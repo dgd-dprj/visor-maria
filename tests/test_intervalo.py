@@ -57,11 +57,12 @@ def test_endereco_guarda_o_filtro_e_volta_dele() -> None:
     assert intervalo.da_url(AGORA, padrao, None, "nao-e-data") == intervalo.valor(padrao)
 
 
-def test_calor_vai_de_zero_ao_dia_de_mais_conversas() -> None:
-    assert intervalo.nivel(0, 50) == 0
-    assert intervalo.nivel(None, 50) == 0
-    assert intervalo.nivel(1, 50) == 1
-    assert intervalo.nivel(50, 50) == intervalo.NIVEIS_DE_CALOR
+def test_faixas_de_movimento_dividem_os_dias_em_tres_e_dizem_os_numeros() -> None:
+    calor = {f"2026-12-{d:02d}": n for d, n in zip(range(1, 10), (10, 20, 30, 40, 50, 60, 70, 80, 90), strict=True)}
+    assert intervalo.cortes(calor) == (30, 60)
+    assert [intervalo.faixa(n, (30, 60)) for n in (0, None, 30, 31, 60, 61)] == [0, 0, 1, 2, 2, 3]
+    assert intervalo.faixas(calor) == [(1, "Pouco movimento", "até 30"), (2, "Movimento médio", "31 a 60"), (3, "Muito movimento", "mais de 60")]
+    assert intervalo.cortes({}) is None and intervalo.faixas({"2026-12-01": 0}) == []
 
 
 def _textos(no: object) -> list[str]:
@@ -79,7 +80,8 @@ def test_quadro_mostra_dois_meses_em_portugues_o_fuso_e_os_dias_sem_registro() -
     texto = " ".join(_textos(intervalo.miolo("x", v, None, None, {"2026-12-10": 12}, AGORA)))
     assert "Novembro de 2026" in texto and "Dezembro de 2026" in texto
     assert "Horário de Brasília" in texto
-    assert "quinta, 10/12/2026: 12 conversas da Maria" in texto
+    assert "quinta, 10/12/2026: 12 conversas da Maria, pouco movimento" in texto
+    assert "até 12" in texto  # a legenda das faixas
     assert "sem registro detalhado" in texto  # os dias de novembro antes do registro
 
 

@@ -21,6 +21,7 @@ argumentos de `periodo.montar`; o intervalo vai em `data` como "2026-11-02/2026-
 from __future__ import annotations
 
 import calendar
+import math
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -52,7 +53,12 @@ ATALHOS = (
     ("este-mes", "Este mês"),
     ("mes-passado", "Mês passado"),
 )
-NIVEIS_DE_CALOR = 4
+NOMES_DAS_FAIXAS = {0: "Sem conversa", 1: "Pouco movimento", 2: "Movimento médio", 3: "Muito movimento"}
+CURTOS_DAS_FAIXAS = {1: "Pouco", 2: "Médio", 3: "Muito"}
+EXPLICA_AS_FAIXAS = (
+    "Conversas da Maria que começaram em cada dia. As cores dividem os dias do registro em três faixas iguais: "
+    "pouco, médio e muito movimento. O número embaixo do dia é quantas conversas foram."
+)
 FUSO_ESCRITO = "Horário de Brasília"
 PRIMEIRO_CLIQUE = "Clique no último dia do período."
 SEGUNDO_CLIQUE = "Clique no primeiro dia e depois no último. Um dia só: clique duas vezes nele."
@@ -180,15 +186,39 @@ def _mes_seguinte(mes: date, n: int = 1) -> date:
     return date(total // 12, total % 12 + 1, 1)
 
 
-def nivel(n: int | None, maximo: int) -> int:
-    """De 0 (nenhuma conversa) a NIVEIS_DE_CALOR (o dia de mais conversas da janela)."""
-    if not n or maximo <= 0:
+def cortes(calor: Mapping[str, int]) -> tuple[int, int] | None:
+    """Os limites das três faixas de movimento: os dias com conversa, em ordem, divididos em
+    três partes iguais (como as faixas de preço de um calendário de passagens). None sem dado."""
+    valores = sorted(v for v in calor.values() if v > 0)
+    if not valores:
+        return None
+    return valores[math.ceil(len(valores) / 3) - 1], valores[math.ceil(len(valores) * 2 / 3) - 1]
+
+
+def faixa(n: int | None, limites: tuple[int, int] | None) -> int:
+    """0 sem conversa (ou sem dado), 1 pouco, 2 médio, 3 muito movimento."""
+    if not n or limites is None:
         return 0
-    return max(1, min(NIVEIS_DE_CALOR, round(n / maximo * NIVEIS_DE_CALOR)))
+    return 1 if n <= limites[0] else 2 if n <= limites[1] else 3
 
 
-def _dia(d: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, calor: Mapping[str, int], maximo: int, filtro: str) -> html.Button:
-    nome = f"{DIAS_DA_SEMANA[d.weekday()]}, {d:%d/%m/%Y}"
+def faixas(calor: Mapping[str, int]) -> list[tuple[int, str, str]]:
+    """A legenda: (faixa, nome, quantas conversas), só as faixas que têm algum dia."""
+    limites = cortes(calor)
+    if limites is None:
+        return []
+    baixo, alto = limites
+    usadas = {faixa(v, limites) for v in calor.values()}
+    textos = {1: f"até {numero(baixo)}", 2: f"{numero(baixo + 1)} a {numero(alto)}", 3: f"mais de {numero(alto)}"}
+    if baixo + 1 == alto:
+        textos[2] = numero(alto)
+    return [(n, NOMES_DAS_FAIXAS[n], textos[n]) for n in (1, 2, 3) if n in usadas]
+
+
+def _dia(
+    d: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, calor: Mapping[str, int], limites: tuple[int, int] | None, filtro: str
+) -> html.Button:
+    nome = f"{DIAS_DA_SEMANA[d.weekday()]}, {d:%d/%m/%Y}" + (" (hoje)" if d == hoje else "")
     fora = d > hoje or d < hoje - timedelta(days=periodo.DIAS_PARA_TRAS)
     sem_registro = d < hoje - timedelta(days=DIAS_DO_REGISTRO - 1)
     n = calor.get(d.isoformat())
@@ -203,15 +233,20 @@ def _dia(d: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, 
         classes.append("pendente")
     if d == hoje:
         classes.append("hoje")
+    conta: str | None = None
     if sem_registro and not fora:
         classes.append("sem-registro")
         dica = f"{nome}: sem registro detalhado (o registro guarda {DIAS_DO_REGISTRO} dias)"
     elif fora:
         dica = nome
     else:
-        dica = f"{nome}: {numero(n or 0)} {'conversa' if n == 1 else 'conversas'} da Maria"
+        qual = faixa(n, limites)
+        classes.append(f"faixa-{qual}")
+        conta = numero(n or 0)
+        movimento = f", {NOMES_DAS_FAIXAS[qual].lower()}" if qual else ""
+        dica = f"{nome}: {conta} {'conversa' if n == 1 else 'conversas'} da Maria{movimento}"
     return html.Button(
-        [html.Span(str(d.day), className="intervalo-dia-numero"), html.Span(className=f"intervalo-calor calor-{0 if sem_registro else nivel(n, maximo)}")],
+        [html.Span(str(d.day), className="intervalo-dia-numero"), html.Span(conta or "", className="intervalo-dia-conta", **aria(hidden="true"))],
         id={"tipo": DIA, "filtro": filtro, "dia": d.isoformat()},
         n_clicks=0,
         type="button",
@@ -223,13 +258,20 @@ def _dia(d: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, 
 
 
 def mes(
-    primeiro: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, calor: Mapping[str, int], maximo: int, filtro: str, classe: str = ""
+    primeiro: date,
+    hoje: date,
+    p: periodo.Periodo | None,
+    pendente: date | None,
+    calor: Mapping[str, int],
+    limites: tuple[int, int] | None,
+    filtro: str,
+    classe: str = "",
 ) -> html.Div:
     """Um mês em grade, domingo primeiro."""
     vazios = (primeiro.weekday() + 1) % 7
     dias = calendar.monthrange(primeiro.year, primeiro.month)[1]
     celulas: list[Any] = [html.Span(className="intervalo-vazio") for _ in range(vazios)]
-    celulas += [_dia(primeiro.replace(day=n), hoje, p, pendente, calor, maximo, filtro) for n in range(1, dias + 1)]
+    celulas += [_dia(primeiro.replace(day=n), hoje, p, pendente, calor, limites, filtro) for n in range(1, dias + 1)]
     return html.Div(
         [
             html.Strong(f"{MESES[primeiro.month - 1].capitalize()} de {primeiro.year}", className="intervalo-mes-nome"),
@@ -252,7 +294,8 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
     esquerda = _mes_seguinte(direita, -1)
     primeiro_mes = (hoje - timedelta(days=periodo.DIAS_PARA_TRAS)).replace(day=1)
     calor = {k: int(v) for k, v in (calor or {}).items() if isinstance(v, int | float)}
-    maximo = max(calor.values(), default=0)
+    do_registro = {k: v for k, v in calor.items() if k >= (hoje - timedelta(days=DIAS_DO_REGISTRO - 1)).isoformat()}
+    limites = cortes(do_registro)
     try:
         marcado = date.fromisoformat(pendente) if pendente else None
     except ValueError:
@@ -279,6 +322,21 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
             [
                 html.Div(
                     [
+                        html.Span("Conversas da Maria por dia", className="intervalo-topo-texto"),
+                        *(
+                            html.Span(
+                                [html.Strong(CURTOS_DAS_FAIXAS[n]), texto],
+                                className=f"intervalo-faixa faixa-{n}",
+                                title=f"{nome_da_faixa}: {texto} conversas",
+                            )
+                            for n, nome_da_faixa, texto in faixas(do_registro)
+                        ),
+                        html.Span(icone("info"), className="intervalo-info", title=EXPLICA_AS_FAIXAS, tabIndex="0", **aria(label=EXPLICA_AS_FAIXAS)),
+                    ],
+                    className="intervalo-topo",
+                ),
+                html.Div(
+                    [
                         html.Button(
                             icone("seta-esquerda"),
                             id=f"{id_}-antes",
@@ -289,8 +347,8 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
                             title="Mês anterior",
                             **aria(label="Mês anterior"),
                         ),
-                        mes(esquerda, hoje, p, marcado, calor, maximo, id_, "intervalo-mes-esquerda"),
-                        mes(direita, hoje, p, marcado, calor, maximo, id_),
+                        mes(esquerda, hoje, p, marcado, calor, limites, id_, "intervalo-mes-esquerda"),
+                        mes(direita, hoje, p, marcado, calor, limites, id_),
                         html.Button(
                             icone("seta-direita"),
                             id=f"{id_}-depois",
@@ -307,15 +365,6 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
                 html.Div(
                     [
                         html.P(PRIMEIRO_CLIQUE if marcado else SEGUNDO_CLIQUE, className="intervalo-dica", **aria(live="polite")),
-                        html.Div(
-                            [
-                                html.Span("Conversas da Maria por dia:", className="intervalo-legenda-texto"),
-                                html.Span("menos", className="intervalo-legenda-ponta"),
-                                *(html.Span(className=f"intervalo-calor calor-{n}") for n in range(1, NIVEIS_DE_CALOR + 1)),
-                                html.Span("mais", className="intervalo-legenda-ponta"),
-                            ],
-                            className="intervalo-legenda",
-                        ),
                         html.P([icone("relogio"), FUSO_ESCRITO], className="intervalo-fuso"),
                     ],
                     className="intervalo-pe",

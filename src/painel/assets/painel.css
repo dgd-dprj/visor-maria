@@ -3426,29 +3426,34 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .intervalo-semana, .intervalo-dias { display: grid; grid-template-columns: repeat(7, 1fr); }
 .intervalo-semana span { padding: 4px 0; font-size: 0.7rem; font-weight: 700; text-align: center; color: #8a948d; }
 .intervalo-dias { row-gap: 2px; }
-.intervalo-dia { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 40px; padding: 0; border: 0; background: none; color: #1d2a24; font: inherit; font-size: 0.85rem; cursor: pointer; }
-.intervalo-dia-numero { display: flex; align-items: center; justify-content: center; width: 30px; height: 24px; border-radius: 8px; }
-.intervalo-dia:hover:not(:disabled) .intervalo-dia-numero { background: #f5f4e9; }
-.intervalo-dia:focus-visible { outline: 2px solid #114e2f; outline-offset: -2px; border-radius: 8px; }
-.intervalo-dia:disabled { color: #c9cec5; cursor: default; }
-.intervalo-dia.hoje .intervalo-dia-numero { box-shadow: inset 0 0 0 1.5px #9b8748; font-weight: 700; }
+.icone-info { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='M12 16v-4M12 8h.01'/></svg>"); }
+.intervalo-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.intervalo-topo-texto { margin-right: 4px; font-size: 0.76rem; color: #55605a; }
+.intervalo-faixa { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 9px; border-radius: 7px; font-size: 0.74rem; white-space: nowrap; }
+.intervalo-info { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; color: #55605a; cursor: help; }
+.intervalo-info .icone { width: 15px; height: 15px; }
+.intervalo-info:focus-visible { outline: 2px solid #114e2f; }
+.faixa-1 .intervalo-dia-numero, .intervalo-faixa.faixa-1 { background: #e4dfb0; color: #1d2a24; }
+.faixa-2 .intervalo-dia-numero, .intervalo-faixa.faixa-2 { background: #9b8748; color: #ffffff; }
+.faixa-3 .intervalo-dia-numero, .intervalo-faixa.faixa-3 { background: #114e2f; color: #ffffff; }
+.intervalo-dia { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; height: 52px; padding: 4px 0 0; border: 0; background: none; color: #1d2a24; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.intervalo-dia-numero { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 999px; }
+.intervalo-dia-conta { min-height: 12px; font-size: 0.62rem; font-weight: 500; line-height: 12px; color: #55605a; font-variant-numeric: tabular-nums; }
+.intervalo-dia:hover:not(:disabled) .intervalo-dia-numero { box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px #55605a; }
+.intervalo-dia:focus-visible { outline: 2px solid #114e2f; outline-offset: -2px; border-radius: 10px; }
+.intervalo-dia:disabled { color: #c9cec5; font-weight: 400; cursor: default; }
+.intervalo-dia.hoje .intervalo-dia-conta { color: #114e2f; font-weight: 700; }
+.intervalo-dia-numero { position: relative; }
+.intervalo-dia.hoje .intervalo-dia-numero::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border: 2px solid #ffffff; border-radius: 999px; background: #c98a12; }
 .intervalo-dia.no-periodo { background: #f3f1dc; }
-.intervalo-dia.ponta-inicio { border-radius: 10px 0 0 10px; }
-.intervalo-dia.ponta-fim { border-radius: 0 10px 10px 0; }
-.intervalo-dia.ponta-inicio.ponta-fim { border-radius: 10px; }
-.intervalo-dia.ponta-inicio .intervalo-dia-numero, .intervalo-dia.ponta-fim .intervalo-dia-numero, .intervalo-dia.pendente .intervalo-dia-numero { background: #114e2f; color: #ffffff; font-weight: 700; }
-.intervalo-dia.sem-registro { color: #8a948d; }
-.intervalo-calor { display: block; width: 18px; height: 4px; border-radius: 2px; background: transparent; }
-.intervalo-calor.calor-1 { background: #ccc692; }
-.intervalo-calor.calor-2 { background: #9b8748; }
-.intervalo-calor.calor-3 { background: #3f7a5a; }
-.intervalo-calor.calor-4 { background: #114e2f; }
-.intervalo-dia.sem-registro .intervalo-calor { background: repeating-linear-gradient(90deg, #dfe2da 0 3px, transparent 3px 5px); }
+.intervalo-dia.ponta-inicio { border-radius: 12px 0 0 12px; }
+.intervalo-dia.ponta-fim { border-radius: 0 12px 12px 0; }
+.intervalo-dia.ponta-inicio.ponta-fim { border-radius: 12px; }
+.intervalo-dia.ponta-inicio .intervalo-dia-numero, .intervalo-dia.ponta-fim .intervalo-dia-numero, .intervalo-dia.pendente .intervalo-dia-numero { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #1d2a24; font-weight: 800; }
+.intervalo-dia.sem-registro { color: #8a948d; font-weight: 400; }
+.intervalo-dia.sem-registro .intervalo-dia-numero { border: 1px dashed #c9cec5; }
 .intervalo-pe { width: 0; min-width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 10px; border-top: 1px solid #eceee8; }
-.intervalo-dica { flex-basis: 100%; margin: 0; font-size: 0.8rem; color: #55605a; }
-.intervalo-legenda { display: flex; align-items: center; gap: 5px; font-size: 0.74rem; color: #55605a; }
-.intervalo-legenda-texto { margin-right: 4px; }
-.intervalo-legenda-ponta { color: #8a948d; }
+.intervalo-dica { flex: 1; margin: 0; font-size: 0.8rem; color: #55605a; }
 .intervalo-fuso { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.74rem; color: #55605a; }
 .intervalo-fuso .icone { width: 13px; height: 13px; }
 .ligados { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 0 14px; }
@@ -3474,7 +3479,8 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .intervalo-painel { right: auto; left: 0; }
 }
 @media (max-width: 899px) {
-  .intervalo-dia { height: 36px; }
+  .intervalo-dia { height: 48px; }
+  .intervalo-dia-numero { width: 28px; height: 28px; }
   .intervalo-miolo { flex-direction: column; gap: 12px; }
   .intervalo-atalhos { flex-direction: row; flex-wrap: wrap; min-width: 0; padding: 0 0 12px; border-right: 0; border-bottom: 1px solid #eceee8; }
 }
@@ -3485,4 +3491,5 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .intervalo-mes { width: auto; flex: 1; }
   .intervalo-atalho { min-height: 34px; padding: 0 10px; border: 1px solid #e3e6de; }
   .ligados { align-items: flex-start; }
+  .intervalo-topo { justify-content: flex-start; }
 }
