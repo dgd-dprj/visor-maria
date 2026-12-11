@@ -1502,6 +1502,10 @@ def corpo(dados: Leituras, guardado: Any) -> list[Any]:
     ]
 
 
+NOMES_DA_REGUA = ("pedido", "pedidos")
+"""As barras da régua contam os pedidos ao balanceador, e não conversas."""
+
+
 def _volume(dados: Leituras, ambiente: Ambiente) -> list[int]:
     """Os pedidos de cada hora nos dias escolhidos (o dia todo), para as barras da régua."""
     dias = fontes.dias_da_janela(dados.janela)
@@ -1534,7 +1538,7 @@ def layout(
     filtros = html.Div(
         [
             intervalo.filtro_de_intervalo(ID_DO_PERIODO, agora, escolhido_),
-            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), _volume(dados, Ambiente.PRODUCAO)),
+            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), _volume(dados, Ambiente.PRODUCAO), NOMES_DA_REGUA),
         ],
         className="filtros-lado",
     )
@@ -1576,7 +1580,7 @@ def atualizar(_: int | None, ambiente: str | None, escolhido_: Any, horas: Any, 
         _trilha(dados.aba),
         corpo(dados, guardado),
         lista_de_fontes(dados.todas(), dados.agora),
-        regua.miolo(ID_DAS_HORAS, faixa, _volume(dados, dados.ambiente)),
+        regua.miolo(ID_DAS_HORAS, faixa, _volume(dados, dados.ambiente), NOMES_DA_REGUA),
         regua.rotulo(faixa),
     )
 
