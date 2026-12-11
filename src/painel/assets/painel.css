@@ -204,7 +204,8 @@ code, .mono { font-family: var(--fonte-mono); }
 
 /* ── Cabeçalho da tela ──────────────────────────────────────────────────── */
 
-.tela { display: flex; flex-direction: column; gap: 24px; max-width: 1180px; }
+/* #92 (11/12): a tela ocupa a largura toda, em qualquer monitor e com o zoom reduzido; antes parava em 1180 px. */
+.tela { display: flex; flex-direction: column; gap: 24px; max-width: none; }
 
 /* A coluna da direita ("Mais sinais"): ao lado em tela larga, embaixo nas outras */
 .tela-e-lateral { display: grid; grid-template-columns: minmax(0, 1180px); gap: 24px; }
@@ -451,7 +452,8 @@ code, .mono { font-family: var(--fonte-mono); }
 .grade-dupla > div { display: flex; flex-direction: column; }
 .grade-dupla > div > .quadro { flex: 1; }
 /* A Agora não tem coluna da direita: usa a largura que as outras dividem com ela. */
-.tela-larga { max-width: 1644px; }
+/* #92: sem o limite de 1644 px, que deixava uma faixa vazia à direita em tela larga. */
+.tela-larga { max-width: none; }
 /* A Credencial ocupa a largura toda, em qualquer monitor (pedido de 09/11). */
 .tela-inteira { max-width: none; }
 /* "Exige atenção" com dois terços, "CPU e memória" com um. */
