@@ -41,7 +41,7 @@ PAGINA = (
 <head>
 {%metas%}
 <title>{%title%}</title>
-{%favicon%}
+<link rel="icon" type="image/svg+xml" href="/assets/visor-icone.svg">
 {%css%}
 <script>"""
     + navegador.NO_CABECALHO_DA_PAGINA

@@ -74,3 +74,18 @@ def test_o_navegador_guarda_a_escolha_e_troca_os_textos() -> None:
     for codigo in (navegador.NO_CABECALHO_DA_PAGINA, navegador.RECOLHER_MENU):
         assert f'"{EXPANDIR}"' in codigo and f'"{RECOLHER}"' in codigo
         assert '"EXPANDIR"' not in codigo and '"RECOLHER"' not in codigo
+
+
+def test_a_marca_do_visor_no_menu_no_celular_e_na_aba() -> None:
+    from painel.app import PAGINA
+    from painel.componentes.menu import SIMBOLO, SIMBOLO_EM_FUNDO
+
+    pasta = Path(__file__).resolve().parents[1] / "src" / "painel" / "assets"
+    for endereco in (SIMBOLO, SIMBOLO_EM_FUNDO):
+        assert (pasta / endereco.rsplit("/", 1)[1]).is_file()
+    imagens = [_props(n).get("src") for n in _componentes()]
+    assert SIMBOLO in imagens and SIMBOLO_EM_FUNDO in imagens
+    icone = f'<link rel="icon" type="image/svg+xml" href="{SIMBOLO_EM_FUNDO}">'
+    assert icone in PAGINA and "{%favicon%}" not in PAGINA
+    login = (Path(__file__).resolve().parents[1] / "src" / "painel" / "login.py").read_text(encoding="utf-8")
+    assert icone in login
