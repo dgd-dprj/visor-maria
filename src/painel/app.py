@@ -186,6 +186,17 @@ clientside_callback(
     State("menu", "className"),
 )
 
+# #92: recolher o menu aos símbolos (o estado vai para <html data-menu>, que o CSS lê).
+clientside_callback(
+    navegador.RECOLHER_MENU,
+    Output("menu-recolher", "aria-expanded"),
+    Output("menu-recolher", "title"),
+    Output("menu-recolher", "aria-label"),
+    Input("menu-recolher", "n_clicks"),
+    Input("menu-fundo", "n_clicks"),
+    Input("url", "pathname"),
+)
+
 clientside_callback(
     navegador.TROCAR_VISAO,
     Output("visao", "data"),

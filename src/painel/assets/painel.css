@@ -801,8 +801,9 @@ code, .mono { font-family: var(--fonte-mono); }
 }
 
 /* ── Celular: a barra some e o botão do topo abre por cima da tela ──────── */
+/* #92: até 599 px. Do tablet para cima, o menu fica de lado, recolhido aos símbolos ou cheio. */
 
-@media (max-width: 899px) {
+@media (max-width: 599px) {
   .topo-movel {
     position: sticky;
     top: 0;
@@ -835,7 +836,12 @@ code, .mono { font-family: var(--fonte-mono); }
     z-index: 15;
   }
 
-  .conteudo { margin-left: 0; padding: 20px var(--margem) 32px; }
+  .conteudo { margin-left: 0; }
+  .menu-recolher { display: none; }
+}
+
+@media (max-width: 899px) {
+  .conteudo { padding: 20px var(--margem) 32px; }
   .tela-nome { font-size: 1.9rem; }
   .grade-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .indicador { padding: 14px; }
@@ -3313,3 +3319,76 @@ span.sis-zona { cursor: default; }
 .tmud-onde { color: #55605a; white-space: nowrap; }
 .tmud-tabela code { font-family: var(--fonte-mono); font-size: 12px; background: #f5f4e9; border-radius: 6px; padding: 1px 5px; }
 .tmud-quadro { gap: 14px; }.cnv-tom-outra { opacity: 0.85; border-style: dotted; }
+
+/* ── #92: menu recolhível aos símbolos, como no VS Code ──────────────────── */
+
+.icone-painel-lateral { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='18' x='3' y='3' rx='2'/><path d='M9 3v18M15 9l-3 3 3 3'/></svg>"); }
+.icone-pasta { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='14' x='2' y='7' rx='2'/><path d='M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20'/></svg>"); }
+.icone-ferramenta { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z'/></svg>"); }
+
+.menu-cabeca { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.menu-cabeca .menu-topo-link { flex: 1; min-width: 0; }
+.menu-recolher {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.menu-recolher .icone { width: 20px; height: 20px; transition: transform 0.2s ease; }
+.menu-recolher:hover { background: rgb(255 255 255 / 8%); }
+.menu-recolher:focus-visible { outline: 2px solid #ccc692; outline-offset: 2px; }
+:root[data-tema="claro"] .menu-recolher { color: #ccc692; }
+.visao-opcao { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.visao-opcao .icone { width: 15px; height: 15px; }
+.menu-item { position: relative; }
+
+@media (min-width: 600px) {
+  :root[data-menu="recolhido"] { --largura-menu: 72px; }
+  :root[data-menu="recolhido"] .menu { padding: 18px 10px; gap: 16px; overflow-x: hidden; }
+  :root[data-menu="recolhido"] .menu-cabeca { flex-direction: column; align-items: center; gap: 10px; }
+  :root[data-menu="recolhido"] .menu-cabeca .menu-topo-link { flex: none; text-align: center; }
+  :root[data-menu="recolhido"] .menu-topo .menu-marca { font-size: 1.5rem; letter-spacing: 0; }
+  :root[data-menu="recolhido"] .menu-marca-resto,
+  :root[data-menu="recolhido"] .menu-instituicao,
+  :root[data-menu="recolhido"] .menu-em-breve,
+  :root[data-menu="recolhido"] .menu-app .icone-trocar { display: none; }
+  :root[data-menu="recolhido"] .menu-recolher .icone { transform: scaleX(-1); }
+  /* O nome some da vista, mas o leitor de tela continua lendo; o title mostra ao passar o mouse. */
+  :root[data-menu="recolhido"] .menu-item-rotulo,
+  :root[data-menu="recolhido"] .visao-rotulo,
+  :root[data-menu="recolhido"] .menu-app-nome,
+  :root[data-menu="recolhido"] .menu-conta-texto,
+  :root[data-menu="recolhido"] .menu-titulo {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  :root[data-menu="recolhido"] .menu-item { justify-content: center; gap: 0; padding: 11px 0; }
+  :root[data-menu="recolhido"] .menu-item .icone { width: 18px; height: 18px; }
+  :root[data-menu="recolhido"] .menu-itens { padding-top: 10px; border-top: 1px solid rgb(204 198 146 / 30%); }
+  /* Gestão e Técnica: os dois símbolos, um embaixo do outro; o ativo continua destacado. */
+  :root[data-menu="recolhido"] .visao-troca { grid-template-columns: minmax(0, 1fr); }
+  :root[data-menu="recolhido"] .visao-opcao { padding: 9px 0; gap: 0; }
+  :root[data-menu="recolhido"] .visao-opcao .icone { width: 18px; height: 18px; }
+  /* O número das notificações vira um selo sobre o sino. */
+  :root[data-menu="recolhido"] .menu-alertas-n { position: absolute; top: 3px; right: 6px; margin: 0; padding: 0 5px; font-size: 10px; line-height: 16px; }
+  :root[data-menu="recolhido"] .menu-app { justify-content: center; padding: 6px 0; }
+  :root[data-menu="recolhido"] .menu-conta { flex-direction: column; gap: 6px; padding: 10px 0 0; }
+}
+
+/* Tablet: o menu fica recolhido ao lado da tela; aberto, passa por cima dela, com o fundo escuro. */
+@media (min-width: 600px) and (max-width: 1279px) {
+  .conteudo { margin-left: 72px; }
+  :root[data-menu="cheio"] .menu { width: 288px; box-shadow: 0 0 32px rgb(0 0 0 / 28%); }
+  :root[data-menu="cheio"] .menu-fundo { display: block; position: fixed; inset: 0; background: var(--fundo-menu-aberto); z-index: 15; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-recolher .icone { transition: none; }
+}
