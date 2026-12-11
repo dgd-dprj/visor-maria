@@ -1,10 +1,14 @@
 """Tela Sistema (Técnica), como no canvas (Sistema.dc.html, 03/12): tudo o que faz a Maria
 funcionar por baixo, em nove abas, e a linha do tempo do sistema embaixo de todas.
 
-O período (1 h, 24 h, 7 ou 14 dias, ou um mês) vale para os gráficos e as contas; o ambiente,
-para o que é de um ambiente (a infraestrutura, o Verde, o banco). As abas Ambientes e Servidores
-mostram os três serviços da Maria no ECS lado a lado. Na última hora, os pedaços dos gráficos
-são de 5 minutos; em 24 horas, de uma hora; em 7 e 14 dias e no mês, de um dia.
+O período (o calendário de dois meses) e o horário (a régua de horas) valem para os gráficos e as
+contas (11/12, no lugar de 1 h, 24 h, 7 e 14 dias); o ambiente, para o que é de um ambiente (a
+infraestrutura, o Verde, o banco). As abas Ambientes e Servidores mostram os três serviços da
+Maria no ECS lado a lado. Um dia com até 3 horas na régua vem de 5 em 5 minutos; um ou dois dias,
+hora a hora; três dias ou mais, dia a dia. O endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=.
+
+Os marcos no tempo (11/12) ficam desligados: o botão "Marcos no tempo" põe nos gráficos uma linha
+em cada publicação, renovação da credencial, container novo, alarme disparado e 401 do Verde.
 
 Clicar num pedaço dos gráficos filtra a Visão geral; clicar de novo, ou no x, tira. A saúde de
 cada parte e a linha do tempo são de agora e não mudam com ele. Passar o mouse num pedaço mostra
@@ -31,8 +35,11 @@ import dash
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
-from painel.componentes.blocos import aria, lista_de_fontes, nota_de_fonte
-from painel.componentes.cabecalho import filtro_de_ambiente, filtro_de_periodo, registrar_calendario
+from painel import periodo
+from painel.componentes import filtro_de_dia, intervalo, regua
+from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
+from painel.componentes.cabecalho import filtro_de_ambiente
+from painel.componentes.conversas import faixa_de_horas
 from painel.componentes.formato import numero, segundos, sem_hifen
 from painel.componentes.infraestrutura import estado_agora
 from painel.dados import fontes, obter_fonte
@@ -62,14 +69,16 @@ dash.register_page(__name__, path="/sistema", name="Sistema", order=3, title="Si
 
 ID_DO_AMBIENTE = "sistema-ambiente"
 ID_DO_PERIODO = "sistema-periodo"
-registrar_calendario(ID_DO_PERIODO)
+TELA = "sistema"
+# Abre em hoje, hora a hora; a régua de horas recorta (11/12).
+PADRAO = periodo.Escolha.HOJE
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+ID_DAS_HORAS = "sistema-horas"
+regua.registrar(ID_DAS_HORAS)
 CLIQUE = "sistema-clique"
 BOTAO_DA_ABA = "sistema-aba-botao"
 PERGUNTA = "Tudo o que faz a Maria funcionar por baixo: onde roda, servidores, banco, serviços de fora, versões, erros, segurança e limites"
 
-# Os períodos do canvas (Filtros com periodo="horas"); o mês vem do calendário ("2026-11").
-PERIODOS = (("1h", "1 h"), ("24h", "24 h"), ("7dias", "7 dias"), ("14dias", "14 dias"))
-MES = "mes"
 MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
 
 # As abas do canvas: a chave, o nome e o desenho do ícone (SVG de 24 por 24).
@@ -113,11 +122,14 @@ DIAS_DA_LINHA_DO_TEMPO = 14
 # ── As leituras ──────────────────────────────────────────────────────────────
 
 
-def janela_de(escolha: str | None, mes: str | None) -> str:
-    """O período do filtro como janela de fontes.py: "1h", "24h", "7dias", "14dias" ou "2026-11"."""
-    if escolha == MES and mes and fontes.mes_da_janela(mes) is not None:
-        return mes
-    return escolha if escolha in fontes.JANELAS_DO_SISTEMA else "24h"
+def janela_de(guardado: Any, horas: Any, agora: datetime) -> str:
+    """O calendário e a régua como janela de fontes.py: "2026-12-05/2026-12-11@14-16". Os dias
+    antes dos 30 que os logs guardam ficam de fora."""
+    p = intervalo.montar(guardado, agora, PADRAO)
+    mais_antigo = agora.date() - timedelta(days=fontes.DIAS_DO_REGISTRO - 1)
+    primeiro = max(p.primeiro_dia, mais_antigo)
+    ultimo = max(min(p.ultimo_dia, agora.date()), primeiro)
+    return fontes.janela_de_dias(primeiro, ultimo, faixa_de_horas(horas))
 
 
 class Leituras(NamedTuple):
@@ -126,6 +138,13 @@ class Leituras(NamedTuple):
     janela: str
     aba: str
     lidas: dict[str, Leitura[Any]]
+    # O período do calendário, para o filtro dos gráficos saber se é o padrão.
+    escolhido: periodo.Periodo | None = None
+
+    @property
+    def faixa(self) -> tuple[int, int] | None:
+        dias = fontes.dias_da_janela(self.janela)
+        return dias.faixa if dias is not None else None
 
     def todas(self) -> list[Leitura[Any]]:
         return list(self.lidas.values())
@@ -150,7 +169,7 @@ class Leituras(NamedTuple):
         return self.valor("servicos") or []
 
 
-def ler(ambiente: str | None, janela: str, aba: str) -> Leituras:
+def ler(ambiente: str | None, janela: str, aba: str, escolhido: periodo.Periodo | None = None) -> Leituras:
     agora = datetime.now(FUSO)
     qual = Ambiente(ambiente) if ambiente in {a.value for a in Ambiente} else Ambiente.PRODUCAO
     aba = aba if aba in NOME_DA_ABA else "geral"
@@ -171,7 +190,7 @@ def ler(ambiente: str | None, janela: str, aba: str) -> Leituras:
     }
     quais = [c for c in chamadas if c in PRECISA[aba] | DA_LINHA_DO_TEMPO]
     futuros = {c: ler_ja(chamadas[c]) for c in quais}
-    return Leituras(agora, qual, janela, aba, {c: f.result() for c, f in futuros.items()})
+    return Leituras(agora, qual, janela, aba, {c: f.result() for c, f in futuros.items()}, escolhido)
 
 
 # ── Os pedaços dos gráficos ──────────────────────────────────────────────────
@@ -210,7 +229,15 @@ def _juntar(inicio: datetime, horas: list[HoraDaInfra]) -> Pedaco:
 
 
 def por_dia(janela: str) -> bool:
+    """Três dias ou mais: um pedaço por dia."""
+    dias = fontes.dias_da_janela(janela)
+    if dias is not None:
+        return (dias.ultimo - dias.primeiro).days >= 2
     return janela not in ("1h", "24h")
+
+
+def de_cinco(janela: str) -> bool:
+    return fontes.passo_da_janela(janela) == timedelta(minutes=5)
 
 
 def pedacos(horas: list[HoraDaInfra], janela: str) -> list[Pedaco]:
@@ -223,12 +250,17 @@ def pedacos(horas: list[HoraDaInfra], janela: str) -> list[Pedaco]:
 
 
 def nome_do_pedaco(p: Pedaco, janela: str, hoje: date) -> str:
-    """ "10:25", "13h", "18h de ontem", "02/12"."""
-    if janela == "1h":
+    """ "10:25", "13h", "18h de ontem", "18h de 09/12", "02/12"."""
+    if de_cinco(janela):
         return f"{p.inicio:%H:%M}"
     if por_dia(janela):
         return f"{p.inicio:%d/%m}"
-    return f"{p.inicio.hour}h" + (" de ontem" if p.inicio.date() < hoje else "")
+    dias = fontes.dias_da_janela(janela)
+    ultimo = dias.ultimo if dias is not None else hoje
+    d = p.inicio.date()
+    if d >= ultimo:
+        return f"{p.inicio.hour}h"
+    return f"{p.inicio.hour}h de ontem" if d == hoje - timedelta(days=1) and ultimo == hoje else f"{p.inicio.hour}h de {d:%d/%m}"
 
 
 def quando(p: Pedaco, janela: str, hoje: date) -> str:
@@ -236,8 +268,29 @@ def quando(p: Pedaco, janela: str, hoje: date) -> str:
     return ("em " if por_dia(janela) else "às ") + nome_do_pedaco(p, janela, hoje)
 
 
+def _dias_em_palavras(janela: str, agora_ou_hoje: date | None = None) -> tuple[str, str] | None:
+    """(nome, "em" nome) de uma janela de dias: ("hoje", "hoje"), ("11/12", "em 11/12"),
+    ("de 05/12 a 11/12", "de 05/12 a 11/12"), com a faixa de horas no fim."""
+    dias = fontes.dias_da_janela(janela)
+    if dias is None:
+        return None
+    hoje = agora_ou_hoje or datetime.now(FUSO).date()
+    if dias.primeiro == dias.ultimo:
+        nome = "hoje" if dias.primeiro == hoje else "ontem" if dias.primeiro == hoje - timedelta(days=1) else f"{dias.primeiro:%d/%m}"
+        em = nome if nome in ("hoje", "ontem") else f"em {nome}"
+    else:
+        nome = em = f"de {dias.primeiro:%d/%m} a {dias.ultimo:%d/%m}"
+    if dias.faixa is not None:
+        horas = f", das {dias.faixa[0]}h às {dias.faixa[1]}h"
+        nome, em = nome + horas, em + horas
+    return nome, em
+
+
 def nome_da_janela(janela: str) -> str:
-    """ "última hora", "últimas 24 h", "novembro de 2026"."""
+    """ "última hora", "últimas 24 h", "novembro de 2026", "hoje", "de 05/12 a 11/12, das 14h às 16h"."""
+    em_dias = _dias_em_palavras(janela)
+    if em_dias is not None:
+        return em_dias[0]
     mes = fontes.mes_da_janela(janela)
     if mes is not None:
         return f"{MESES[mes.month - 1]} de {mes.year}"
@@ -245,7 +298,10 @@ def nome_da_janela(janela: str) -> str:
 
 
 def em_janela(janela: str) -> str:
-    """ "na última hora", "em 24 h", "em novembro de 2026"."""
+    """ "na última hora", "em 24 h", "em novembro de 2026", "hoje", "em 09/12"."""
+    em_dias = _dias_em_palavras(janela)
+    if em_dias is not None:
+        return em_dias[1]
     if fontes.mes_da_janela(janela) is not None:
         return f"em {nome_da_janela(janela)}"
     return {"1h": "na última hora", "7dias": "em 7 dias", "14dias": "em 14 dias"}.get(janela, "em 24 h")
@@ -253,7 +309,11 @@ def em_janela(janela: str) -> str:
 
 def descrever_periodo(janela: str, agora: datetime) -> str:
     inicio, fim, _ = fontes.limites_da_janela(janela, agora)
-    passo = "de 5 em 5 minutos" if janela == "1h" else "dia a dia" if por_dia(janela) else "hora a hora"
+    passo = "de 5 em 5 minutos" if de_cinco(janela) else "dia a dia" if por_dia(janela) else "hora a hora"
+    em_dias = _dias_em_palavras(janela, agora.date())
+    if em_dias is not None:
+        texto = em_dias[0]
+        return f"{texto[:1].upper()}{texto[1:]}, {passo} · {intervalo.FUSO_ESCRITO.lower()}"
     if fontes.mes_da_janela(janela) is not None:
         ate = " até agora" if fim >= agora else ""
         return f"{nome_da_janela(janela).capitalize()}{ate}, {passo}"
@@ -277,11 +337,20 @@ def escolhido(guardado: Any, janela: str, lista: list[Pedaco]) -> int | None:
 
 
 def proxima(guardado: Any, gatilho: Any, janela: str) -> dict[str, Any]:
-    atual = guardado if isinstance(guardado, dict) and guardado.get("janela") == janela else {}
-    if not isinstance(gatilho, dict) or gatilho.get("o") != "pedaco":
-        return {"janela": janela, "pedaco": None}
-    v = str(gatilho.get("v", ""))
-    return {"janela": janela, "pedaco": None if atual.get("pedaco") == v else v}
+    """O pedaço escolhido (o mesmo de novo tira; outra janela esquece) e os marcos no tempo, que só
+    o botão deles liga e desliga."""
+    guardado = guardado if isinstance(guardado, dict) else {}
+    marcos = "sim" if guardado.get("marcos") == "sim" else None
+    pedaco = guardado.get("pedaco") if guardado.get("janela") == janela else None
+    o = gatilho.get("o") if isinstance(gatilho, dict) else None
+    v = str(gatilho.get("v", "")) if isinstance(gatilho, dict) else ""
+    if o == "marcos":
+        marcos = None if marcos else "sim"
+    elif o == "pedaco":
+        pedaco = None if pedaco == v else v
+    else:
+        pedaco = None
+    return {"janela": janela, "pedaco": pedaco, "marcos": marcos}
 
 
 # ── Topo, filtro e abas ──────────────────────────────────────────────────────
@@ -298,15 +367,12 @@ def _grupo(rotulo: str, filtro: Any) -> html.Div:
     return html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro flx-grupo")
 
 
-def _topo(agora: datetime, aba: str) -> html.Div:
+def _topo(aba: str, filtros: Any) -> html.Div:
     return html.Div(
         [
             html.P(_trilha(aba), id="sistema-trilha", className="flx-trilha"),
             html.Div(
-                [
-                    _grupo("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE)),
-                    _grupo("PERÍODO", filtro_de_periodo(ID_DO_PERIODO, agora, "24h", opcoes=PERIODOS)),
-                ],
+                [_grupo("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE)), _grupo("PERÍODO E HORÁRIO", filtros)],
                 className="flx-filtros",
             ),
         ],
@@ -314,26 +380,51 @@ def _topo(agora: datetime, aba: str) -> html.Div:
     )
 
 
-def _filtro(nome: str | None) -> html.Section:
+def _chip(campo: str, texto: str, rotulo: str) -> html.Button:
+    return html.Button(
+        [texto, html.Span("×", className="flx-chip-x", **aria(hidden="true"))],
+        id={"tipo": CLIQUE, "o": "tirar", "v": campo, "k": "x"},
+        n_clicks=0,
+        className="flx-chip",
+        **aria(label=rotulo),
+    )
+
+
+def _filtro(dados: Leituras, nome: str | None, marcos: bool) -> html.Section:
     chips: list[Any] = []
+    p = dados.escolhido
+    if p is not None and p.escolha is not PADRAO:
+        chips.append(_chip("periodo", f"Período {periodo.curto(p)}", "Tirar o filtro do período"))
+    if dados.faixa is not None:
+        chips.append(_chip("horas", f"Horário {regua.rotulo(dados.faixa)}", "Tirar o filtro do horário"))
     if nome:
-        chips = [
-            html.Button(
-                [nome, html.Span("×", className="flx-chip-x", **aria(hidden="true"))],
-                id={"tipo": CLIQUE, "o": "tirar", "v": "", "k": "x"},
-                n_clicks=0,
-                className="flx-chip",
-                **aria(label="Tirar o filtro do pedaço escolhido"),
-            ),
-            html.Button("Limpar", id={"tipo": CLIQUE, "o": "tirar", "v": "", "k": "limpar"}, n_clicks=0, className="flx-limpar"),
-        ]
+        chips.append(_chip("pedaco", nome, "Tirar o filtro do pedaço escolhido"))
+    if chips:
+        chips.append(html.Button("Limpar", id={"tipo": CLIQUE, "o": "tirar", "v": "tudo", "k": "limpar"}, n_clicks=0, className="flx-limpar"))
     dica = (
         "A aba Visão geral mostra só esse pedaço. Clique de novo no mesmo, ou no x, para tirar."
         if nome
         else "Clique num pedaço dos gráficos para filtrar a aba Visão geral."
     )
+    botao_dos_marcos = html.Button(
+        ["Marcos no tempo", icone("fechar")] if marcos else "Marcos no tempo",
+        id={"tipo": CLIQUE, "o": "marcos", "v": "sim", "k": "botao"},
+        n_clicks=0,
+        type="button",
+        className="result-comparar" + (" escolhido" if marcos else ""),
+        title="Tirar os marcos dos gráficos"
+        if marcos
+        else "Mostrar nos gráficos as publicações, as renovações, os containers novos, os alarmes e o 401 do Verde",
+        **aria(pressed="true" if marcos else "false"),
+    )
     return html.Section(
-        [html.Span("FILTRO DOS GRÁFICOS", className="flx-filtro-rotulo"), *chips, html.Span(dica, className="flx-filtro-dica")],
+        [
+            html.Span("FILTRO DOS GRÁFICOS", className="flx-filtro-rotulo"),
+            html.Strong(periodo.curto(p), className="flx-filtro-periodo") if p is not None and p.escolha is PADRAO else None,
+            *chips,
+            html.Span(dica, className="flx-filtro-dica"),
+            html.Span([botao_dos_marcos, intervalo.botao_copiar(ID_DO_PERIODO)], className="result-filtros-acoes"),
+        ],
         className="flx-filtro",
         **aria(label="Filtro dos gráficos"),
     )
@@ -374,6 +465,8 @@ def _aviso(leitura: Leitura[Any] | None) -> html.P:
 # ── Os gráficos ──────────────────────────────────────────────────────────────
 
 X0, LARGURA = 40, 730
+# O gráfico de CPU ocupa o quadro inteiro (11/12): o desenho vai 1, 1,4 ou 1,8 vez mais largo, conforme o quadro.
+ESTICADAS = (1.0, 1.4, 1.8)
 TEXTO_SVG = 'font-family="Inter, system-ui, sans-serif"'
 # Os rótulos por cima das barras e das linhas ganham um contorno branco, para ler sem esforço.
 HALO = 'stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"'
@@ -396,17 +489,18 @@ def _marcas(lista: list[Pedaco], janela: str, hoje: date) -> list[tuple[int, str
     return rotulos
 
 
-def _eixo_x(lista: list[Pedaco], janela: str, hoje: date, y: int) -> str:
-    n, slot = len(lista), _slot(len(lista))
+def _eixo_x(lista: list[Pedaco], janela: str, hoje: date, y: int, k: float = 1.0) -> str:
+    """O eixo dos pedaços; k estica o desenho na largura (o gráfico largo), com as letras do mesmo tamanho."""
+    n, slot = len(lista), _slot(len(lista)) * k
     partes = []
     for i, nome in _marcas(lista, janela, hoje):
         x: float
         if i == 0:
-            x, ancora = float(X0), "start"
+            x, ancora = float(X0 * k), "start"
         elif i == n - 1:
-            x, ancora = float(LARGURA - 18), "end"
+            x, ancora = float(LARGURA * k - 18), "end"
         else:
-            x, ancora = X0 + i * slot + slot / 2, "middle"
+            x, ancora = X0 * k + i * slot + slot / 2, "middle"
         partes.append(f'<text x="{x:.1f}" y="{y}" text-anchor="{ancora}" font-size="11" fill="#55605a" {TEXTO_SVG}>{nome}</text>')
     return "".join(partes)
 
@@ -415,7 +509,25 @@ def _y_do_tempo(s: float) -> float:
     return 200 - min(s, LIMITE_DO_CORTE_S) * 160 / LIMITE_DO_CORTE_S
 
 
-def desenho_dos_pedidos(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None) -> str:
+class Marco(NamedTuple):
+    """Um marco no tempo, já na posição do gráfico: x (no desenho de 730), o número e a cor."""
+
+    x: float
+    numero: int
+    cor: str
+    acontecimento: Acontecimento
+
+
+def _linhas_dos_marcos(marcos: list[Marco], topo: int, base: int) -> list[str]:
+    figuras = []
+    for m in marcos:
+        figuras.append(f'<line x1="{m.x:.1f}" y1="{topo + 10}" x2="{m.x:.1f}" y2="{base}" stroke="{m.cor}" stroke-width="1.5" stroke-dasharray="3 3"/>')
+        figuras.append(f'<circle cx="{m.x:.1f}" cy="{topo + 2}" r="8" fill="#ffffff" stroke="{m.cor}" stroke-width="1.5"/>')
+        figuras.append(f'<text x="{m.x:.1f}" y="{topo + 6}" text-anchor="middle" font-size="10" font-weight="700" fill="{m.cor}" {TEXTO_SVG}>{m.numero}</text>')
+    return figuras
+
+
+def desenho_dos_pedidos(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None, marcos: list[Marco] | None = None) -> str:
     slot = _slot(len(lista))
     topo = max((p.pedidos for p in lista), default=0) or 1
     figuras = []
@@ -451,6 +563,7 @@ def desenho_dos_pedidos(lista: list[Pedaco], janela: str, hoje: date, marcado: i
             f'<text x="{x + dx:.1f}" y="{max(y - 12, 54):.1f}" text-anchor="{ancora}" font-size="12" font-weight="700" fill="#7a6a35" {TEXTO_SVG} {HALO}>'
             f"99 em 100 até {segundos(ultimo.p99 or 0)} s</text>"
         )
+    figuras += _linhas_dos_marcos(marcos or [], 6, 200)
     figuras.append(_eixo_x(lista, janela, hoje, 222))
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 240">{"".join(figuras)}</svg>'
 
@@ -459,22 +572,23 @@ def _y_da_cpu(p: float) -> float:
     return 180 - min(p, 100.0) * 1.6
 
 
-def desenho_da_cpu(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None) -> str:
-    slot = _slot(len(lista))
+def desenho_da_cpu(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None, marcos: list[Marco] | None = None, k: float = 1.0) -> str:
+    """k estica o desenho na largura (o quadro largo, 11/12): as posições vão vezes k, as letras não."""
+    slot, x0, fim = _slot(len(lista)) * k, X0 * k, LARGURA * k
     figuras = []
     if marcado is not None:
         figuras.append(
-            f'<rect x="{X0 + marcado * slot + 1:.1f}" y="20" width="{max(slot - 2, 2):.1f}" height="160" rx="4" fill="#f5f4e9" stroke="#9b8748" stroke-width="1.5"/>'
+            f'<rect x="{x0 + marcado * slot + 1:.1f}" y="20" width="{max(slot - 2, 2):.1f}" height="160" rx="4" fill="#f5f4e9" stroke="#9b8748" stroke-width="1.5"/>'
         )
     y_alerta = _y_da_cpu(LIMITE_DA_CPU)
-    figuras.append(f'<line x1="40" y1="{y_alerta:.0f}" x2="730" y2="{y_alerta:.0f}" stroke="#c98a12" stroke-width="1.5" stroke-dasharray="6 5"/>')
+    figuras.append(f'<line x1="{x0:.0f}" y1="{y_alerta:.0f}" x2="{fim:.0f}" y2="{y_alerta:.0f}" stroke="#c98a12" stroke-width="1.5" stroke-dasharray="6 5"/>')
     figuras.append(
-        f'<text x="726" y="{y_alerta - 6:.0f}" text-anchor="end" font-size="11" font-weight="700" fill="#7a4f00" {TEXTO_SVG}>alerta {LIMITE_DA_CPU:.0f}%</text>'
+        f'<text x="{fim - 4:.0f}" y="{y_alerta - 6:.0f}" text-anchor="end" font-size="11" font-weight="700" fill="#7a4f00" {TEXTO_SVG}>alerta {LIMITE_DA_CPU:.0f}%</text>'
     )
-    figuras.append('<line x1="40" y1="180" x2="730" y2="180" stroke="#e6e9e2"/>')
+    figuras.append(f'<line x1="{x0:.0f}" y1="180" x2="{fim:.0f}" y2="180" stroke="#e6e9e2"/>')
 
     def linha(campo: str, cor: str) -> list[tuple[float, float]]:
-        pontos = [(X0 + i * slot + slot / 2, _y_da_cpu(getattr(p, campo))) for i, p in enumerate(lista) if getattr(p, campo) is not None]
+        pontos = [(x0 + i * slot + slot / 2, _y_da_cpu(getattr(p, campo))) for i, p in enumerate(lista) if getattr(p, campo) is not None]
         if len(pontos) > 1:
             figuras.append(
                 f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pontos)}" fill="none" stroke="{cor}" stroke-width="2.5" stroke-linejoin="round"/>'
@@ -486,17 +600,17 @@ def desenho_da_cpu(lista: list[Pedaco], janela: str, hoje: date, marcado: int | 
     com_cpu = [(i, p) for i, p in enumerate(lista) if p.cpu is not None]
     if com_cpu:
         i, pico = max(com_cpu, key=lambda par: par[1].cpu or 0)
-        x, y = X0 + i * slot + slot / 2, _y_da_cpu(pico.cpu or 0)
+        x, y = x0 + i * slot + slot / 2, _y_da_cpu(pico.cpu or 0)
         figuras.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#ccc692" stroke="{VERDE}" stroke-width="2"/>')
         texto = f"pico de {pc(pico.cpu or 0)}% {quando(pico, janela, hoje)}" + (" · reinício" if pico.reinicios else "")
-        ancora, dx = ("end", -10) if x > 420 else ("start", 12)
+        ancora, dx = ("end", -10) if x > 420 * k else ("start", 12)
         figuras.append(
             f'<text x="{x + dx:.1f}" y="{max(y - 8, 30):.1f}" text-anchor="{ancora}" font-size="12" font-weight="700" fill="{VERDE}" {TEXTO_SVG} {HALO}>{texto}</text>'
         )
     ultimo = lista[-1] if lista else None
     if ultimo is not None and memoria and ultimo.memoria is not None:
         figuras.append(
-            f'<text x="726" y="{memoria[-1][1] - 8:.1f}" text-anchor="end" font-size="12" font-weight="700" fill="{AZUL}" {TEXTO_SVG} {HALO}>'
+            f'<text x="{fim - 4:.0f}" y="{memoria[-1][1] - 8:.1f}" text-anchor="end" font-size="12" font-weight="700" fill="{AZUL}" {TEXTO_SVG} {HALO}>'
             f"memória {pc(ultimo.memoria)}%</text>"
         )
     if ultimo is not None and cpu and ultimo.cpu is not None:
@@ -504,10 +618,11 @@ def desenho_da_cpu(lista: list[Pedaco], janela: str, hoje: date, marcado: int | 
         if memoria and abs(y_cpu - (memoria[-1][1] - 8)) < 14:
             y_cpu = min(memoria[-1][1] + 10, 176.0)
         figuras.append(
-            f'<text x="726" y="{y_cpu:.1f}" text-anchor="end" font-size="12" font-weight="700" fill="{VERDE}" {TEXTO_SVG} {HALO}>CPU {pc(ultimo.cpu)}%</text>'
+            f'<text x="{fim - 4:.0f}" y="{y_cpu:.1f}" text-anchor="end" font-size="12" font-weight="700" fill="{VERDE}" {TEXTO_SVG} {HALO}>CPU {pc(ultimo.cpu)}%</text>'
         )
-    figuras.append(_eixo_x(lista, janela, hoje, 196))
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 200">{"".join(figuras)}</svg>'
+    figuras += _linhas_dos_marcos([m._replace(x=m.x * k) for m in marcos or []], 0, 180)
+    figuras.append(_eixo_x(lista, janela, hoje, 196, k))
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {fim:.0f} 200">{"".join(figuras)}</svg>'
 
 
 def _deslocar(fracao: float) -> str:
@@ -527,7 +642,7 @@ def _dica(p: Pedaco, janela: str, hoje: date, fracao: float, e_o_escolhido: bool
         ("CPU", f"{pc(p.cpu)}%" if p.cpu is not None else "sem ponto", VERDE),
         ("Memória", f"{pc(p.memoria)}%" if p.memoria is not None else "sem ponto", AZUL),
     ]
-    alvo = "este dia" if por_dia(janela) else "esta hora" if janela == "24h" else "estes 5 minutos"
+    alvo = "este dia" if por_dia(janela) else "estes 5 minutos" if de_cinco(janela) else "esta hora"
     return html.Span(
         [
             html.Span(nome_do_pedaco(p, janela, hoje), className="sis-dica-hora"),
@@ -566,23 +681,28 @@ def _zonas(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None, cl
     return zonas
 
 
-def grafico_dos_pedidos(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None) -> html.Div:
+def grafico_dos_pedidos(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None, marcos: list[Marco] | None = None) -> html.Div:
     pior = _maior([p.p99 for p in lista])
     rotulo = f"Pedidos e o tempo das respostas mais lentas, {nome_da_janela(janela)}" + (f"; no pior, 99 em 100 até {segundos(pior)} s" if pior else "")
-    imagem = html.Img(src=_imagem(desenho_dos_pedidos(lista, janela, hoje, marcado)), alt=rotulo, className="sis-grafico-img")
+    imagem = html.Img(src=_imagem(desenho_dos_pedidos(lista, janela, hoje, marcado, marcos)), alt=rotulo, className="sis-grafico-img")
     return html.Div(
         html.Div([imagem, *_zonas(lista, janela, hoje, marcado, "sis-zona-pedidos", True)], className="sis-grafico sis-grafico-pedidos"),
         className="sis-rolavel",
     )
 
 
-def grafico_da_cpu(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None, clicavel: bool = True) -> html.Div:
+def grafico_da_cpu(lista: list[Pedaco], janela: str, hoje: date, marcado: int | None, clicavel: bool = True, marcos: list[Marco] | None = None) -> html.Div:
     pico = _maior([p.cpu for p in lista])
     rotulo = f"CPU e memória do servidor, {nome_da_janela(janela)}" + (f"; pico de CPU de {pc(pico)}%" if pico is not None else "")
-    imagem = html.Img(src=_imagem(desenho_da_cpu(lista, janela, hoje, marcado)), alt=rotulo, className="sis-grafico-img")
+    # O mesmo desenho em três larguras: o CSS mostra a que cabe no quadro, e as letras ficam perto do
+    # tamanho de sempre. As zonas de clique valem para as três.
+    imagens = [
+        html.Img(src=_imagem(desenho_da_cpu(lista, janela, hoje, marcado, marcos, k)), alt=rotulo, className=f"sis-grafico-img sis-grafico-larga-{n}")
+        for n, k in enumerate(ESTICADAS)
+    ]
     return html.Div(
-        html.Div([imagem, *_zonas(lista, janela, hoje, marcado, "sis-zona-cpu", clicavel)], className="sis-grafico sis-grafico-cpu"),
-        className="sis-rolavel",
+        html.Div([*imagens, *_zonas(lista, janela, hoje, marcado, "sis-zona-cpu", clicavel)], className="sis-grafico sis-grafico-cpu"),
+        className="sis-rolavel sis-rolavel-cpu",
     )
 
 
@@ -710,7 +830,7 @@ def _quadro(dados: Leituras, titulo: str, sub: str, corpo: list[Any], classe: st
 
 
 def _legenda_dos_pedidos(janela: str) -> html.Div:
-    pedidos = "pedidos por dia" if por_dia(janela) else "pedidos de 5 em 5 minutos" if janela == "1h" else "pedidos por hora"
+    pedidos = "pedidos por dia" if por_dia(janela) else "pedidos de 5 em 5 minutos" if de_cinco(janela) else "pedidos por hora"
     return html.Div(
         [
             html.Span([html.Span(className="sis-cor", style={"background": VERDE}), pedidos], className="sis-legenda-item"),
@@ -783,7 +903,7 @@ def _saude(dados: Leituras, com_filtro: bool) -> html.Aside:
     )
 
 
-def aba_geral(dados: Leituras, lista: list[Pedaco], marcado: int | None) -> list[Any]:
+def aba_geral(dados: Leituras, lista: list[Pedaco], marcado: int | None, marcos: list[Marco] | None = None) -> list[Any]:
     hoje = dados.agora.date()
     sub = nome_da_janela(dados.janela)
     if dados.falhou("infra"):
@@ -792,13 +912,13 @@ def aba_geral(dados: Leituras, lista: list[Pedaco], marcado: int | None) -> list
     elif not lista:
         corpo_pedidos = corpo_cpu = [html.P("Nenhum ponto neste período.", className="texto-vazio")]
     else:
-        corpo_pedidos = [grafico_dos_pedidos(lista, dados.janela, hoje, marcado), _legenda_dos_pedidos(dados.janela)]
+        corpo_pedidos = [grafico_dos_pedidos(lista, dados.janela, hoje, marcado, marcos), _legenda_dos_pedidos(dados.janela), _lista_dos_marcos(marcos)]
         corpo_cpu = [
-            grafico_da_cpu(lista, dados.janela, hoje, marcado),
+            grafico_da_cpu(lista, dados.janela, hoje, marcado, marcos=marcos),
             html.P("Passe o mouse num pedaço para ver os valores; clique para ver a aba só dele e clique de novo para tirar.", className="sis-nota"),
         ]
     titulo = "Pedidos por dia e o tempo das respostas mais lentas" if por_dia(dados.janela) else "Pedidos por hora e o tempo das respostas mais lentas"
-    if dados.janela == "1h":
+    if de_cinco(dados.janela):
         titulo = "Pedidos de 5 em 5 minutos e o tempo das respostas mais lentas"
     return [
         _cartoes(dados, lista, marcado),
@@ -910,11 +1030,13 @@ def aba_ambientes(dados: Leituras) -> list[Any]:
     return [x for x in (_aviso_das_producoes(dados), html.Div(cartoes, className="sis-amb-grade")) if x is not None]
 
 
-def _pc_ou_falta(valor: float | None) -> Any:
-    return f"{pc(valor)}%" if valor is not None else [_falta(), "%"]
+def _pc_ou_falta(valor: float | None) -> list[Any]:
+    """Sempre uma lista: entra com * na célula, sem lista dentro de lista (o Dash dava erro no console
+    ao trocar de aba quando um serviço vinha sem CPU, 11/12)."""
+    return [f"{pc(valor)}%"] if valor is not None else [_falta(), "%"]
 
 
-def aba_servidores(dados: Leituras, lista: list[Pedaco]) -> list[Any]:
+def aba_servidores(dados: Leituras, lista: list[Pedaco], marcos: list[Marco] | None = None) -> list[Any]:
     corpo: list[Any]
     if dados.falhou("servicos"):
         corpo = [_aviso(dados.leitura("servicos"))]
@@ -926,7 +1048,7 @@ def aba_servidores(dados: Leituras, lista: list[Pedaco]) -> list[Any]:
                     html.Td(nomes[s.regiao] if s.ambiente is Ambiente.PRODUCAO and s.regiao in nomes else _codigo(_nome_curto(s))),
                     html.Td(_codigo(s.regiao)),
                     html.Td(_copias(s)),
-                    html.Td([*([_pc_ou_falta(s.cpu_media)]), " / ", _pc_ou_falta(s.cpu_pico)]),
+                    html.Td([*_pc_ou_falta(s.cpu_media), " / ", *_pc_ou_falta(s.cpu_pico)]),
                     html.Td(_pc_ou_falta(s.memoria_pico)),
                     html.Td(numero(s.reinicios)),
                     html.Td(_falta()),
@@ -948,10 +1070,11 @@ def aba_servidores(dados: Leituras, lista: list[Pedaco]) -> list[Any]:
         grafico = html.Div(
             [
                 html.P(
-                    f"CPU e memória {'dia a dia' if por_dia(dados.janela) else 'hora a hora'} do ambiente escolhido, com o limite do alerta",
+                    f"CPU e memória {'dia a dia' if por_dia(dados.janela) else 'de 5 em 5 minutos' if de_cinco(dados.janela) else 'hora a hora'} do ambiente escolhido, com o limite do alerta",
                     className="sis-nota",
                 ),
-                grafico_da_cpu(lista, dados.janela, hoje, None, clicavel=False),
+                grafico_da_cpu(lista, dados.janela, hoje, None, clicavel=False, marcos=marcos),
+                _lista_dos_marcos(marcos),
             ],
             className="sis-caixa-grafico",
         )
@@ -1258,6 +1381,56 @@ def _incidentes(dados: Leituras) -> list[Acontecimento]:
     return resultado
 
 
+def _alarmes(dados: Leituras) -> list[Acontecimento]:
+    alarmes: list[Alarme] = dados.valor("alarmes") or []
+    return [
+        Acontecimento(a.desde, f"Alarme disparado: {a.tipo.value.replace('-', ' ')}", "CloudWatch", "#b3261e")
+        for a in alarmes
+        if a.ambiente is dados.ambiente and a.estado is EstadoDoAlarme.DISPARADO
+    ]
+
+
+def marcos_no_grafico(dados: Leituras, lista: list[Pedaco]) -> list[Marco]:
+    """Os acontecimentos que caem num pedaço do gráfico, na ordem do tempo, numerados."""
+    if not lista:
+        return []
+    passo = timedelta(days=1) if por_dia(dados.janela) else fontes.passo_da_janela(dados.janela)
+    slot = _slot(len(lista))
+    todos = [*_publicacoes(dados, False), *_renovacoes(dados), *_subidas(dados), *_incidentes(dados), *_alarmes(dados)]
+    no_grafico: list[tuple[float, Acontecimento]] = []
+    for a in todos:
+        if a.momento is None:
+            continue
+        momento = a.momento.astimezone(FUSO)
+        for i, p in enumerate(lista):
+            if p.inicio <= momento < p.inicio + passo:
+                no_grafico.append((X0 + (i + (momento - p.inicio) / passo) * slot, a))
+                break
+    no_grafico.sort(key=lambda par: par[1].momento or dados.agora)
+    return [Marco(x, n, a.cor, a) for n, (x, a) in enumerate(no_grafico[:12], start=1)]
+
+
+def _lista_dos_marcos(marcos: list[Marco] | None) -> html.Ol | html.P | None:
+    if marcos is None:
+        return None
+    if not marcos:
+        return html.P("Nenhum marco neste período.", className="sis-nota")
+    return html.Ol(
+        [
+            html.Li(
+                [
+                    html.Span(str(m.numero), className="sis-marco-n", style={"borderColor": m.cor, "color": m.cor}),
+                    html.Span(f"{m.acontecimento.momento:%d/%m, %H:%M}" if m.acontecimento.momento else "", className="sis-tl-quando"),
+                    html.Span(m.acontecimento.texto, className="sis-tl-texto"),
+                ]
+            )
+            for m in marcos
+        ],
+        className="sis-marcos",
+        **aria(label="Marcos no tempo"),
+    )
+
+
 def linha_do_tempo(dados: Leituras) -> html.Section:
     limite = dados.agora - timedelta(days=DIAS_DA_LINHA_DO_TEMPO)
     acontecimentos = sorted(
@@ -1298,13 +1471,15 @@ def linha_do_tempo(dados: Leituras) -> html.Section:
 def corpo(dados: Leituras, guardado: Any) -> list[Any]:
     lista = pedacos(dados.horas, dados.janela)
     marcado = escolhido(guardado, dados.janela, lista)
+    com_marcos = isinstance(guardado, dict) and guardado.get("marcos") == "sim"
+    marcos = marcos_no_grafico(dados, lista) if com_marcos else None
     nome = f"{'Dia' if por_dia(dados.janela) else 'Hora'} {nome_do_pedaco(lista[marcado], dados.janela, dados.agora.date())}" if marcado is not None else None
     aba = dados.aba
     conteudo: list[Any]
     if aba == "ambientes":
         conteudo = aba_ambientes(dados)
     elif aba == "servidores":
-        conteudo = aba_servidores(dados, lista)
+        conteudo = aba_servidores(dados, lista, marcos)
     elif aba == "banco":
         conteudo = aba_banco(dados)
     elif aba == "fora":
@@ -1318,24 +1493,58 @@ def corpo(dados: Leituras, guardado: Any) -> list[Any]:
     elif aba == "cotas":
         conteudo = aba_cotas()
     else:
-        conteudo = aba_geral(dados, lista, marcado)
+        conteudo = aba_geral(dados, lista, marcado, marcos)
     return [
-        _filtro(nome),
+        _filtro(dados, nome, com_marcos),
         _abas(aba),
         html.Div(conteudo, className="sis-aba-corpo", role="tabpanel", **aria(label=NOME_DA_ABA[aba])),
         linha_do_tempo(dados),
     ]
 
 
-def layout(aba: str | None = None, **_: str) -> html.Div:
-    """`?aba=ambientes` abre direto numa aba (um link de outra tela, por exemplo)."""
+def _volume(dados: Leituras, ambiente: Ambiente) -> list[int]:
+    """Os pedidos de cada hora nos dias escolhidos (o dia todo), para as barras da régua."""
+    dias = fontes.dias_da_janela(dados.janela)
+    if dias is None:
+        return [0] * 24
+    leitura = obter_fonte().infra_da_janela(ambiente, fontes.janela_de_dias(dias.primeiro, dias.ultimo))
+    horas = [0] * 24
+    for h in leitura.valor or [] if leitura.estado is Estado.OK else []:
+        horas[h.hora.astimezone(FUSO).hour] += h.pedidos_balanceador
+    return horas
+
+
+def layout(
+    aba: str | None = None,
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """`?aba=ambientes` abre direto numa aba (um link de outra tela, por exemplo); ?periodo=,
+    ?de=&ate=, ?mes= e ?horas=14-16, o período e o horário."""
     inicial = aba if aba in NOME_DA_ABA else "geral"
-    dados = ler(None, "24h", inicial)
+    agora = datetime.now(FUSO)
+    escolhido_ = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    faixa = faixa_de_horas(horas)
+    janela = janela_de(escolhido_, horas, agora)
+    dados = ler(None, janela, inicial, intervalo.montar(escolhido_, agora, PADRAO))
+    filtros = html.Div(
+        [
+            intervalo.filtro_de_intervalo(ID_DO_PERIODO, agora, escolhido_),
+            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), _volume(dados, Ambiente.PRODUCAO)),
+        ],
+        className="filtros-lado",
+    )
     return html.Div(
         [
-            _topo(dados.agora, inicial),
+            _topo(inicial, filtros),
             html.Header([html.H1("Sistema", className="tela-nome"), html.P(PERGUNTA, className="tela-pergunta")], className="flx-cabecalho"),
             dcc.Store(id="sistema-aba", data=inicial),
+            # O calendário lê e grava o dia escolhido da tela; o Sistema não tem filtro de dia, e ele fica vazio.
+            filtro_de_dia.armazem(TELA, None),
             dcc.Store(id="sistema-escolha", data={}),
             html.Div(corpo(dados, {}), id="sistema-corpo", className="tela-corpo flx-corpo sis-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="sistema-fontes"),
@@ -1349,16 +1558,27 @@ def layout(aba: str | None = None, **_: str) -> html.Div:
     Output("sistema-trilha", "children"),
     Output("sistema-corpo", "children"),
     Output("sistema-fontes", "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DO_AMBIENTE, "value"),
-    Input(ID_DO_PERIODO, "value"),
-    Input(f"{ID_DO_PERIODO}-mes", "value"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
     Input("sistema-aba", "data"),
     Input("sistema-escolha", "data"),
 )
-def atualizar(_: int | None, ambiente: str | None, escolha: str | None, mes: str | None, aba: str | None, guardado: Any) -> tuple[Any, ...]:
-    dados = ler(ambiente, janela_de(escolha, mes), aba or "geral")
-    return descrever_periodo(dados.janela, dados.agora), _trilha(dados.aba), corpo(dados, guardado), lista_de_fontes(dados.todas(), dados.agora)
+def atualizar(_: int | None, ambiente: str | None, escolhido_: Any, horas: Any, aba: str | None, guardado: Any) -> tuple[Any, ...]:
+    agora = datetime.now(FUSO)
+    dados = ler(ambiente, janela_de(escolhido_, horas, agora), aba or "geral", intervalo.montar(escolhido_, agora, PADRAO))
+    faixa = faixa_de_horas(horas)
+    return (
+        descrever_periodo(dados.janela, dados.agora),
+        _trilha(dados.aba),
+        corpo(dados, guardado),
+        lista_de_fontes(dados.todas(), dados.agora),
+        regua.miolo(ID_DAS_HORAS, faixa, _volume(dados, dados.ambiente)),
+        regua.rotulo(faixa),
+    )
 
 
 @callback(
@@ -1377,15 +1597,22 @@ def abrir_aba(_cliques: list[Any]) -> str:
 
 @callback(
     Output("sistema-escolha", "data"),
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
     Input({"tipo": CLIQUE, "o": ALL, "v": ALL, "k": ALL}, "n_clicks"),
     State("sistema-escolha", "data"),
-    State(ID_DO_PERIODO, "value"),
-    State(f"{ID_DO_PERIODO}-mes", "value"),
+    State(ID_DO_PERIODO, "data"),
+    State(ID_DAS_HORAS, "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], guardado: Any, escolha: str | None, mes: str | None) -> Any:
+def escolher(_cliques: list[Any], guardado: Any, escolhido_: Any, horas: Any) -> tuple[Any, Any, Any]:
     gatilho = dash.ctx.triggered_id
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
     if not isinstance(gatilho, dict) or not valor:
         raise PreventUpdate
-    return proxima(guardado, gatilho, janela_de(escolha, mes))
+    tirar = gatilho.get("v") if gatilho.get("o") == "tirar" else None
+    return (
+        proxima(guardado, gatilho, janela_de(escolhido_, horas, datetime.now(FUSO))),
+        (intervalo.valor(PADRAO) if tirar in ("periodo", "tudo") else dash.no_update),
+        (None if tirar in ("horas", "tudo") else dash.no_update),
+    )

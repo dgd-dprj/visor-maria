@@ -556,16 +556,57 @@ SISTEMA = Tela(
     ),
     quadros=(
         Quadro(
-            nome="Filtro dos gráficos",
-            mostra="Uma faixa no topo com o pedaço dos gráficos que você escolheu clicando: cinco minutos, uma hora ou um dia.",
+            nome="AMBIENTE e PERÍODO E HORÁRIO",
+            mostra=(
+                "No canto direito do topo: o ambiente (Produção ou Release) e dois botões. O do período ('Hoje · 11/12') abre o calendário de "
+                "dois meses, com os atalhos Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado. O do horário ('Dia todo') abre a régua de "
+                "horas, com a barra dos pedidos de cada hora. A tela abre em hoje, o dia todo. Desde 11/12 eles ficam no lugar de 1 h, 24 h, 7 e 14 dias."
+            ),
             como_ler=(
-                "A escolha muda só os cartões da aba Visão geral; a saúde de cada parte e a linha do tempo continuam sendo de agora. "
-                "Clique de novo no mesmo pedaço, no x ou em Limpar para tirar. Trocar o período também tira a escolha."
+                "O tamanho do pedaço dos gráficos segue a escolha: um dia com até 3 horas na régua, de 5 em 5 minutos (para olhar a última hora, "
+                "escolha Hoje e a hora de agora na régua); um ou dois dias, hora a hora; três dias ou mais, dia a dia. Com vários dias, a régua "
+                "deixa só as horas dela em cada dia. As horas são de Brasília. O endereço guarda o período e o horário: o link copiado abre a tela igual."
+            ),
+            de_onde="O período só muda o trecho lido do CloudWatch e dos logs; os logs guardam 30 dias, e o que for mais antigo fica de fora.",
+            por_dentro=(
+                "janela_de() em pages/sistema.py monta a janela de dias ('2026-12-05/2026-12-11@14-16'); fontes.dias_da_janela, limites_da_janela, "
+                "passo_da_janela e faixa_a_filtrar (HORAS_DE_CINCO_MINUTOS = 3). Com vários dias e a régua, infra e serviços filtram os pontos pela "
+                "hora, e as consultas do Logs Insights ganham filtro_da_faixa_no_logs (conferido na AWS em 11/12: as quatro faixas de 6 horas "
+                "somam o dia todo). Componentes intervalo e regua ('sistema-horas')."
+            ),
+        ),
+        Quadro(
+            nome="Filtro dos gráficos",
+            mostra=(
+                "Uma faixa no topo com o período (o padrão, Hoje, sem x), o período e o horário escolhidos e o pedaço dos gráficos que você "
+                "escolheu clicando, cada um com x. À direita, 'Marcos no tempo' e 'Copiar link'."
+            ),
+            como_ler=(
+                "O pedaço muda só os cartões da aba Visão geral; a saúde de cada parte e a linha do tempo continuam sendo de agora. "
+                "Clique de novo no mesmo pedaço, no x ou em Limpar para tirar; Limpar também volta a hoje, o dia todo. Trocar o período tira o pedaço."
             ),
             de_onde="Não lê nada da AWS: a escolha fica no navegador (dcc.Store sistema-escolha), presa ao período em que foi feita.",
             por_dentro=(
-                "escolhido() e proxima() em pages/sistema.py: guarda a janela e o início do pedaço em ISO; se a janela muda ou o pedaço some do gráfico, "
-                "a escolha deixa de valer. O nome da etiqueta é 'Hora 13h', '10:25' ou 'Dia 02/12'."
+                "escolhido() e proxima() em pages/sistema.py: guarda a janela, o início do pedaço em ISO e os marcos; se a janela muda ou o pedaço "
+                "some do gráfico, o pedaço deixa de valer. O nome da etiqueta é 'Hora 13h', '10:25' ou 'Dia 02/12'."
+            ),
+        ),
+        Quadro(
+            nome="Marcos no tempo",
+            mostra=(
+                "Desligados até o botão 'Marcos no tempo'. Ligados, os gráficos de pedidos e de CPU ganham uma linha tracejada numerada em cada "
+                "acontecimento do período: publicação na produção, renovação da credencial, container novo, alarme disparado e começo e fim do 401 "
+                "do Verde. Embaixo do gráfico, a lista com o número, o dia e a hora e o que aconteceu."
+            ),
+            como_ler=(
+                "Serve para ligar uma mudança no gráfico a um acontecimento, como 'o tempo de resposta subiu logo depois da publicação'. "
+                "A cor da linha é a mesma da linha do tempo: vermelho é 401 do Verde ou alarme; verde, publicação, container novo ou 401 que acabou; "
+                "amarelo escuro, renovação. Só entram os que caem num pedaço do gráfico; com a régua, os de fora das horas ficam de fora."
+            ),
+            de_onde="As mesmas leituras da linha do tempo (GitHub, GitHub Actions, renovador, logs do ECS e do Verde) e os alarmes do CloudWatch.",
+            por_dentro=(
+                "marcos_no_grafico(): posição = início do pedaço mais a parte do passo já passada; até 12, na ordem do tempo. _linhas_dos_marcos no "
+                "SVG e _lista_dos_marcos embaixo. Os alarmes só são lidos na aba Visão geral (PRECISA)."
             ),
         ),
         Quadro(
@@ -580,7 +621,7 @@ SISTEMA = Tela(
             ),
             de_onde=(
                 "Das medições da AWS no CloudWatch (CloudFront, balanceador, ECS, RDS, Bedrock e Lambda) e dos logs da Maria, "
-                "no período: de 5 em 5 minutos na última hora, hora a hora em 24 horas e por dia em 7 ou 14 dias e no mês."
+                "no período: de 5 em 5 minutos num dia com até 3 horas na régua, hora a hora em um ou dois dias e por dia em três dias ou mais."
             ),
             por_dentro=(
                 "aba_geral(); leituras infra (infra_da_janela), agora (infra_por_hora, 24 h) e alarmes, mais as da linha do tempo "
@@ -638,7 +679,7 @@ SISTEMA = Tela(
             nome="Pedidos por hora e o tempo das respostas mais lentas",
             mostra=(
                 "Barras verdes com os pedidos de cada pedaço e uma linha dourada com o tempo das 1% respostas mais lentas, "
-                "com um tracejado vermelho no limite de 30 s. Na última hora o título diz de 5 em 5 minutos; em 7 ou 14 dias e no mês, por dia."
+                "com um tracejado vermelho no limite de 30 s. De 5 em 5 minutos, o título diz isso; em três dias ou mais, por dia."
             ),
             como_ler=(
                 "Barras altas são movimento, não problema. A linha dourada chegando perto do tracejado de 30 s pede atenção: a resposta pode ser cortada. "
@@ -714,7 +755,7 @@ SISTEMA = Tela(
             ),
             por_dentro=(
                 "aba_servidores(); a tabela mostra os três serviços, seja qual for o ambiente (a produção da Virgínia aparece como 'Produção'); "
-                "o gráfico é o do ambiente escolhido e não é clicável. Pontos de 5 min na janela de 1 h, de 1 hora nas outras."
+                "o gráfico é o do ambiente escolhido e não é clicável. Pontos de 5 min num dia com até 3 horas na régua, de 1 hora nas outras."
             ),
         ),
         Quadro(
@@ -854,10 +895,27 @@ SISTEMA = Tela(
         Tarefa(
             titulo="Investigar um momento lento",
             passos=(
-                "No topo, escolha o período: 1 h, 24 h, 7 dias, 14 dias ou um mês no calendário.",
+                "No topo, escolha o dia no calendário e, se quiser, só algumas horas na régua (até 3 horas num dia mostra de 5 em 5 minutos).",
                 "No gráfico dos pedidos, passe o mouse nos pedaços e procure a linha dourada perto do tracejado de 30 s.",
                 "Clique no pedaço: os cartões de CPU, memória e pedidos passam a ser só dele.",
                 "Clique de novo no mesmo pedaço, no x ou em Limpar para voltar.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver se uma mudança piorou a Maria",
+            passos=(
+                "Escolha o período em volta da mudança, por exemplo 7 dias.",
+                "No Filtro dos gráficos, clique em 'Marcos no tempo'.",
+                "Procure a linha numerada da publicação ou da renovação e compare o gráfico antes e depois dela.",
+                "Clique de novo em 'Marcos no tempo' para tirar as linhas.",
+            ),
+        ),
+        Tarefa(
+            titulo="Olhar a última hora de perto",
+            passos=(
+                "No botão do período, escolha Hoje.",
+                "No botão do horário, clique na hora de agora (ou arraste por até 3 horas).",
+                "Os gráficos passam a ser de 5 em 5 minutos.",
             ),
         ),
         Tarefa(
@@ -962,7 +1020,8 @@ SISTEMA = Tela(
         "O que aparece em cinza ([n], [data e hora], [imagem], falta a permissão) o Visor ainda não lê: a versão no ar, a troca do segredo, "
         "o disco e as cópias do banco, a falta de memória dos containers, as cotas, a segurança da conta, a demora do Verde, da IA e do email, e a Tykhe.",
         "A Visão geral, a Saúde de cada parte e os serviços de fora são do serviço de São Paulo do ambiente escolhido; a produção da Virgínia aparece só nas abas Ambientes e Servidores.",
-        "Os minutos fora do ar só existem para os últimos 15 dias; num mês mais antigo, o selo fica em cinza.",
+        "Os minutos fora do ar só existem para os últimos 15 dias; num período mais antigo, o selo fica em cinza.",
+        "A tela abre em hoje, desde 0h; antes de 11/12 abria nas últimas 24 horas.",
         "A aba Banco mostra sempre a última hora. As abas Implantações e a Linha do tempo não seguem o período nem o ambiente.",
         "A escolha de um pedaço do gráfico só vale na aba Visão geral.",
         "A aba Segurança fala em alertas de cada repositório, mas hoje conta só os alertas do código da Maria.",
@@ -974,7 +1033,8 @@ SISTEMA = Tela(
         "(PARTES_DA_INFRA, estado_da_parte, LIMITE_DA_CPU 80, LIMITE_DO_CORTE_S 30). ler() busca em paralelo (dados/telas.ler_ja) só as leituras "
         "da aba (PRECISA) mais as da linha do tempo: infra_da_janela, infra_por_hora, alarmes, servicos_no_ar, credencial (produção e release), "
         "chamadas_ao_verde, mudancas_nas_aplicacoes, renovacoes, incidentes_de_credencial, grupos_de_log e alertas_de_codigo. Janelas em "
-        "dados/fontes.py (JANELAS_DO_SISTEMA, limites_da_janela); validades em dados/consultas.py (5 min; a janela de um mês fecha e fica guardada). "
+        "dados/fontes.py (janela_de_dias, dias_da_janela, limites_da_janela, faixa_a_filtrar); validades em dados/consultas.py (5 min; a janela "
+        "de dias que já passaram fecha e fica guardada). "
         "Gráficos em SVG montados no servidor, com zonas HTML para a dica e o clique."
     ),
     apelidos=("Infra", "Infraestrutura", "tela Infra"),
@@ -1080,11 +1140,11 @@ TERMOS: dict[str, Termo] = {
     "periodo": Termo(
         nome="Período",
         simples="O intervalo de tempo que a tela mostra, escolhido no topo.",
-        tecnico="painel/periodo.py: Hoje, 7, 15 e 30 dias e mês. No Sistema: 1 h, 24 h, 7 e 14 dias e mês (fontes.JANELAS_DO_SISTEMA).",
+        tecnico="painel/periodo.py e componentes/intervalo.py: o calendário de dois meses, com Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado. No Sistema, vira a janela de dias de fontes.janela_de_dias.",
     ),
     "pedaco_do_grafico": Termo(
         nome="Pedaço do gráfico",
-        simples="Cada parte dos gráficos do Sistema: 5 minutos na última hora, uma hora em 24 horas e um dia em 7 ou 14 dias ou no mês.",
+        simples="Cada parte dos gráficos do Sistema: 5 minutos num dia com até 3 horas na régua, uma hora em um ou dois dias, e um dia em três dias ou mais.",
         tecnico="Pedaco em pages/sistema.py; pedacos() junta as horas por dia nas janelas de dias.",
     ),
     "filtro_de_dia": Termo(

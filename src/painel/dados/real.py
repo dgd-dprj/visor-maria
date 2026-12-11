@@ -3139,7 +3139,9 @@ class FonteReal:
     def infra_da_janela(self, ambiente: Ambiente, janela: str) -> Leitura[list[HoraDaInfra]]:
         def gerar(agora: datetime) -> list[HoraDaInfra] | None:
             inicio, fim, passo = fontes.limites_da_janela(janela, agora)
-            return self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True) or None
+            faixa = fontes.faixa_a_filtrar(janela)
+            horas = self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True)
+            return [h for h in horas if fontes.na_faixa(h.hora, faixa)] or None
 
         return self._ler(fontes.fonte_infra_da_janela(ambiente, janela), gerar)
 
@@ -3152,7 +3154,8 @@ class FonteReal:
             inicio, fim, _ = fontes.limites_da_janela(janela, agora)
             dimensoes = [{"Name": "ClusterName", "Value": cluster}, {"Name": "ServiceName", "Value": servico}]
             # Hora a hora (de 5 em 5 minutos na última hora): a AWS só guarda pontos de hora depois de 63 dias.
-            segundos = 300 if janela == "1h" else 3600
+            segundos = int(fontes.passo_da_janela(janela).total_seconds())
+            faixa = fontes.faixa_a_filtrar(janela)
             # As cópias de agora: o último ponto de 1 minuto dos últimos 10 minutos.
             copias = self._varias_series(
                 {
@@ -3177,10 +3180,15 @@ class FonteReal:
             )
             entrada = [{"Name": "DistributionId", "Value": distribuicao}, {"Name": "Region", "Value": "Global"}]
             pedidos = self._varias_series({"p": ("AWS/CloudFront", "Requests", entrada, "Sum")}, segundos, inicio, fim, fontes.REGIAO_GLOBAL)["p"]
+            if faixa is not None:
+                # A régua de horas em vários dias: só os pontos das horas escolhidas.
+                uso = {k: {m: v for m, v in serie.items() if fontes.na_faixa(m, faixa)} for k, serie in uso.items()}
+                pedidos = {m: v for m, v in pedidos.items() if fontes.na_faixa(m, faixa)}
             subida = "filter @message like /Application startup complete/ | stats max(@timestamp) as ultima, count(*) as vezes"
             linha = self._consultar_em(regiao, [grupo], agora - timedelta(days=fontes.DIAS_DO_REGISTRO), agora, subida)
             ultima = linha[0].get("ultima") if linha else None
-            na_janela = self._consultar_em(regiao, [grupo], inicio, fim, subida)
+            subida_na_faixa = "filter @message like /Application startup complete/" + fontes.filtro_da_faixa_no_logs(faixa) + " | stats count(*) as vezes"
+            na_janela = self._consultar_em(regiao, [grupo], inicio, fim, subida_na_faixa)
 
             def ultimo(serie: dict[datetime, float]) -> int | None:
                 return round(serie[max(serie)]) if serie else None
@@ -3214,9 +3222,9 @@ class FonteReal:
     def chamadas_ao_verde(self, ambiente: Ambiente, janela: str) -> Leitura[ChamadasAoVerde]:
         def gerar(agora: datetime) -> ChamadasAoVerde | None:
             inicio, fim, _ = fontes.limites_da_janela(janela, agora)
-            linhas = self._consultar(
-                [ambiente], inicio, fim, 'filter evento = "verde_chamada" | stats count(*) as n by resultado, status, tipoErro', limite=10_000
-            )
+            faixa = fontes.faixa_a_filtrar(janela)
+            consulta = 'filter evento = "verde_chamada"' + fontes.filtro_da_faixa_no_logs(faixa) + " | stats count(*) as n by resultado, status, tipoErro"
+            linhas = self._consultar([ambiente], inicio, fim, consulta, limite=10_000)
             if not linhas:
                 return None
             por_status: dict[str, int] = {}

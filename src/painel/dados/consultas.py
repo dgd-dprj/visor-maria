@@ -79,12 +79,17 @@ def _mes_escolhido(*argumentos: Any) -> datetime | None:
 COM_MES = ", ou o mês escolhido no gráfico"
 
 # O período da tela Sistema (03/12).
-JANELA_DO_SISTEMA = "a última hora de 5 em 5 minutos, as últimas 24 horas, os 7 ou 14 dias até hoje, ou o mês escolhido, hora a hora"
+JANELA_DO_SISTEMA = "os dias escolhidos no calendário, hora a hora (um dia com até 3 horas na régua, de 5 em 5 minutos); antes de 11/12, a última hora, as 24 horas, os 7 ou 14 dias ou o mês"
 
 
 def _janela_fechada(*argumentos: Any) -> datetime | None:
-    """A janela de um mês ("2026-11") fecha no fim dele; a que anda com o relógio nunca fecha."""
+    """A janela de um mês ("2026-11") fecha no fim dele, e a de dias ("2026-12-05/2026-12-11"), no
+    fim do último dia; a que anda com o relógio nunca fecha."""
+    from painel.dados import fontes
+
     for a in argumentos:
+        if isinstance(a, str) and (dias := fontes.dias_da_janela(a)) is not None:
+            return datetime.combine(dias.ultimo + timedelta(days=1), datetime.min.time(), tzinfo=FUSO)
         if isinstance(a, str):
             try:
                 return fim_do_mes(date.fromisoformat(f"{a}-01"))
