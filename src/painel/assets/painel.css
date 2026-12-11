@@ -3400,3 +3400,89 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .menu-recolher .icone { transition: none; }
 }
+
+/* ── Filtro de período novo (etapa 1 dos filtros, Visão geral, 11/12) ────────── */
+.icone-seta-esquerda { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m15 18-6-6 6-6'/></svg>"); }
+.icone-seta-direita { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6'/></svg>"); }
+.icone-link { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'/></svg>"); }
+.intervalo-caixa { position: relative; }
+.intervalo-botao { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid #e3e6de; border-radius: 12px; background: #ffffff; font-size: 0.88rem; font-weight: 700; color: #114e2f; cursor: pointer; list-style: none; white-space: nowrap; }
+.intervalo-botao::-webkit-details-marker { display: none; }
+.intervalo-botao .icone { width: 16px; height: 16px; }
+.intervalo-botao:hover, .intervalo-caixa[open] .intervalo-botao { border-color: #114e2f; }
+.intervalo-botao:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.intervalo-painel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 70; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 16px; border: 1px solid #e3e6de; border-radius: 18px; background: #ffffff; box-shadow: 0 22px 48px -20px rgb(17 78 47 / 45%); }
+.intervalo-miolo { display: flex; gap: 18px; }
+.intervalo-atalhos { display: flex; flex-direction: column; gap: 4px; min-width: 128px; padding-right: 16px; border-right: 1px solid #eceee8; }
+.intervalo-atalho { min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: #1d2a24; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.intervalo-atalho:hover { background: #f5f4e9; }
+.intervalo-atalho.ativo { background: #114e2f; color: #ffffff; font-weight: 700; }
+.intervalo-direita { display: flex; flex-direction: column; gap: 12px; }
+.intervalo-meses { display: flex; align-items: flex-start; gap: 18px; }
+.intervalo-seta { display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; margin-top: -4px; padding: 0; border: 1px solid #e3e6de; border-radius: 9px; background: #ffffff; color: #114e2f; cursor: pointer; }
+.intervalo-seta:disabled { color: #c9cec5; cursor: default; }
+.intervalo-mes { display: flex; flex-direction: column; gap: 6px; width: 252px; }
+.intervalo-mes-nome { font-size: 0.9rem; text-align: center; color: #1d2a24; }
+.intervalo-semana, .intervalo-dias { display: grid; grid-template-columns: repeat(7, 1fr); }
+.intervalo-semana span { padding: 4px 0; font-size: 0.7rem; font-weight: 700; text-align: center; color: #8a948d; }
+.intervalo-dias { row-gap: 2px; }
+.intervalo-dia { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 40px; padding: 0; border: 0; background: none; color: #1d2a24; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.intervalo-dia-numero { display: flex; align-items: center; justify-content: center; width: 30px; height: 24px; border-radius: 8px; }
+.intervalo-dia:hover:not(:disabled) .intervalo-dia-numero { background: #f5f4e9; }
+.intervalo-dia:focus-visible { outline: 2px solid #114e2f; outline-offset: -2px; border-radius: 8px; }
+.intervalo-dia:disabled { color: #c9cec5; cursor: default; }
+.intervalo-dia.hoje .intervalo-dia-numero { box-shadow: inset 0 0 0 1.5px #9b8748; font-weight: 700; }
+.intervalo-dia.no-periodo { background: #f3f1dc; }
+.intervalo-dia.ponta-inicio { border-radius: 10px 0 0 10px; }
+.intervalo-dia.ponta-fim { border-radius: 0 10px 10px 0; }
+.intervalo-dia.ponta-inicio.ponta-fim { border-radius: 10px; }
+.intervalo-dia.ponta-inicio .intervalo-dia-numero, .intervalo-dia.ponta-fim .intervalo-dia-numero, .intervalo-dia.pendente .intervalo-dia-numero { background: #114e2f; color: #ffffff; font-weight: 700; }
+.intervalo-dia.sem-registro { color: #8a948d; }
+.intervalo-calor { display: block; width: 18px; height: 4px; border-radius: 2px; background: transparent; }
+.intervalo-calor.calor-1 { background: #ccc692; }
+.intervalo-calor.calor-2 { background: #9b8748; }
+.intervalo-calor.calor-3 { background: #3f7a5a; }
+.intervalo-calor.calor-4 { background: #114e2f; }
+.intervalo-dia.sem-registro .intervalo-calor { background: repeating-linear-gradient(90deg, #dfe2da 0 3px, transparent 3px 5px); }
+.intervalo-pe { width: 0; min-width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 10px; border-top: 1px solid #eceee8; }
+.intervalo-dica { flex-basis: 100%; margin: 0; font-size: 0.8rem; color: #55605a; }
+.intervalo-legenda { display: flex; align-items: center; gap: 5px; font-size: 0.74rem; color: #55605a; }
+.intervalo-legenda-texto { margin-right: 4px; }
+.intervalo-legenda-ponta { color: #8a948d; }
+.intervalo-fuso { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.74rem; color: #55605a; }
+.intervalo-fuso .icone { width: 13px; height: 13px; }
+.ligados { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 0 14px; }
+.ligados-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ligados-titulo { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--suave); }
+.ligado { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 4px 0 12px; border: 1px solid #d9d4ae; border-radius: 999px; background: #f7f5e6; font-size: 0.8rem; color: #1d2a24; }
+.ligado-padrao { padding-right: 12px; border-color: #e3e6de; background: #ffffff; }
+.ligado-nome { color: #55605a; }
+.ligado-valor { font-weight: 700; }
+.ligado-tirar { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: none; color: #55605a; cursor: pointer; }
+.ligado-tirar:hover { background: #ebe6c4; color: #1d2a24; }
+.ligado-tirar .icone { width: 13px; height: 13px; }
+.ligados-limpar { min-height: 30px; padding: 0 10px; border: 0; background: none; color: #114e2f; font: inherit; font-size: 0.8rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.ligados-copiar { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.ligados-copiar .icone { width: 14px; height: 14px; }
+.ligados-copiar:hover { border-color: #114e2f; }
+@media (max-width: 1279px) {
+  .intervalo-mes { width: 224px; }
+  .intervalo-meses { gap: 10px; }
+  .intervalo-atalhos { min-width: 112px; }
+}
+@media (max-width: 1099px) {
+  .intervalo-painel { right: auto; left: 0; }
+}
+@media (max-width: 899px) {
+  .intervalo-dia { height: 36px; }
+  .intervalo-miolo { flex-direction: column; gap: 12px; }
+  .intervalo-atalhos { flex-direction: row; flex-wrap: wrap; min-width: 0; padding: 0 0 12px; border-right: 0; border-bottom: 1px solid #eceee8; }
+}
+@media (max-width: 599px) {
+  .intervalo-caixa[open] .intervalo-painel { position: fixed; top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .intervalo-mes-esquerda { display: none; }
+  .intervalo-meses { justify-content: space-between; gap: 6px; }
+  .intervalo-mes { width: auto; flex: 1; }
+  .intervalo-atalho { min-height: 34px; padding: 0 10px; border: 1px solid #e3e6de; }
+  .ligados { align-items: flex-start; }
+}

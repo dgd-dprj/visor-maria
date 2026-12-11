@@ -44,7 +44,7 @@ from painel.dados.telas import ler_ja
 GESTAO, TECNICA = "gestao", "tecnica"
 NOME_DO_PAPEL = {GESTAO: "Gestão", TECNICA: "Técnica"}
 APLICACOES = ("maria",)
-PERIODOS = tuple(e.value for e in periodo.Escolha)
+PERIODOS = tuple(e.value for e in periodo.ESCOLHAS_DO_FILTRO)
 
 
 class SemLeitura(Exception):
