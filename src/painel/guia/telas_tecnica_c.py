@@ -871,35 +871,62 @@ HISTORICO_DE_PUBLICACOES = Tela(
     quando_usar="Quando a publicação procurada é mais antiga que as 5 da tela de Versões, ou para ver um mês inteiro com os erros em produção.",
     quadros=(
         Quadro(
-            nome="Meses",
-            mostra="Os quatro últimos meses em cartões, com quantas publicações houve, quantas falharam e quantos dias tiveram erro em produção.",
-            como_ler="Clicar num mês escolhe aquele mês na tela, como o calendário do alto. O mês escolhido fica em verde.",
-            de_onde="Do GitHub: os pedidos que entraram na main da Maria em cada mês e a rotina de deploy da produção de cada um.",
-            por_dentro="historico_publicacoes.ler(): publicacoes_da_maria(mês) para os 4 meses e o escolhido; o mês que já passou fica guardado sem prazo.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=("No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, como antes."),
+            como_ler=(
+                "O período e o horário filtram o calendário e a tabela: das 14h às 16h mostra as publicações feitas nessa faixa, em qualquer "
+                "dia do período, e os erros em produção que estavam acontecendo nela. As barras da régua contam as publicações de cada hora. "
+                "O filtro das publicações mostra o que está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista."
+            ),
+            de_onde="Das mesmas publicações e dos mesmos erros: filtrar não faz consulta nova, só lê os meses que o período toca.",
+            por_dentro=(
+                "pages/historico_publicacoes.py, publicacoes(), na_faixa() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e "
+                "?horas=, e os links antigos com ?mes= abrem aquele mês."
+            ),
         ),
         Quadro(
-            nome="Calendário do mês",
-            mostra="Os dias do mês, de segunda a domingo, cada um com as publicações que deram certo, em verde, e os erros, em vermelho.",
+            nome="Meses",
+            mostra="Os quatro últimos meses em cartões, com quantas publicações houve, quantas falharam e quantos dias tiveram erro em produção.",
+            como_ler=(
+                "Clicar num mês põe aquele mês no período do alto. O mês escolhido fica em verde. Os cartões contam sempre o mês inteiro, "
+                "o dia todo: o período e o horário não mudam os cartões."
+            ),
+            de_onde="Do GitHub: os pedidos que entraram na main da Maria em cada mês e a rotina de deploy da produção de cada um.",
+            por_dentro=(
+                "historico_publicacoes.ler(): publicacoes_da_maria(mês) para os 4 meses e os meses que o período toca, cada um uma vez; o mês "
+                "que já passou fica guardado sem prazo."
+            ),
+        ),
+        Quadro(
+            nome="Calendário do período",
+            mostra=(
+                "Os dias do período, de segunda a domingo, mês a mês, cada um com as publicações que deram certo, em verde, e os erros, em "
+                "vermelho. Com o horário escolhido, conta só o que houve nas horas dele."
+            ),
             como_ler=(
                 "Erro é uma publicação que falhou ou um dia com erro em produção (o Verde recusando a credencial). "
-                "Clicar num dia mostra só ele na tabela; clicar de novo volta ao mês."
+                "Clicar num dia mostra só ele na tabela; clicar de novo volta ao período."
             ),
             de_onde="Das mesmas publicações do mês e dos blocos de recusa da credencial nos logs da Maria, só da produção.",
         ),
         Quadro(
-            nome="Publicações do mês",
+            nome="Publicações do período",
             mostra="A tabela: dia, hora, pedido, o que mudou, quem publicou e o resultado. Os erros em produção entram como linha sem pedido.",
             como_ler="Os botões Todas, Deram certo e Com erro filtram a tabela. O pé escreve, com setas, de onde vêm os dados.",
             de_onde="Do GitHub e dos logs da Maria. A hora é a de Brasília.",
-            por_dentro="linhas(): PublicacaoNoMes do mês e Incidente da produção, um por período; Escolha guarda o dia e o resultado.",
+            por_dentro="linhas(): PublicacaoNoMes do período e Incidente da produção, um por bloco de recusa; Escolha guarda o dia e o resultado.",
         ),
     ),
     tarefas=(
         Tarefa(
             "Achar quando uma mudança foi publicada",
-            ("Escolha o mês num dos cartões ou no calendário do alto.", "Procure o título ou o número do pedido na tabela."),
+            ("Escolha o mês num dos cartões, ou o período no calendário do alto.", "Procure o título ou o número do pedido na tabela."),
         ),
         Tarefa("Ver só o que deu errado", ("Clique em Com erro, acima da tabela.", "Para voltar, clique em Todas.")),
+        Tarefa(
+            "Ver as publicações feitas à tarde",
+            ("No alto, escolha o período no calendário.", "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.", "Para voltar, clique em Limpar."),
+        ),
     ),
     perguntas=(
         Pergunta("O que é erro em produção?", "É um período em que o Verde recusou a credencial da Maria na produção. Não veio de uma publicação."),
@@ -912,12 +939,13 @@ HISTORICO_DE_PUBLICACOES = Tela(
     termos=("publicacao", "pull_request", "main", "producao", "github_actions", "incidente_do_verde", "cinza_sem_leitura"),
     cuidados=(
         "A tela é só da Maria.",
-        "Os erros em produção só aparecem nos 30 dias que os logs guardam.",
+        "Os erros em produção só aparecem nos 30 dias que os logs guardam; com um período mais antigo, a tabela avisa.",
+        "A tela abre no mês corrente, como antes de 11/12; os cartões dos meses não seguem o período nem o horário.",
         "Quando o GitHub não responde ou limita os pedidos da hora, a tabela diz isso e quando a leitura volta.",
     ),
     codigo=(
-        "src/painel/pages/historico_publicacoes.py (ler, linhas, incidentes, _calendario, _tabela, Escolha). Leituras: "
-        "fonte.publicacoes_da_maria(mês) e fonte.incidentes_de_credencial()."
+        "src/painel/pages/historico_publicacoes.py (ler, publicacoes, linhas, incidentes, na_faixa, por_hora, _calendario, _tabela, _filtro, "
+        "Escolha, atualizar, tirar). Leituras: fonte.publicacoes_da_maria(mês), um por mês do período, e fonte.incidentes_de_credencial()."
     ),
     apelidos=("histórico completo", "histórico das publicações", "publicações antigas"),
 )
