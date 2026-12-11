@@ -48,6 +48,9 @@ mas só entra no Visor quem está na lista de e-mails. O que falta, na ordem:
      URL de retorno e URL de saída de `terraform output retorno_e_saida_no_cognito` (e, para testar na máquina,
      `http://localhost:8060/auth/callback` e `http://localhost:8060/saiu`); provedor **só o Google**; escopos
      `openid` e `email`;
+   - **A URL de saída é obrigatória.** Sem ela no cliente, o Cognito recusa o `/logout` e quem sai do painel cai em
+     "Required parameters missing". Confira com `aws cognito-idp describe-user-pool-client --region us-east-1
+     --user-pool-id <grupo> --client-id <cliente>`: `LogoutURLs` deve listar `…/saiu` (issue #93);
    - **Provedores sociais e externos > Google:** acrescentar ao mapeamento `email_verified` ← `email_verified`. Sem ele,
      o Visor recusa todo login (só aceita e-mail confirmado). Não muda nada para o CoiLab, mas o grupo é dele: combinar
      com o Ícaro.
