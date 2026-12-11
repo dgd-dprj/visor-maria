@@ -5,9 +5,7 @@ Um botão diz o período ("30 dias · 12/11 a 11/12") e abre um quadro com:
 - os atalhos (Hoje, Ontem, 7, 15 e 30 dias, Este mês, Mês passado);
 - dois meses lado a lado (um só no celular), em que o primeiro clique marca o
   começo e o segundo, o fim; os meses vêm em português, e as setas trocam o mês;
-- embaixo de cada dia, uma barrinha com o volume de conversas da Maria que
-  começaram nele (o "calor"), para ver onde houve movimento antes de filtrar.
-  Dia mais antigo que o registro (30 dias) fica sem barrinha e diz isso.
+- só a seleção, sem cores nem números nos dias (a equipe achou informação demais, 11/12).
 
 Embaixo do cabeçalho, os filtros ligados aparecem como etiquetas com ×, com
 "Limpar tudo", e o endereço da página guarda o filtro (?de=...&ate=..., ?periodo=7dias,
@@ -21,7 +19,6 @@ argumentos de `periodo.montar`; o intervalo vai em `data` como "2026-11-02/2026-
 from __future__ import annotations
 
 import calendar
-import math
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -34,8 +31,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import filtro_de_dia
 from painel.componentes.blocos import aria, icone
-from painel.componentes.formato import DIAS_DA_SEMANA, MESES, numero
-from painel.dados.fontes import DIAS_DO_REGISTRO
+from painel.componentes.formato import DIAS_DA_SEMANA, MESES
 from painel.dados.modelo import FUSO
 from painel.periodo import Escolha
 
@@ -51,12 +47,6 @@ ATALHOS = (
     ("30dias", "30 dias"),
     ("este-mes", "Este mês"),
     ("mes-passado", "Mês passado"),
-)
-NOMES_DAS_FAIXAS = {0: "Sem conversa", 1: "Pouco movimento", 2: "Movimento médio", 3: "Muito movimento"}
-CURTOS_DAS_FAIXAS = {1: "Pouco", 2: "Médio", 3: "Muito"}
-EXPLICA_AS_FAIXAS = (
-    "Conversas da Maria que começaram em cada dia. As cores dividem os dias do registro em três faixas iguais: "
-    "pouco, médio e muito movimento. O número embaixo do dia é quantas conversas foram."
 )
 FUSO_ESCRITO = "Horário de Brasília"
 PRIMEIRO_CLIQUE = "Clique no último dia do período."
@@ -165,7 +155,7 @@ def rotulo(p: periodo.Periodo) -> str:
 
 
 def _dados(**pares: str) -> dict[str, Any]:
-    """Atributos data-* (o navegador lê data-dia e data-filtro), como ria."""
+    """Atributos data-* (o navegador lê `data-dia` e `data-filtro`), como `aria`."""
     return {f"data-{nome}": valor for nome, valor in pares.items()}
 
 
@@ -174,42 +164,9 @@ def _mes_seguinte(mes: date, n: int = 1) -> date:
     return date(total // 12, total % 12 + 1, 1)
 
 
-def cortes(calor: Mapping[str, int]) -> tuple[int, int] | None:
-    """Os limites das três faixas de movimento: os dias com conversa, em ordem, divididos em
-    três partes iguais (como as faixas de preço de um calendário de passagens). None sem dado."""
-    valores = sorted(v for v in calor.values() if v > 0)
-    if not valores:
-        return None
-    return valores[math.ceil(len(valores) / 3) - 1], valores[math.ceil(len(valores) * 2 / 3) - 1]
-
-
-def faixa(n: int | None, limites: tuple[int, int] | None) -> int:
-    """0 sem conversa (ou sem dado), 1 pouco, 2 médio, 3 muito movimento."""
-    if not n or limites is None:
-        return 0
-    return 1 if n <= limites[0] else 2 if n <= limites[1] else 3
-
-
-def faixas(calor: Mapping[str, int]) -> list[tuple[int, str, str]]:
-    """A legenda: (faixa, nome, quantas conversas), só as faixas que têm algum dia."""
-    limites = cortes(calor)
-    if limites is None:
-        return []
-    baixo, alto = limites
-    usadas = {faixa(v, limites) for v in calor.values()}
-    textos = {1: f"até {numero(baixo)}", 2: f"{numero(baixo + 1)} a {numero(alto)}", 3: f"mais de {numero(alto)}"}
-    if baixo + 1 == alto:
-        textos[2] = numero(alto)
-    return [(n, NOMES_DAS_FAIXAS[n], textos[n]) for n in (1, 2, 3) if n in usadas]
-
-
-def _dia(
-    d: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, calor: Mapping[str, int], limites: tuple[int, int] | None, filtro: str
-) -> html.Button:
+def _dia(d: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, filtro: str) -> html.Button:
     nome = f"{DIAS_DA_SEMANA[d.weekday()]}, {d:%d/%m/%Y}" + (" (hoje)" if d == hoje else "")
     fora = d > hoje or d < hoje - timedelta(days=periodo.DIAS_PARA_TRAS)
-    sem_registro = d < hoje - timedelta(days=DIAS_DO_REGISTRO - 1)
-    n = calor.get(d.isoformat())
     classes = ["intervalo-dia"]
     if p is not None and p.primeiro_dia <= d <= p.ultimo_dia:
         classes.append("no-periodo")
@@ -221,44 +178,23 @@ def _dia(
         classes.append("pendente")
     if d == hoje:
         classes.append("hoje")
-    conta: str | None = None
-    if sem_registro and not fora:
-        classes.append("sem-registro")
-        dica = f"{nome}: sem registro detalhado (o registro guarda {DIAS_DO_REGISTRO} dias)"
-    elif fora:
-        dica = nome
-    else:
-        qual = faixa(n, limites)
-        classes.append(f"faixa-{qual}")
-        conta = numero(n or 0)
-        movimento = f", {NOMES_DAS_FAIXAS[qual].lower()}" if qual else ""
-        dica = f"{nome}: {conta} {'conversa' if n == 1 else 'conversas'} da Maria{movimento}"
     return html.Button(
-        [html.Span(str(d.day), className="intervalo-dia-numero"), html.Span(conta or "", className="intervalo-dia-conta", **aria(hidden="true"))],
+        html.Span(str(d.day), className="intervalo-dia-numero"),
         type="button",
         disabled=fora,
         **_dados(dia=d.isoformat(), filtro=filtro),
         className=" ".join(classes),
-        title=dica,
-        **aria(label=dica, pressed="true" if "no-periodo" in classes else "false"),
+        title=nome,
+        **aria(label=nome, pressed="true" if "no-periodo" in classes else "false"),
     )
 
 
-def mes(
-    primeiro: date,
-    hoje: date,
-    p: periodo.Periodo | None,
-    pendente: date | None,
-    calor: Mapping[str, int],
-    limites: tuple[int, int] | None,
-    filtro: str,
-    classe: str = "",
-) -> html.Div:
+def mes(primeiro: date, hoje: date, p: periodo.Periodo | None, pendente: date | None, filtro: str, classe: str = "") -> html.Div:
     """Um mês em grade, domingo primeiro."""
     vazios = (primeiro.weekday() + 1) % 7
     dias = calendar.monthrange(primeiro.year, primeiro.month)[1]
     celulas: list[Any] = [html.Span(className="intervalo-vazio") for _ in range(vazios)]
-    celulas += [_dia(primeiro.replace(day=n), hoje, p, pendente, calor, limites, filtro) for n in range(1, dias + 1)]
+    celulas += [_dia(primeiro.replace(day=n), hoje, p, pendente, filtro) for n in range(1, dias + 1)]
     return html.Div(
         [
             html.Strong(f"{MESES[primeiro.month - 1].capitalize()} de {primeiro.year}", className="intervalo-mes-nome"),
@@ -269,8 +205,8 @@ def mes(
     )
 
 
-def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, calor: Mapping[str, int] | None, agora: datetime) -> list[Any]:
-    """O quadro aberto: os atalhos à esquerda, os dois meses e a legenda."""
+def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, agora: datetime) -> list[Any]:
+    """O quadro aberto: os atalhos à esquerda e os dois meses."""
     hoje = agora.astimezone(FUSO).date()
     p = montar(guardado, agora)
     try:
@@ -280,9 +216,6 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
     direita = min(direita, hoje.replace(day=1))
     esquerda = _mes_seguinte(direita, -1)
     primeiro_mes = (hoje - timedelta(days=periodo.DIAS_PARA_TRAS)).replace(day=1)
-    calor = {k: int(v) for k, v in (calor or {}).items() if isinstance(v, int | float)}
-    do_registro = {k: v for k, v in calor.items() if k >= (hoje - timedelta(days=DIAS_DO_REGISTRO - 1)).isoformat()}
-    limites = cortes(do_registro)
     try:
         marcado = date.fromisoformat(pendente) if pendente else None
     except ValueError:
@@ -309,21 +242,6 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
             [
                 html.Div(
                     [
-                        html.Span("Conversas da Maria por dia", className="intervalo-topo-texto"),
-                        *(
-                            html.Span(
-                                [html.Strong(CURTOS_DAS_FAIXAS[n]), texto],
-                                className=f"intervalo-faixa faixa-{n}",
-                                title=f"{nome_da_faixa}: {texto} conversas",
-                            )
-                            for n, nome_da_faixa, texto in faixas(do_registro)
-                        ),
-                        html.Span(icone("info"), className="intervalo-info", title=EXPLICA_AS_FAIXAS, tabIndex="0", **aria(label=EXPLICA_AS_FAIXAS)),
-                    ],
-                    className="intervalo-topo",
-                ),
-                html.Div(
-                    [
                         html.Button(
                             icone("seta-esquerda"),
                             id=f"{id_}-antes",
@@ -334,8 +252,8 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
                             title="Mês anterior",
                             **aria(label="Mês anterior"),
                         ),
-                        mes(esquerda, hoje, p, marcado, calor, limites, id_, "intervalo-mes-esquerda"),
-                        mes(direita, hoje, p, marcado, calor, limites, id_),
+                        mes(esquerda, hoje, p, marcado, id_, "intervalo-mes-esquerda"),
+                        mes(direita, hoje, p, marcado, id_),
                         html.Button(
                             icone("seta-direita"),
                             id=f"{id_}-depois",
@@ -362,16 +280,14 @@ def miolo(id_: str, guardado: Any, visivel: str | None, pendente: str | None, ca
     ]
 
 
-def filtro_de_intervalo(id_: str, agora: datetime, inicial: dict[str, Any], calor: Mapping[str, int] | None = None) -> html.Div:
-    """O botão do período e o quadro que ele abre. A tela chama `registrar(id_, tela)` uma vez
-    e escreve o "calor" (conversas por dia) em `{id_}-calor` quando relê os dados."""
+def filtro_de_intervalo(id_: str, agora: datetime, inicial: dict[str, Any]) -> html.Div:
+    """O botão do período e o quadro que ele abre. A tela chama `registrar(id_, tela)` uma vez."""
     p = montar(inicial, agora)
     return html.Div(
         [
             dcc.Store(id=id_, data=inicial),
             dcc.Store(id=f"{id_}-pendente", data=None),
             dcc.Store(id=f"{id_}-visivel", data=f"{p.ultimo_dia:%Y-%m}"),
-            dcc.Store(id=f"{id_}-calor", data=dict(calor or {})),
             dcc.Store(id=f"{id_}-endereco", data=None),
             html.Span(id=f"{id_}-feito", hidden=True),
             html.Details(
@@ -382,7 +298,7 @@ def filtro_de_intervalo(id_: str, agora: datetime, inicial: dict[str, Any], calo
                         title="Escolher o período",
                     ),
                     html.Div(
-                        html.Div(miolo(id_, inicial, None, None, calor, agora), id=f"{id_}-miolo", className="intervalo-miolo"),
+                        html.Div(miolo(id_, inicial, None, None, agora), id=f"{id_}-miolo", className="intervalo-miolo"),
                         className="intervalo-painel",
                         role="dialog",
                         **aria(label="Escolher o período"),
@@ -637,12 +553,11 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
         Output(f"{id_}-rotulo", "children"),
         Input(id_, "data"),
         Input(f"{id_}-visivel", "data"),
-        Input(f"{id_}-calor", "data"),
         State(f"{id_}-pendente", "data"),
     )
-    def desenhar(guardado: Any, visivel: str | None, calor: Any, pendente: str | None) -> tuple[Any, str]:
+    def desenhar(guardado: Any, visivel: str | None, pendente: str | None) -> tuple[Any, str]:
         agora = datetime.now(FUSO)
-        return miolo(id_, guardado, visivel, pendente, calor if isinstance(calor, Mapping) else None, agora), rotulo(montar(guardado, agora, padrao))
+        return miolo(id_, guardado, visivel, pendente, agora), rotulo(montar(guardado, agora, padrao))
 
     @callback(
         Output(f"{id_}-ligados", "children"),
@@ -660,8 +575,3 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
     clientside_callback(FECHAR_JS, Output(f"{id_}-feito", "title"), Input(id_, "data"), State(id_, "id"), prevent_initial_call=True)
     clientside_callback(ENDERECO_JS, Output(f"{id_}-feito", "className"), Input(f"{id_}-endereco", "data"), prevent_initial_call=True)
     clientside_callback(COPIAR_JS, Output(f"{id_}-feito", "lang"), Input(f"{id_}-copiar", "n_clicks"), State(id_, "id"), prevent_initial_call=True)
-
-
-def calor_de(contagens: Any) -> dict[str, int]:
-    """As conversas que começaram em cada dia, para as barrinhas do calendário."""
-    return {c.dia.isoformat(): int(c.comecaram) for c in (contagens or [])}

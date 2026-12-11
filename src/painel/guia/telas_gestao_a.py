@@ -22,15 +22,15 @@ VISAO_GERAL = Tela(
             mostra=(
                 "No canto direito do topo, um botão com o período ('30 dias · 12/11 a 11/12'). Ele abre um quadro com os atalhos "
                 "(Hoje, Ontem, 7, 15 e 30 dias, Este mês, Mês passado) e dois meses lado a lado (um só no celular): o primeiro clique "
-                "marca o começo, o segundo, o fim. Embaixo de cada dia, uma barrinha mostra quantas conversas da Maria começaram nele. "
+                "marca o começo, o segundo, o fim; ao passar o mouse, o intervalo aparece antes do clique. Esc desfaz. "
                 "Embaixo do título, os FILTROS LIGADOS, cada um com × para tirar, 'Limpar tudo' e 'Copiar link'. A tela abre em 30 dias."
             ),
             como_ler=(
                 "O período muda só os números da Maria. As outras aplicações ficam sempre nos últimos 7 dias, e o gasto da conta fica "
-                "sempre no mês. A barrinha mais escura é o dia de mais conversas; dia com barrinha tracejada é mais antigo que o registro. "
+                "sempre no mês. "
                 "O endereço da página guarda o filtro, e o link copiado abre a mesma vista para outra pessoa."
             ),
-            de_onde="O período é montado na hora, pelo horário de Brasília; os dias da Maria e as barrinhas saem dos logs, que guardam 30 dias.",
+            de_onde="O período é montado na hora, pelo horário de Brasília; os dias da Maria saem dos logs, que guardam 30 dias.",
             por_dentro=(
                 "componentes/intervalo (filtro_de_intervalo, ligados, registrar; o valor vai num dcc.Store) e periodo.montar, com "
                 "Escolha.INTERVALO ('2026-11-02/2026-11-15'). O endereço: ?periodo=, ?de=&ate=, ?mes= e ?dia=. Com o primeiro dia a 30 dias "

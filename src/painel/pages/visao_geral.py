@@ -253,7 +253,7 @@ def layout(dia: str | None = None, periodo: str | None = None, de: str | None = 
             cabecalho(
                 "Visão geral",
                 "Todas as aplicações da DGD num só lugar: o que está funcionando, o que pede atenção e quanto a conta gasta. Abra cada aplicação para ver o detalhe.",
-                filtro=intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial, intervalo.calor_de(dados.por_dia.valor)),
+                filtro=intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
             ),
             intervalo.ligados(ID_DO_PERIODO, inicial, filtro_de_dia.Filtro(escolhido), dados.agora, PADRAO),
             filtro_de_dia.armazem(TELA, escolhido),
@@ -266,7 +266,6 @@ def layout(dia: str | None = None, periodo: str | None = None, de: str | None = 
 
 @callback(
     Output(f"{ID_DO_PERIODO}-texto", "children"),
-    Output(f"{ID_DO_PERIODO}-calor", "data"),
     Output("geral-corpo", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DO_PERIODO, "data"),
@@ -276,4 +275,4 @@ def layout(dia: str | None = None, periodo: str | None = None, de: str | None = 
 def atualizar(_: int | None, escolhido: Any, tema: str | None, guardado: Any) -> tuple[Any, ...]:
     dados = ler(*intervalo.argumentos(escolhido, PADRAO), filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando))
     texto = f"{periodo.descrever(dados.periodo)} · {intervalo.FUSO_ESCRITO.lower()}"
-    return texto, intervalo.calor_de(dados.por_dia.valor), corpo(dados, tema)
+    return texto, corpo(dados, tema)
