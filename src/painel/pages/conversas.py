@@ -20,6 +20,11 @@ lista mostra. Um callback só (`agir`) recebe todos os cliques.
 #88: a lista vai até onde os logs guardam (30 dias), de 30 em 30, no release e na produção; os próximos assuntos
 (`-assunto-N`) abrem dentro da conversa de origem, numa linha só, com o chatId de cada parte. Da produção, só o
 chatId, as horas e o fluxo (ela não grava o texto, #649); a abertura fica registrada como `producao:<chatId>`.
+
+11/12: o período (calendário de dois meses) e o horário (régua de horas) filtram a lista pela última linha de cada
+conversa; o endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=. A conversa aberta ganha o modo "Linha do tempo"
+(o caso passo a passo, com hora, minuto e segundo, dos logs) e o código do caso, para citá-la sem o chatId. Na
+produção, que não grava o texto, a linha do tempo aparece direto.
 """
 
 from __future__ import annotations
@@ -33,17 +38,23 @@ import dash
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
+from painel import periodo
+from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import data_curta, data_e_hora_curta, hora_curta, lista, numero
 from painel.componentes.graficos_do_tom import graficos
 from painel.dados import classificador, fontes
 from painel.dados.conversas import (
     ConversaRecente,
     MensagemDaConversa,
+    PassoDoCaso,
+    codigo,
     conversa_da_lista,
     ler_conversa,
     ler_historico_de_conversas,
+    ler_linha_do_tempo,
     origem_e_parte,
 )
 from painel.dados.modelo import FUSO, NOME_DO_AMBIENTE, Ambiente, Estado, Leitura, nome_do_fluxo
@@ -66,6 +77,14 @@ DE_CADA_VEZ = 30
 ID_DO_AMBIENTE = "cnv-ambiente"
 AMBIENTES = ((str(Ambiente.RELEASE), "Release"), (str(Ambiente.PRODUCAO), "Produção"))
 DA_PRODUCAO = "producao "
+# 11/12: o período e o horário da lista, os mesmos das outras telas.
+TELA = "conversas"
+ID_DO_PERIODO = "cnv-periodo"
+PADRAO = periodo.Escolha.TRINTA_DIAS
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+ID_DAS_HORAS = "cnv-horas"
+regua.registrar(ID_DAS_HORAS)
+TIRAR, ID_DOS_FILTROS = "cnv-tirar", "cnv-filtros"
 SEM_TEXTO_NA_PRODUCAO = "A produção não grava o texto das conversas (decisões de LGPD da #649): aqui ficam só o chatId, as horas e o fluxo, tirados dos logs."
 
 
@@ -80,8 +99,8 @@ def ler_escolha(escolha: str) -> tuple[Ambiente, str]:
 
 
 EVENTO_DA_ABERTURA, EVENTO_DO_CLASSIFICADOR = "conversa_aberta", "conversa_classificada"
-BALOES, TABELA = "baloes", "tabela"
-MODOS = ((BALOES, "Conversa"), (TABELA, "Tabela"))
+BALOES, TABELA, LINHA = "baloes", "tabela", "linha"
+MODOS = ((BALOES, "Conversa"), (TABELA, "Tabela"), (LINHA, "Linha do tempo"))
 TODOS = ""
 SEM_FLUXO = "-"
 
@@ -174,6 +193,39 @@ def _chip(texto: str, acao: str, valor: str, escolhido: bool, dica: str) -> html
     )
 
 
+def no_periodo(conversas: list[ConversaRecente], p: periodo.Periodo | None, faixa: tuple[int, int] | None = None) -> list[ConversaRecente]:
+    """11/12: as conversas cuja última linha cai nos dias do período e, com a régua, nas horas dela."""
+    if p is None and faixa is None:
+        return conversas
+    escolhidas = []
+    for c in conversas:
+        fim = c.fim.astimezone(FUSO)
+        if p is not None and not p.primeiro_dia <= fim.date() <= p.ultimo_dia:
+            continue
+        if faixa is not None and not faixa[0] <= fim.hour < faixa[1]:
+            continue
+        escolhidas.append(c)
+    return escolhidas
+
+
+def por_hora(conversas: list[ConversaRecente]) -> list[int]:
+    """Quantas conversas terminaram em cada hora do dia, para as barras da régua."""
+    horas = [0] * 24
+    for c in conversas:
+        horas[c.fim.astimezone(FUSO).hour] += 1
+    return horas
+
+
+def nome_do_periodo(p: periodo.Periodo | None, faixa: tuple[int, int] | None) -> str:
+    """O subtítulo da lista: "últimos 30 dias", "05/12 a 11/12, das 14h às 16h"."""
+    texto = f"últimos {fontes.DIAS_DO_HISTORICO} dias" if p is None or p.escolha is PADRAO else periodo.curto(p)
+    return texto + (f", {escrever_faixa(faixa)}" if faixa else "")
+
+
+def antes_dos_logs(p: periodo.Periodo | None, agora: datetime) -> bool:
+    return p is not None and p.primeiro_dia < agora.astimezone(FUSO).date() - timedelta(days=fontes.DIAS_DO_HISTORICO - 1)
+
+
 def do_ambiente(conversas: list[ConversaRecente], ambiente: str) -> list[ConversaRecente]:
     """#88: só as do release (padrão) ou só as da produção."""
     return [c for c in conversas if str(c.ambiente) == ambiente]
@@ -186,8 +238,11 @@ def _lista(
     agora: datetime,
     ambiente: str = str(Ambiente.RELEASE),
     quantas: int = DE_CADA_VEZ,
+    p: periodo.Periodo | None = None,
+    faixa: tuple[int, int] | None = None,
 ) -> list[Any]:
-    lidas = _ok(leitura) or []
+    lidas = no_periodo(_ok(leitura) or [], p, faixa)
+    filtrada = p is not None and p.escolha is not PADRAO or faixa is not None
     ambiente = ambiente if ambiente in dict(AMBIENTES) else str(Ambiente.RELEASE)
     todas = do_ambiente(lidas, ambiente)
     conversas = [c for c in todas if not filtro or (c.fluxo or SEM_FLUXO) == filtro]
@@ -207,11 +262,13 @@ def _lista(
     )
     pecas: list[Any] = [
         html.Div(
-            [html.H2("Conversas"), html.Span(f"últimos {fontes.DIAS_DO_HISTORICO} dias", className="cnv-sub")],
+            [html.H2("Conversas"), html.Span(nome_do_periodo(p, faixa), className="cnv-sub")],
             className="cnv-quadro-topo",
         ),
         campo,
     ]
+    if antes_dos_logs(p, agora):
+        pecas.append(html.P(f"Os logs guardam só os últimos {fontes.DIAS_DO_HISTORICO} dias: antes disso, a lista não tem conversas.", className="cnv-vazio"))
     if leitura.estado is not Estado.INDISPONIVEL and lidas:
         contagem = Counter(str(c.ambiente) for c in lidas)
         pecas.append(
@@ -238,7 +295,8 @@ def _lista(
     if leitura.estado is Estado.INDISPONIVEL:
         pecas.append(texto_de_falha(leitura))
     elif not todas:
-        pecas.append(html.P(f"Nenhuma conversa {no_ambiente} nos últimos {fontes.DIAS_DO_HISTORICO} dias.", className="cnv-vazio"))
+        quando = "neste período" if filtrada else f"nos últimos {fontes.DIAS_DO_HISTORICO} dias"
+        pecas.append(html.P(f"Nenhuma conversa {no_ambiente} {quando}.", className="cnv-vazio"))
     else:
         if ambiente == str(Ambiente.PRODUCAO):
             pecas.append(html.P(SEM_TEXTO_NA_PRODUCAO, className="cnv-vazio"))
@@ -302,6 +360,54 @@ def _item(c: ConversaRecente, escolhido: bool) -> html.Li:
     )
 
 
+def _filtro(p: periodo.Periodo, faixa: tuple[int, int] | None) -> list[Any]:
+    """11/12: o filtro da lista, como nas outras telas: o período e o horário escolhidos, com x, e Limpar."""
+    tirar: list[tuple[str, str, str]] = []
+    if p.escolha is not PADRAO:
+        tirar.append(("periodo", f"Período {periodo.curto(p)}", "Tirar o filtro do período"))
+    if faixa is not None:
+        tirar.append(("horas", f"Horário {regua.rotulo(faixa)}", "Tirar o filtro do horário"))
+    chips: list[Any] = [
+        html.Button(
+            [texto, html.Span("×", className="flx-chip-x", **aria(hidden="true"))],
+            id={"tipo": TIRAR, "v": campo},
+            n_clicks=0,
+            className="flx-chip",
+            **aria(label=rotulo),
+        )
+        for campo, texto, rotulo in tirar
+    ]
+    if tirar:
+        chips.append(html.Button("Limpar", id={"tipo": TIRAR, "v": "tudo"}, n_clicks=0, className="flx-limpar"))
+    dica = (
+        "A lista mostra as conversas cuja última linha cai no período e no horário." if tirar else "Escolha o período e o horário no alto para filtrar a lista."
+    )
+    return [
+        html.Span("FILTRO DA LISTA", className="flx-filtro-rotulo"),
+        html.Strong(periodo.curto(p), className="flx-filtro-periodo") if p.escolha is PADRAO else None,
+        *chips,
+        html.Span(dica, className="flx-filtro-dica"),
+        html.Span(intervalo.botao_copiar(ID_DO_PERIODO), className="result-filtros-acoes"),
+    ]
+
+
+def _trilha() -> list[Any]:
+    seta = html.Span("›", **aria(hidden="true"))
+    return ["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Conversas"]
+
+
+def _topo(filtros: Any | None) -> html.Div:
+    pecas: list[Any] = [html.P(_trilha(), className="flx-trilha")]
+    if filtros is not None:
+        pecas.append(
+            html.Div(
+                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
+                className="flx-filtros",
+            )
+        )
+    return html.Div(pecas, className="flx-topo")
+
+
 # ── A conversa ───────────────────────────────────────────────────────────────
 
 
@@ -344,7 +450,7 @@ def fluxos_percorridos(mensagens: list[MensagemDaConversa]) -> list[str]:
     return caminho
 
 
-def fichas(mensagens: list[MensagemDaConversa], chat_id: str = "") -> list[tuple[str, str]]:
+def fichas(mensagens: list[MensagemDaConversa], chat_id: str = "", codigo_do_caso: str | None = None) -> list[tuple[str, str]]:
     """Os números do alto da conversa: (rótulo, valor). #88: o chatId (o identificador da conversa), o ambiente e, com
     mais de um assunto, os chatIds de cada parte."""
     por_autor = Counter(m.autor for m in mensagens)
@@ -354,6 +460,8 @@ def fichas(mensagens: list[MensagemDaConversa], chat_id: str = "") -> list[tuple
     partes = partes_da_conversa(mensagens)
     origem = origem_e_parte(chat_id or (partes[0] if partes else ""))[0]
     identificacao = [("chatId", origem)] if origem else []
+    if codigo_do_caso:
+        identificacao.append(("Código do caso", codigo_do_caso))
     identificacao.append(("Ambiente", NOME_DO_AMBIENTE[Ambiente.RELEASE]))
     if len(partes) > 1:
         identificacao.append(("Assuntos", lista([f"{nome_da_parte(p)}: {p}" for p in partes])))
@@ -652,8 +760,76 @@ def _modos(modo: str) -> html.Div:
     )
 
 
+def hora_do_passo(p: PassoDoCaso, primeiro_dia: date) -> str:
+    """ "14:02:10", "14:02:10 a 14:05:33"; noutro dia que o primeiro, com a data na frente."""
+    quando = p.quando.astimezone(FUSO)
+    texto = f"{quando:%H:%M:%S}" + (f" a {p.ate.astimezone(FUSO):%H:%M:%S}" if p.ate is not None else "")
+    return f"{quando:%d/%m} {texto}" if quando.date() != primeiro_dia else texto
+
+
+def _trilho(leitura: Leitura[list[PassoDoCaso]] | None, codigo_do_caso: str | None) -> html.Section:
+    """11/12: a linha do tempo do caso: cada passo com hora, minuto e segundo, dos logs da Maria (sem texto)."""
+    passos = _ok(leitura) or []
+    sub = "hora, minuto e segundo · horário de Brasília"
+    if passos:
+        sub = f"{data_curta(passos[0].quando)} · {sub}"
+    topo = html.Div(
+        [
+            html.Div(
+                [html.H3("Linha do tempo do caso" + (f" {codigo_do_caso}" if codigo_do_caso else "")), html.Span(sub, className="cnv-sub")],
+                className="cnv-titulo",
+            )
+        ],
+        className="cnv-quadro-topo",
+    )
+    pecas: list[Any] = [topo]
+    if leitura is None or not passos:
+        if leitura is not None and leitura.estado is Estado.INDISPONIVEL:
+            pecas.append(texto_de_falha(leitura))
+        else:
+            pecas.append(html.P((leitura.motivo if leitura is not None else None) or "Nenhum evento desta conversa nos logs.", className="cnv-vazio"))
+    else:
+        primeiro_dia = passos[0].quando.astimezone(FUSO).date()
+        varias_partes = len({p.parte for p in passos}) > 1
+        itens: list[Any] = []
+        parte_anterior: int | None = None
+        for p in passos:
+            if varias_partes and p.parte != parte_anterior:
+                itens.append(html.Li(html.Strong(f"Assunto {p.parte}"), className="cnv-trilho-parte"))
+            parte_anterior = p.parte
+            itens.append(
+                html.Li(
+                    [
+                        html.Span(hora_do_passo(p, primeiro_dia), className="cnv-trilho-hora cnv-mono"),
+                        html.Span(className="cnv-trilho-ponto", **aria(hidden="true")),
+                        html.Span(
+                            [html.Strong(p.titulo), *([html.Span(p.detalhe, className="cnv-trilho-detalhe")] if p.detalhe else [])],
+                            className="cnv-trilho-texto",
+                        ),
+                    ],
+                    className=f"cnv-trilho-passo cnv-trilho-{p.tipo}",
+                )
+            )
+        pecas.append(html.Ol(itens, className="cnv-trilho", **aria(label="Linha do tempo do caso, do primeiro passo ao último")))
+        pecas.append(
+            html.Span(
+                "Tirada dos logs da Maria, sem texto: perguntas e respostas seguidas aparecem juntas. "
+                "O código do caso serve para citar esta conversa sem o chatId; é sempre o mesmo para a mesma conversa.",
+                className="cnv-nota",
+            )
+        )
+    if leitura is not None:
+        pecas.append(html.Footer(nota_de_fonte([leitura], leitura.lido_em), className="quadro-pe"))
+    return html.Section(pecas, className="cnv-caso", **aria(label="Linha do tempo do caso"))
+
+
 def _conversa(
-    chat_id: str, leitura: Leitura[list[MensagemDaConversa]] | None, modo: str = BALOES, lidas: dict[int, classificador.Leitura] | None = None
+    chat_id: str,
+    leitura: Leitura[list[MensagemDaConversa]] | None,
+    modo: str = BALOES,
+    lidas: dict[int, classificador.Leitura] | None = None,
+    codigo_do_caso: str | None = None,
+    passos: Leitura[list[PassoDoCaso]] | None = None,
 ) -> list[Any]:
     lidas = lidas or {}
     acoes: list[Any] = [html.Span(chat_id or "nenhuma aberta", className="cnv-sub cnv-mono")]
@@ -681,14 +857,17 @@ def _conversa(
         pecas.append(legenda)
         pecas.append(texto_de_falha(leitura) if leitura.estado is Estado.INDISPONIVEL else html.P(leitura.motivo or "", className="cnv-vazio"))
     else:
-        pecas.append(_fichas(fichas(mensagens, chat_id), "cnv-fichas"))
+        pecas.append(_fichas(fichas(mensagens, chat_id, codigo_do_caso), "cnv-fichas"))
         if violencia_relatada(mensagens, lidas):
             pecas.append(html.P("Relato de violência nesta conversa: confira as mensagens marcadas em vermelho.", className="cnv-alerta", role="note"))
         if sem_tom(mensagens):
             pecas.append(html.P(SEM_TOM, className="cnv-vazio"))
         pecas.append(_painel_do_classificador(mensagens, lidas))
         pecas.append(html.Div([legenda, _modos(modo)], className="cnv-barra"))
-        pecas.append(_tabela(mensagens, lidas) if modo == TABELA else _baloes(mensagens, lidas))
+        if modo == LINHA:
+            pecas.append(_trilho(passos, codigo_do_caso))
+        else:
+            pecas.append(_tabela(mensagens, lidas) if modo == TABELA else _baloes(mensagens, lidas))
     pecas.append(
         html.Span(
             "Cada abertura fica registrada com o seu email. O texto é lido na hora e não fica guardado no Visor. "
@@ -701,7 +880,9 @@ def _conversa(
     return pecas
 
 
-def _conversa_da_producao(chat_id: str, c: ConversaRecente | None, agora: datetime) -> list[Any]:
+def _conversa_da_producao(
+    chat_id: str, c: ConversaRecente | None, agora: datetime, codigo_do_caso: str | None = None, passos: Leitura[list[PassoDoCaso]] | None = None
+) -> list[Any]:
     """#88: a conversa da produção, sem texto: o que a lista sabe dela (chatId, horas, fluxo e assuntos)."""
     topo = html.Div(
         [
@@ -728,6 +909,7 @@ def _conversa_da_producao(chat_id: str, c: ConversaRecente | None, agora: dateti
     else:
         pares = [
             ("chatId", c.chat_id),
+            *([("Código do caso", codigo_do_caso)] if codigo_do_caso else []),
             ("Ambiente", NOME_DO_AMBIENTE[Ambiente.PRODUCAO]),
             ("Começou", data_e_hora_curta(c.inicio)),
             ("Última linha", data_e_hora_curta(c.fim)),
@@ -739,6 +921,8 @@ def _conversa_da_producao(chat_id: str, c: ConversaRecente | None, agora: dateti
             pares.append(("Assuntos", lista([f"{nome_da_parte(p)}: {p}" for p in (c.chat_id, *c.partes)])))
         pecas.append(_fichas(pares, "cnv-fichas"))
     pecas.append(html.P(SEM_TEXTO_NA_PRODUCAO, className="cnv-vazio"))
+    if passos is not None:
+        pecas.append(_trilho(passos, codigo_do_caso))
     pecas.append(html.Span("Cada abertura fica registrada com o seu email.", className="cnv-nota"))
     pecas.append(html.Footer(nota_de_fonte([Leitura(c, Estado.OK, fontes.fonte_historico_de_conversas(), agora)], agora), className="quadro-pe"))
     return pecas
@@ -789,14 +973,21 @@ def _acoes_do_cabecalho(ve: QuemVe) -> html.Div:
     return html.Div(pecas, className="cnv-cabecalho-acoes")
 
 
-def corpo(ve: QuemVe, escolhida: str, leitura_da_lista: Leitura[list[ConversaRecente]] | None, agora: datetime) -> list[Any]:
+def corpo(
+    ve: QuemVe,
+    escolhida: str,
+    leitura_da_lista: Leitura[list[ConversaRecente]] | None,
+    agora: datetime,
+    p: periodo.Periodo | None = None,
+    faixa: tuple[int, int] | None = None,
+) -> list[Any]:
     if not ve.administracao or leitura_da_lista is None:
         return [_so_administracao(ve)]
     return [
         html.Div(
             [
                 html.Section(
-                    _lista(leitura_da_lista, escolhida, TODOS, agora),
+                    _lista(leitura_da_lista, escolhida, TODOS, agora, p=p, faixa=faixa),
                     id=ID_DA_LISTA,
                     className="quadro cnv-quadro cnv-quadro-lista",
                     **aria(label="Conversas"),
@@ -808,14 +999,34 @@ def corpo(ve: QuemVe, escolhida: str, leitura_da_lista: Leitura[list[ConversaRec
     ]
 
 
-def layout(**_: str) -> html.Div:
+def _volume(leitura: Leitura[list[ConversaRecente]] | None, p: periodo.Periodo, ambiente: str = str(Ambiente.RELEASE)) -> list[int]:
+    return por_hora(do_ambiente(no_periodo(_ok(leitura) or [] if leitura is not None else [], p), ambiente))
+
+
+def layout(
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """O endereço guarda o filtro da lista, como nas outras telas: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."""
     ve = quem_ve()
     agora = datetime.now(FUSO)
     leitura = ler_historico_de_conversas() if ve.administracao else None
-    trilha: list[Any] = ["Maria", " ", html.Span("›", **aria(hidden="true")), " ", "Técnica", " ", html.Span("›", **aria(hidden="true")), " ", "Conversas"]
+    inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    p = intervalo.montar(inicial, agora, PADRAO)
+    faixa = faixa_de_horas(horas)
+    filtros = None
+    if ve.administracao:
+        filtros = html.Div(
+            [intervalo.filtro_de_intervalo(ID_DO_PERIODO, agora, inicial), regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), _volume(leitura, p))],
+            className="filtros-lado",
+        )
     return html.Div(
         [
-            html.Div(html.P(trilha, className="flx-trilha"), className="flx-topo"),
+            _topo(filtros),
             html.Header(
                 [
                     html.Div([html.H1("Conversas", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"),
@@ -829,7 +1040,12 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DO_CLASSIFICADO, data={}),
             dcc.Store(id=ID_DO_AMBIENTE, data=str(Ambiente.RELEASE)),
             dcc.Store(id=ID_DE_QUANTAS, data=DE_CADA_VEZ),
-            html.Div(corpo(ve, "", leitura, agora), className="cnv-corpo"),
+            # O calendário lê e grava o dia escolhido da tela; a Conversas não tem filtro de dia, e ele fica vazio.
+            filtro_de_dia.armazem(TELA, None),
+            html.Section(_filtro(p, faixa) if ve.administracao else [], id=ID_DOS_FILTROS, className="flx-filtro", **aria(label="Filtro da lista"))
+            if ve.administracao
+            else None,
+            html.Div(corpo(ve, "", leitura, agora, p, faixa), className="cnv-corpo"),
             html.Div(lista_de_fontes([leitura] if leitura is not None else [], agora), id=ID_DAS_FONTES),
         ],
         className="tela tela-larga tela-porapp flx-tela gov-tela cnv-tela",
@@ -908,23 +1124,42 @@ def mostrar(chat_id: Any, modo: Any, classificado: Any) -> list[Any]:
     if ambiente is Ambiente.PRODUCAO:
         if abriu:
             registrar(EVENTO_DA_ABERTURA, f"producao:{chat_id}", ve)
-        return _conversa_da_producao(chat_id, conversa_da_lista(chat_id, Ambiente.PRODUCAO), datetime.now(FUSO))
+        da_lista = conversa_da_lista(chat_id, Ambiente.PRODUCAO)
+        do_caso = ler_linha_do_tempo(chat_id, Ambiente.PRODUCAO, da_lista)
+        return _conversa_da_producao(chat_id, da_lista, datetime.now(FUSO), codigo(chat_id), do_caso)
     # Registra só quando a conversa é aberta, não quando se troca o modo ou se roda o classificador.
     leitura = abrir(chat_id, ve, no_log=abriu)
-    return _conversa(chat_id, leitura, modo if modo in dict(MODOS) else BALOES, _lidas_de(classificado, chat_id))
+    modo = modo if modo in dict(MODOS) else BALOES
+    # A linha do tempo só é lida no modo dela: são os logs, uma consulta a mais.
+    passos = ler_linha_do_tempo(chat_id, Ambiente.RELEASE, conversa_da_lista(chat_id, Ambiente.RELEASE)) if modo == LINHA else None
+    return _conversa(chat_id, leitura, modo, _lidas_de(classificado, chat_id), codigo(chat_id), passos)
 
 
 @callback(
     Output(ID_DA_LISTA, "children"),
     Output(ID_DAS_FONTES, "children"),
+    Output(f"{ID_DO_PERIODO}-texto", "children"),
+    Output(ID_DOS_FILTROS, "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DA_ESCOLHA, "data"),
     Input(ID_DO_FILTRO, "data"),
     Input(ID_DO_AMBIENTE, "data"),
     Input(ID_DE_QUANTAS, "data"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
     prevent_initial_call=True,
 )
-def atualizar_a_lista(_: Any, escolhida: Any, filtro: Any, ambiente: Any = str(Ambiente.RELEASE), quantas: Any = DE_CADA_VEZ) -> tuple[Any, Any]:
+def atualizar_a_lista(
+    _: Any,
+    escolhida: Any,
+    filtro: Any,
+    ambiente: Any = str(Ambiente.RELEASE),
+    quantas: Any = DE_CADA_VEZ,
+    escolhido: Any = None,
+    horas: Any = None,
+) -> tuple[Any, ...]:
     ve = quem_ve()
     if not ve.administracao:
         raise PreventUpdate
@@ -932,4 +1167,34 @@ def atualizar_a_lista(_: Any, escolhida: Any, filtro: Any, ambiente: Any = str(A
     leitura = ler_historico_de_conversas()
     ambiente = ambiente if ambiente in dict(AMBIENTES) else str(Ambiente.RELEASE)
     quantas = quantas if isinstance(quantas, int) and quantas > 0 else DE_CADA_VEZ
-    return _lista(leitura, str(escolhida or ""), str(filtro or ""), agora, ambiente, quantas), lista_de_fontes([leitura], agora)
+    p = intervalo.montar(escolhido, agora, PADRAO)
+    faixa = faixa_de_horas(horas)
+    return (
+        _lista(leitura, str(escolhida or ""), str(filtro or ""), agora, ambiente, quantas, p, faixa),
+        lista_de_fontes([leitura], agora),
+        f"{periodo.descrever(p)}{', ' + escrever_faixa(faixa) if faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}",
+        _filtro(p, faixa),
+        regua.miolo(ID_DAS_HORAS, faixa, _volume(leitura, p, ambiente)),
+        regua.rotulo(faixa),
+    )
+
+
+@callback(
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
+    Output(ID_DE_QUANTAS, "data", allow_duplicate=True),
+    Input({"tipo": TIRAR, "v": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def tirar(_cliques: list[Any]) -> tuple[Any, Any, Any]:
+    """O x de cada filtro e o Limpar: o período volta aos 30 dias, o horário ao dia todo."""
+    gatilho = dash.ctx.triggered_id
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    v = gatilho.get("v")
+    return (
+        intervalo.valor(PADRAO) if v in ("periodo", "tudo") else dash.no_update,
+        None if v in ("horas", "tudo") else dash.no_update,
+        DE_CADA_VEZ,
+    )

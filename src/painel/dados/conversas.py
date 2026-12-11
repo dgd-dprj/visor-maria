@@ -17,6 +17,9 @@ Maria guarda a leitura (`historico_lido`, com a contagem).
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import logging
 import re
@@ -31,7 +34,7 @@ from typing import Any, NamedTuple
 
 from painel.dados import fonte_simulada_ligada, fontes
 from painel.dados.classificador import EMOCOES_ANTIGAS, EMOCOES_V4, VIOLENCIAS, sem_acento
-from painel.dados.modelo import FUSO, Ambiente, Estado, Leitura
+from painel.dados.modelo import FUSO, NOME_DO_DESFECHO, Ambiente, Estado, Leitura, nome_do_fluxo
 
 registro = logging.getLogger(__name__)
 
@@ -556,3 +559,232 @@ def ler_conversa(chat_id: str) -> Leitura[list[MensagemDaConversa]]:
     if not mensagens:
         return Leitura(None, Estado.VAZIO, fonte, agora, NAO_GRAVADA)
     return Leitura(mensagens, Estado.OK, fonte, agora)
+
+
+# ── A linha do tempo do caso (11/12) ─────────────────────────────────────────
+#
+# O que aconteceu na conversa, com hora, minuto e segundo, tirado dos logs da Maria (sem texto): a entrada, o
+# fluxo, as consultas ao Verde, os erros, o encaminhamento e o fim. Serve também para a produção, que não grava o
+# texto. Fica só na memória, por 1 minuto, como a lista.
+
+
+class PassoDoCaso(NamedTuple):
+    """Um passo da linha do tempo: quando, o tipo (entrada, fluxo, conversa, verde, aviso, erro, encaminhamento,
+    fim, assunto ou outro), o título e o detalhe. Na conversa, `ate` é a última linha do trecho, e `vezes` diz
+    quantas perguntas e respostas ele junta. `parte` é o assunto (1, 2, 3...)."""
+
+    quando: datetime
+    tipo: str
+    titulo: str
+    detalhe: str = ""
+    ate: datetime | None = None
+    parte: int = 1
+
+
+# Até 100 caracteres, sem aspas, barra invertida, espaço, /, ? nem #: o chatId entra entre aspas na consulta.
+_CABE_NA_CONSULTA = re.compile(r'[^"\\\s/?#]{1,100}')
+PASSOS_NO_MAXIMO = 500
+CAMPOS_DO_CASO = "@timestamp as quando, chatId as parte, evento, fluxoId as fluxo, chamada, resultado, tipoErro, duracaoMs, destino, motivoHandoff, level"
+# A conversa em si (pergunta e resposta): vira um trecho só, para a linha do tempo não repetir cada mensagem.
+EVENTOS_DA_CONVERSA = frozenset({"pergunta_enviada", "resposta_recebida", "orquestrador_pergunta_enviada", "assuntos_em_aberto_listados"})
+NOME_DA_CHAMADA = {
+    "pessoa": "busca da pessoa",
+    "processo": "processo",
+    "cep": "CEP",
+    "plantao-vigente": "plantão do dia",
+    "orgao-violencia-domestica": "órgão de violência doméstica",
+    "encaminhamento": "encaminhamento ao órgão",
+}
+NOME_DO_RESULTADO = {"nao_encontrado": "não achou", "timeout": "passou do prazo", "auth_ou_infra": "falhou (acesso ou rede)"}
+# Os eventos de um passo só, com o tipo e o título.
+PASSOS_SIMPLES = {
+    "orquestrador_redirecionado": ("fluxo", "Mudou de fluxo"),
+    "proximo_assunto_redirecionado": ("fluxo", "Mudou de fluxo"),
+    "orquestrador_finalizado_sem_fluxo": ("fim", "Terminou sem achar um fluxo"),
+    "processo_consulta_segundo_plano": ("verde", "Consulta do processo em segundo plano"),
+    "cpf_digito_invalido": ("aviso", "CPF com dígito errado: a Maria pediu de novo"),
+    "rg_parece_cpf": ("aviso", "O RG parecia um CPF: a Maria pediu de novo"),
+    "atendimento_expirado": ("fim", "Expirou: a pessoa não voltou"),
+    "conversa_encerrada": ("fim", "Conversa encerrada"),
+    "proximo_assunto_aberto": ("assunto", "Abriu outro assunto"),
+    "ttl_confirmacao_solicitada": ("conversa", "A Maria perguntou se a pessoa ainda estava ali"),
+    "atendimento_sem_checkpoint": ("erro", "A Maria perdeu onde a conversa estava"),
+}
+
+
+def cabe_na_consulta(chat_id: str) -> bool:
+    return bool(_CABE_NA_CONSULTA.fullmatch(chat_id))
+
+
+def consulta_do_caso(origem: str) -> str:
+    """As linhas da conversa e dos próximos assuntos (`-assunto-N`), com evento ou erro, fora a leitura do Visor.
+    O `like` acha o pedaço em qualquer lugar: o que não é desta conversa sai depois, em `passos_das_linhas`."""
+    if not cabe_na_consulta(origem):
+        raise ValueError("chatId fora do que cabe na consulta")
+    return (
+        f'filter chatId = "{origem}" or chatId like "{origem}-assunto-"'
+        ' | filter (ispresent(evento) and evento != "historico_lido") or level >= 50'
+        f" | fields {CAMPOS_DO_CASO} | sort @timestamp asc | limit {PASSOS_NO_MAXIMO}"
+    )
+
+
+def _fluxo_ou_vazio(fluxo: str) -> str:
+    return nome_do_fluxo(fluxo) if fluxo else ""
+
+
+def _segundos(ms: str | None) -> str:
+    try:
+        valor = float(ms or "")
+    except ValueError:
+        return ""
+    return f"{valor / 1000:.1f} s".replace(".", ",")
+
+
+def _passo_da_linha(linha: dict[str, str], seguinte: dict[str, str] | None, quando: datetime, parte: int) -> PassoDoCaso | None:
+    evento = linha.get("evento") or ""
+    fluxo = linha.get("fluxo") or (seguinte or {}).get("fluxo") or ""
+    nivel = float(linha.get("level") or 0)
+    if evento == "atendimento_criado":
+        return PassoDoCaso(quando, "entrada", "Entrada no fluxo", _fluxo_ou_vazio(fluxo), parte=parte)
+    if evento == "orquestrador_fluxo_identificado":
+        return PassoDoCaso(quando, "fluxo", "A triagem achou o fluxo", _fluxo_ou_vazio(fluxo), parte=parte)
+    if evento == "verde_chamada":
+        chamada = linha.get("chamada") or ""
+        nome = NOME_DA_CHAMADA.get(chamada, chamada.replace("-", " ") or "sem nome")
+        ok = linha.get("resultado") == "sucesso"
+        erro = linha.get("tipoErro") or ""
+        como = "deu certo" if ok else NOME_DO_RESULTADO.get(erro, f"não deu certo ({erro.replace('_', ' ')})" if erro else "não deu certo")
+        tempo = _segundos(linha.get("duracaoMs"))
+        tipo = "verde" if ok or erro == "nao_encontrado" else "erro"
+        return PassoDoCaso(quando, tipo, f"Consulta ao Verde: {nome}", f"{como} · {tempo}" if tempo else como, parte=parte)
+    if evento == "atendimento_finalizado":
+        destino, motivo = linha.get("destino") or "", linha.get("motivoHandoff") or ""
+        if destino == "atendimento_humano" or motivo:
+            return PassoDoCaso(quando, "encaminhamento", "Foi para o atendimento humano", NOME_DO_DESFECHO.get(motivo, motivo.replace("_", " ")), parte=parte)
+        if destino == "agendamento":
+            return PassoDoCaso(quando, "fim", "Terminou no agendamento", parte=parte)
+        return PassoDoCaso(quando, "fim", "Terminou na Maria", destino.replace("_", " "), parte=parte)
+    if evento in PASSOS_SIMPLES:
+        tipo, titulo = PASSOS_SIMPLES[evento]
+        detalhe = _fluxo_ou_vazio(linha.get("fluxo") or "") if tipo == "fluxo" else ""
+        return PassoDoCaso(quando, tipo, titulo, detalhe, parte=parte)
+    if nivel >= 50:
+        return PassoDoCaso(quando, "erro", "Erro na Maria", evento.replace("_", " "), parte=parte)
+    if evento.startswith("sentimento_") or not evento:
+        return None
+    return PassoDoCaso(quando, "outro", evento.replace("_", " ").capitalize(), parte=parte)
+
+
+def passos_das_linhas(linhas: list[dict[str, str]], origem: str) -> list[PassoDoCaso]:
+    """As linhas dos logs, na ordem, viram passos. Perguntas e respostas seguidas viram um trecho só ("3 perguntas
+    e 2 respostas"), com a hora do começo e a do fim. Linha de outra conversa (o `like` acha pedaço) fica de fora."""
+    da_conversa = []
+    for linha in linhas:
+        o, n = origem_e_parte(linha.get("parte") or "")
+        if o == origem and linha.get("quando"):
+            da_conversa.append((linha, n))
+    passos: list[PassoDoCaso] = []
+    trecho: list[tuple[datetime, str, int]] = []
+
+    def fechar_o_trecho() -> None:
+        if not trecho:
+            return
+        perguntas = sum(e != "resposta_recebida" for _, e, _ in trecho)
+        respostas = len(trecho) - perguntas
+        partes = [f"{perguntas} pergunta{'s' if perguntas != 1 else ''} da Maria"] if perguntas else []
+        partes += [f"{respostas} resposta{'s' if respostas != 1 else ''} da pessoa"] if respostas else []
+        passos.append(PassoDoCaso(trecho[0][0], "conversa", "Conversa", " e ".join(partes), trecho[-1][0] if len(trecho) > 1 else None, trecho[0][2]))
+        trecho.clear()
+
+    for i, (linha, parte) in enumerate(da_conversa):
+        quando = _instante(linha["quando"])
+        evento = linha.get("evento") or ""
+        if evento in EVENTOS_DA_CONVERSA and float(linha.get("level") or 0) < 50:
+            if trecho and trecho[-1][2] != parte:
+                fechar_o_trecho()
+            trecho.append((quando, evento, parte))
+            continue
+        fechar_o_trecho()
+        seguinte = da_conversa[i + 1][0] if i + 1 < len(da_conversa) else None
+        passo = _passo_da_linha(linha, seguinte, quando, parte)
+        if passo is not None:
+            passos.append(passo)
+    fechar_o_trecho()
+    return passos
+
+
+def passos_simulados(agora: datetime) -> list[PassoDoCaso]:
+    # Inventados, para conferir o desenho sem dado de ninguém.
+    inicio = (agora - timedelta(minutes=40)).replace(microsecond=0)
+    fluxo = nome_do_fluxo("3df874f2-675a-4c43-9ec7-480f7c702f50")
+    return [
+        PassoDoCaso(inicio, "fluxo", "A triagem achou o fluxo", fluxo),
+        PassoDoCaso(inicio + timedelta(seconds=1), "entrada", "Entrada no fluxo", fluxo),
+        PassoDoCaso(
+            inicio + timedelta(seconds=2), "conversa", "Conversa", "3 perguntas da Maria e 2 respostas da pessoa", inicio + timedelta(minutes=9, seconds=12)
+        ),
+        PassoDoCaso(inicio + timedelta(minutes=9, seconds=40), "aviso", "O RG parecia um CPF: a Maria pediu de novo"),
+        PassoDoCaso(inicio + timedelta(minutes=12, seconds=5), "verde", "Consulta ao Verde: busca da pessoa", "não achou · 1,4 s"),
+        PassoDoCaso(inicio + timedelta(minutes=12, seconds=7), "encaminhamento", "Foi para o atendimento humano", "RG não encontrado"),
+    ]
+
+
+GUARDAR_O_CASO_S = 60.0
+_CASOS_GUARDADOS: dict[tuple[Ambiente, str], tuple[float, Leitura[list[PassoDoCaso]]]] = {}
+
+
+def ler_linha_do_tempo(
+    chat_id: str,
+    ambiente: Ambiente,
+    conversa: ConversaRecente | None = None,
+    consultar: Callable[[Ambiente, datetime, datetime, str], list[dict[str, str]]] | None = None,
+) -> Leitura[list[PassoDoCaso]]:
+    """A linha do tempo da conversa (com os próximos assuntos), dos logs do ambiente. Com a linha da lista, a
+    consulta olha só a janela da conversa (com 5 minutos de folga); sem ela, os 30 dias. Só em memória, 1 minuto."""
+    agora = datetime.now(FUSO)
+    fonte = fontes.fonte_linha_do_tempo()
+    origem = origem_e_parte(chat_id.strip())[0]
+    if fonte_simulada_ligada():
+        return Leitura(passos_simulados(agora), Estado.OK, fonte, agora)
+    if not cabe_na_consulta(origem):
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Esse chatId não cabe na consulta dos logs.")
+    chave = (ambiente, origem)
+    with _TRAVA:
+        guardado = _CASOS_GUARDADOS.get(chave)
+        if consultar is None and guardado is not None and time.monotonic() - guardado[0] < GUARDAR_O_CASO_S:
+            return guardado[1]
+    folga = timedelta(minutes=5)
+    inicio, fim = (conversa.inicio - folga, min(conversa.fim + folga, agora)) if conversa else (agora - timedelta(days=fontes.DIAS_DO_HISTORICO), agora)
+    try:
+        linhas = (consultar or _consultar_os_logs)(ambiente, inicio, fim, consulta_do_caso(origem))
+    except Exception as erro:  # noqa: BLE001  (sem permissão, sem credencial ou sem resposta: a tela diz e segue)
+        registro.warning("Conversas: não li a linha do tempo (%s)", type(erro).__name__)
+        return Leitura(None, Estado.INDISPONIVEL, fonte, agora, "Os logs não responderam agora. Tente de novo em alguns minutos.")
+    passos = passos_das_linhas(linhas, origem)
+    leitura = Leitura(passos or None, Estado.OK if passos else Estado.VAZIO, fonte, agora, None if passos else "Nenhum evento desta conversa nos logs.")
+    with _TRAVA:
+        _CASOS_GUARDADOS[chave] = (time.monotonic(), leitura)
+    return leitura
+
+
+# ── O código do caso (11/12) ─────────────────────────────────────────────────
+#
+# Um código curto para citar a conversa sem o chatId (numa reunião, numa issue): 5 letras e números, sempre o mesmo
+# para a mesma conversa. Sai de um HMAC com a chave do segredo da API do release, então não dá para voltar ao chatId
+# nem para gerar o código de um telefone sem a chave.
+
+
+def codigo_do_caso(chat_id: str, chave: str) -> str:
+    origem = origem_e_parte(chat_id.strip())[0]
+    resumo = hmac.new(chave.encode(), origem.encode(), hashlib.sha256).digest()
+    return base64.b32encode(resumo).decode()[:5]
+
+
+def codigo(chat_id: str) -> str | None:
+    """O código do caso, ou None sem o segredo (antes de criar, ou sem permissão)."""
+    if fonte_simulada_ligada():
+        return codigo_do_caso(chat_id, "simulado")
+    try:
+        return codigo_do_caso(chat_id, _leitor().acesso().chave)
+    except FalhaDaConversa:
+        return None

@@ -790,6 +790,18 @@ def fonte_classificador() -> Fonte:
     )
 
 
+def fonte_linha_do_tempo() -> Fonte:
+    return Fonte(
+        curto="logs da Maria",
+        nome="A linha do tempo da conversa: entrada, fluxo, consultas ao Verde, erros, encaminhamento e fim, com hora, minuto e segundo",
+        identificador=(
+            f"{GRUPO_RELEASE} ou {GRUPO_PRODUCAO_SP}, linhas da conversa e dos próximos assuntos (-assunto-N) com evento ou erro "
+            "(level 50 ou mais), fora a leitura do Visor; perguntas e respostas seguidas juntas num trecho; sem texto"
+        ),
+        atraso="segundos",
+    )
+
+
 def fonte_conversa() -> Fonte:
     return Fonte(
         curto="API do release",

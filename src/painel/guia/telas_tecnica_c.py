@@ -933,11 +933,25 @@ CONVERSAS = Tela(
     quando_usar="Para entender um caso antes de assumir no atendimento humano, conferir um teste no release ou ver como a Maria leu o tom.",
     quadros=(
         Quadro(
-            nome="Conversas recentes",
-            mostra="As conversas do release dos últimos 7 dias, separadas por dia (Hoje, Ontem, a data): a hora, quanto durou, o fluxo e o chatId.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A lista abre nos últimos 30 dias, "
+                "que é tudo o que os logs guardam."
+            ),
             como_ler=(
-                "Clicar numa conversa abre ao lado. Os botões do alto filtram por fluxo, com quantas conversas cada um tem; clicar de novo volta a "
-                "Todos. O campo abre pelo chatId colado. A lista não tem texto."
+                "O período e o horário filtram a lista pela última linha de cada conversa: das 14h às 16h mostra as conversas que terminaram "
+                "nessa faixa, em qualquer dia do período. As barras da régua contam as conversas de cada hora. O filtro da lista mostra o que "
+                "está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da administração."
+            ),
+            de_onde="Da mesma lista das conversas: filtrar não faz consulta nova.",
+            por_dentro="pages/conversas.py, no_periodo() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=.",
+        ),
+        Quadro(
+            nome="Conversas recentes",
+            mostra=("As conversas do release ou da produção no período, separadas por dia (Hoje, Ontem, a data): a hora, quanto durou, o fluxo e o chatId."),
+            como_ler=(
+                "Clicar numa conversa abre ao lado. Os botões do alto escolhem o ambiente e filtram por fluxo, com quantas conversas cada um tem; "
+                "clicar de novo volta a Todos. O campo abre pelo chatId colado. A lista não tem texto."
             ),
             de_onde="Dos logs do release: as linhas que têm chatId, juntas por conversa.",
             por_dentro="dados/conversas.py, ler_conversas_recentes(): Logs Insights no grupo do release, stats por chatId, as 30 mais recentes; 1 minuto na memória.",
@@ -947,7 +961,8 @@ CONVERSAS = Tela(
             mostra=(
                 "No alto, quando começou, quanto durou, quantas rodadas, quantas mensagens de cada um e os fluxos por onde passou. Embaixo, as "
                 "mensagens em dois modos: Conversa, em balões separados por rodada (a pessoa atendida em branco, à esquerda; a Maria em verde e "
-                "o atendimento humano em dourado, à direita), ou Tabela, uma linha por mensagem."
+                "o atendimento humano em dourado, à direita), Tabela, uma linha por mensagem, ou Linha do tempo, o caso passo a passo. "
+                "Nas fichas do alto, o código do caso: cinco letras e números para citar a conversa sem o chatId."
             ),
             como_ler=(
                 "Cada mensagem da pessoa mostra o tom gravado pela Maria e, se rodou, o do classificador: a emoção, o tom de 1 a 5 e, em "
@@ -957,6 +972,25 @@ CONVERSAS = Tela(
             por_dentro=(
                 "dados/conversas.py, fora do cache em disco: GET /conversas/:chatId com a chave do segredo visor-maria/api-do-release. "
                 "Cada abertura grava visor_quem evento=conversa_aberta com o email e o chatId; trocar de modo não grava de novo."
+            ),
+        ),
+        Quadro(
+            nome="Linha do tempo do caso",
+            mostra=(
+                "O caso passo a passo, com hora, minuto e segundo: a triagem que achou o fluxo, a entrada no fluxo, a conversa (perguntas e "
+                "respostas seguidas juntas num trecho), as consultas ao Verde, os avisos (como o RG que parecia CPF), os erros, o "
+                "encaminhamento ao atendimento humano com o motivo e o fim. Com mais de um assunto, cada assunto tem o seu trecho."
+            ),
+            como_ler=(
+                "O ponto verde é entrada e fluxo; o dourado claro, a conversa; o dourado, o Verde; o laranja, aviso; o vermelho, erro (inclusive "
+                "o Verde que passou do prazo); o contorno verde, o encaminhamento. Num dia diferente do primeiro, a hora vem com a data. Na "
+                "produção, que não grava o texto, a linha do tempo aparece direto."
+            ),
+            de_onde="Dos logs da Maria no release ou na produção, só os eventos, sem texto, na janela da conversa (com 5 minutos de folga).",
+            por_dentro=(
+                "dados/conversas.py, ler_linha_do_tempo() e passos_das_linhas(): Logs Insights com o chatId da conversa e dos próximos "
+                "assuntos, linhas com evento ou com level 50 ou mais; 1 minuto na memória. O código do caso é codigo_do_caso(): HMAC com a "
+                "chave do segredo da API do release, então não volta ao chatId."
             ),
         ),
         Quadro(
@@ -985,6 +1019,15 @@ CONVERSAS = Tela(
             ("Abra a conversa.", "Clique em Rodar o classificador.", "Compare o rótulo de cada mensagem com o gravado e com o que você leria."),
         ),
         Tarefa("Fechar a conversa", ("Clique em Fechar conversa, no alto da conversa.",)),
+        Tarefa(
+            "Ver as conversas de uma tarde",
+            ("No alto, escolha o dia no calendário.", "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.", "A lista mostra só essas conversas."),
+        ),
+        Tarefa(
+            "Ver um caso passo a passo",
+            ("Abra a conversa.", "Clique em Linha do tempo, acima das mensagens.", "Leia de cima para baixo: cada linha é um passo, com a hora exata."),
+        ),
+        Tarefa("Citar uma conversa sem o chatId", ("Abra a conversa.", "Use o código do caso, nas fichas do alto, numa reunião ou numa issue.")),
     ),
     perguntas=(
         Pergunta("Por que só o release?", "A produção não grava a conversa até as decisões de proteção de dados da gravação na Maria (#649)."),
@@ -1000,19 +1043,29 @@ CONVERSAS = Tela(
             "Quem vê que eu abri uma conversa?", "A administração, pelo log do Visor: cada abertura e cada vez que o classificador roda ficam registradas."
         ),
         Pergunta("A mensagem do atendimento humano aparece?", "Quando a Maria passar a gravar. Hoje ela grava a pessoa atendida e a Maria."),
+        Pergunta(
+            "O código do caso identifica a pessoa?",
+            "Não sozinho: sem a chave do segredo, não dá para voltar ao chatId nem gerar o código de um telefone. Só a administração vê o código ao lado do chatId.",
+        ),
+        Pergunta(
+            "Por que a linha do tempo junta as perguntas e respostas?",
+            "Para não repetir cada mensagem: o trecho diz quantas perguntas e respostas teve e de que hora a que hora. As mensagens estão nos modos Conversa e Tabela.",
+        ),
     ),
     termos=("conversa", "release", "atendimento_humano", "tom_da_ia", "modelo_de_ia", "bedrock", "log", "segredo", "papel"),
     cuidados=(
         "O texto é dado sensível: não copie conversas para issue, pedido, chat ou documento.",
         "O classificador manda o texto ao modelo sem email e sem números longos, mas com os nomes, como a Maria faz.",
         "Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",
-        "Sem o segredo da API do release, a lista aparece e a conversa diz o que falta.",
+        "Sem o segredo da API do release, a lista aparece e a conversa diz o que falta; o código do caso também não aparece.",
+        "A lista abre nos últimos 30 dias, como antes de 11/12; o período e o horário só filtram o que já está na lista.",
     ),
     codigo=(
-        "src/painel/pages/conversas.py (quem_ve, abrir, rodar_o_classificador, _lista, _conversa, _baloes, _tabela, agir, mostrar), "
-        "src/painel/dados/conversas.py (LeitorDeConversas, ler_conversa, ler_conversas_recentes) e src/painel/dados/classificador.py."
+        "src/painel/pages/conversas.py (quem_ve, abrir, rodar_o_classificador, _lista, no_periodo, _filtro, _conversa, _baloes, _tabela, "
+        "_trilho, agir, mostrar, atualizar_a_lista, tirar), src/painel/dados/conversas.py (LeitorDeConversas, ler_conversa, "
+        "ler_historico_de_conversas, ler_linha_do_tempo, passos_das_linhas, codigo_do_caso) e src/painel/dados/classificador.py."
     ),
-    apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento"),
+    apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento", "linha do tempo do caso", "código do caso"),
 )
 
 # ── Análise do tom ───────────────────────────────────────────────────────────
