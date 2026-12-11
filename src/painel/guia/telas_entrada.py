@@ -316,11 +316,27 @@ ALERTAS = Tela(
     quando_usar="Quando o número de Notificações no menu não estiver vazio, quando chegar um aviso no grupo do Telegram ou para conferir o que aconteceu num período.",
     quadros=(
         Quadro(
-            "Filtros: Aplicação, Ambiente e Período",
-            'No topo, a trilha "Notificações › Alertas" e três filtros: APLICAÇÃO (Todas ou uma), AMBIENTE (Produção ou Release) e PERÍODO (Hoje, 7, 15 ou 30 dias, ou Mês inteiro).',
-            "A aplicação e o ambiente valem para todos os alertas. O período vale só para os resolvidos: um alerta ativo aparece sempre. A tela abre em Todas, Produção e 30 dias.",
-            "Filtros feitos no próprio Visor sobre os alertas já lidos; não fazem nova consulta à AWS.",
-            "filtros() monta Filtros(app, ambiente, periodo); da_tela: alerta sem ambiente (função, logs, orçamento, banco) aparece nos dois ambientes; no_periodo compara a data do fim do alerta com o período.",
+            "Filtros: Aplicação, Ambiente, Período e Horário",
+            (
+                'No topo, a trilha "Notificações › Alertas" e os filtros: APLICAÇÃO (Todas ou uma), AMBIENTE (Produção ou Release) e PERÍODO E HORÁRIO, '
+                'com dois botões, os mesmos das outras telas. O do período ("30 dias · 04/11 a 03/12") abre o calendário de dois meses, com os atalhos '
+                'Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado; clique no primeiro dia e depois no último. O do horário ("Dia todo") abre a '
+                "régua de horas: clique numa hora, arraste por várias, ou use Madrugada, Manhã, Tarde e Noite. Embaixo do título, o FILTRO DOS ALERTAS "
+                "mostra o que está escolhido, com x para tirar, Limpar e Copiar link."
+            ),
+            (
+                "A aplicação e o ambiente valem para todos os alertas. O período e o horário valem só para os resolvidos, pelo dia e pela hora em que "
+                "fecharam (horário de Brasília): um alerta ativo aparece sempre. Das 18h às 24h mostra os resolvidos que fecharam nessa faixa, em "
+                "qualquer dia do período. As barras da régua contam os resolvidos de cada hora. A tela abre em Todas, Produção, 30 dias e o dia todo. "
+                "O endereço guarda o período e o horário: o link copiado abre a tela igual."
+            ),
+            "Filtros feitos no próprio Visor sobre os alertas já lidos; não fazem nova consulta à AWS. As recusas do Verde vêm dos logs, que guardam 30 dias.",
+            (
+                "filtros() monta Filtros(app, ambiente, periodo, faixa); da_tela: alerta sem ambiente (função, logs, orçamento, banco) aparece nos dois "
+                "ambientes; no_periodo compara o dia e a hora do fim do alerta com o período e a faixa; por_hora dá as barras da régua. "
+                "componentes/intervalo (alertas-periodo, com_ligados=False) e componentes/regua (alertas-horas); _filtro e o callback tirar. "
+                "Endereço: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."
+            ),
         ),
         Quadro(
             "Ativos agora",
@@ -331,7 +347,7 @@ ALERTAS = Tela(
         ),
         Quadro(
             "Resolvidos no período",
-            'Quantos alertas foram resolvidos no período ("Resolvidos em 30 dias", "Resolvidos hoje" ou "Resolvidos em" e o mês), com os nomes dos primeiros.',
+            'Quantos alertas foram resolvidos no período ("Resolvidos em 30 dias", "Resolvidos hoje", "Resolvidos em" e o mês ou o dia), com os nomes dos primeiros. Com um horário escolhido, ele vem na nota ("das 18h às 24h · a recusa do Verde").',
             "Mostra o que já passou. Muitos resolvidos do mesmo tipo podem indicar um problema que volta.",
             "Os alertas com data de fim dentro do período: recusas do Verde que voltaram ao normal e renovações da credencial.",
             'rotulo_do_periodo; nota com os dois primeiros Alerta.curto e "mais N".',
@@ -422,9 +438,17 @@ ALERTAS = Tela(
         Tarefa(
             "Ver o que foi resolvido num mês",
             (
-                'No filtro PERÍODO, clique em "Mês inteiro" e escolha o mês.',
+                'No topo, clique no botão do período e escolha "Mês passado" ou "Este mês"; para outro mês, clique no primeiro e no último dia no calendário.',
                 'Clique na aba "Resolvidos".',
-                'Os cartões "Resolvidos" e "Tempo até resolver" passam a contar só aquele mês.',
+                'Os cartões "Resolvidos" e "Tempo até resolver" passam a contar só aquele período.',
+            ),
+        ),
+        Tarefa(
+            "Ver o que foi resolvido à noite",
+            (
+                'No topo, clique no botão do horário ("Dia todo") e escolha Noite, ou arraste das 18h às 23h na régua.',
+                'A lista e os cartões passam a contar só os resolvidos que fecharam nessa faixa. "Horário 18h às 24h" aparece no FILTRO DOS ALERTAS.',
+                "Para voltar, clique no x do horário, em Limpar, ou em Dia todo na régua.",
             ),
         ),
     ),
@@ -486,6 +510,7 @@ ALERTAS = Tela(
         "Se nenhum alarme estiver ligado na conta da AWS, isso também aparece como alerta; cada alarme disparado vira outro.",
         "A Autoriza Maria e os Painéis Analíticos quase não aparecem aqui: com o acesso atual, o Visor não vê os servidores deles.",
         'Se aparecer "Não deu para ler tudo agora", a lista pode estar incompleta; a próxima volta do relógio tenta de novo.',
+        "O período e o horário não escondem os alertas ativos: valem só para os resolvidos. As recusas do Verde vêm dos logs, que guardam 30 dias; num período mais antigo, a lista avisa que elas faltam.",
     ),
     codigo=(
         "pages/alertas.py (path /alertas; no menu como Notificações, componentes/menu.py NOTIFICACOES). ler() faz 11 leituras em paralelo: "

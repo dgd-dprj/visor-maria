@@ -4,12 +4,15 @@ o desenho dizia mas ainda não existe (email e Telegram dos alertas do Visor).""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import dash
 import pytest
+from dash.exceptions import PreventUpdate
 
+from painel.componentes import intervalo
+from painel.componentes.formato import MESES
 from painel.dados.modelo import (
     FUSO,
     Ambiente,
@@ -187,7 +190,7 @@ def test_ambiente_aplicacao_e_periodo() -> None:
     todos = tela["todos_os_alertas"](dados)
 
     def chaves(app: str | None, amb: str | None, escolha: str | None, mes: str | None = None) -> list[str]:
-        f = tela["filtros"](app, amb, escolha, mes, AGORA)
+        f = tela["filtros"](app, amb, intervalo.valor(escolha, mes=mes) if escolha else None, None, AGORA)
         return [a.chave.split(":")[0] + ":" + a.chave.split(":")[1] for a in todos if tela["da_tela"](a, f)]
 
     # Produção, 30 dias: o release fica de fora; a recusa e a renovação de 18/11 entram.
@@ -248,7 +251,9 @@ ESCOLHAS = [
 def test_cada_escolha_segue_as_regras(escolha: dict[str, Any], app: str | None, amb: str | None, periodo: str | None, cenario: str) -> None:
     tela = _tela()
     dados = tela["ler"]()
-    montado = tela["corpo"](dados, tela["filtros"](app, amb, periodo, None, dados.agora), escolha, {"vendo": [], "resolvidos": []})
+    montado = tela["corpo"](
+        dados, tela["filtros"](app, amb, intervalo.valor(periodo) if periodo else None, None, dados.agora), escolha, {"vendo": [], "resolvidos": []}
+    )
     textos = list(_textos(montado))
     _sem_hifen(textos)
     assert "sem dados" not in " ".join(textos).lower()
@@ -291,3 +296,95 @@ def test_o_layout_tem_o_titulo_do_desenho(cenario: str) -> None:
     layout = next(p for p in dash.page_registry.values() if p["path"] == "/alertas")["layout"]()
     texto = " ".join(_textos(layout))
     assert "Alertas" in texto and "De onde vem cada número" in texto and "Notificações" in texto
+
+
+# ── O calendário novo e a régua de horas (11/12) ─────────────────────────────
+
+
+def _f(escolha: str | None = None, horas: str | None = None, mes: str | None = None, app: str | None = None) -> Any:
+    return _tela()["filtros"](app, None, intervalo.valor(escolha, mes=mes) if escolha else None, horas, AGORA)
+
+
+def test_o_horario_vale_so_para_os_resolvidos_pela_hora_em_que_fecharam() -> None:
+    tela = _tela()
+    dados = _dados(vazias=("alarmes",), **HOJE)
+    todos = tela["todos_os_alertas"](dados)
+
+    def chaves(horas: str | None) -> list[str]:
+        return [a.chave.split(":")[0] for a in todos if tela["da_tela"](a, _f(None, horas))]
+
+    # A recusa fechou em 24/11 às 19h; a renovação da produção, em 18/11 às 16h54. O alerta ativo fica sempre.
+    assert chaves(None) == ["alarmes", "recusa", "renovou"]
+    assert chaves("18-24") == ["alarmes", "recusa"]
+    assert chaves("12-18") == ["alarmes", "renovou"]
+    assert chaves("0-6") == ["alarmes"]
+    # Texto que não é faixa vale o dia todo.
+    assert chaves("tarde") == chaves(None)
+    volume = tela["por_hora"](todos, _f(None, "0-6"))
+    assert len(volume) == 24 and volume[19] == 1 and volume[16] == 1 and sum(volume) == 2
+
+
+def test_o_cartao_dos_resolvidos_diz_o_periodo_e_o_horario() -> None:
+    tela = _tela()
+    rotulo, periodo_ = tela["rotulo_do_periodo"], tela["periodo"]
+    assert rotulo(periodo_.montar("30dias", None, AGORA)) == "em 30 dias"
+    assert rotulo(periodo_.montar("hoje", None, AGORA)) == "hoje"
+    assert rotulo(periodo_.montar("intervalo", "2026-11-24/2026-11-24", AGORA)) == "em 24/11"
+    assert rotulo(periodo_.montar("mes", None, AGORA, "2026-11")) == "em novembro"
+    # O horário vai na nota do cartão, para o título caber numa linha.
+    textos = list(_textos(tela["corpo"](_dados(vazias=("alarmes",), **HOJE), _f(None, "18-24"), {}, None)))
+    inicio = textos.index("Resolvidos em 30 dias")
+    assert textos[inicio + 1 : inicio + 3] == ["1", "das 18h às 24h · a recusa do Verde"]
+
+
+def test_o_filtro_dos_alertas_mostra_e_tira_o_periodo_e_o_horario() -> None:
+    filtro = _tela()["_filtro"]
+    padrao = list(_textos(filtro(_f())))
+    assert "FILTRO DOS ALERTAS" in padrao and "04/11 a 03/12" in padrao and "Limpar" not in padrao
+    assert not [t for t in padrao if t.startswith(("Período", "Horário"))]
+    filtrado = " ".join(_textos(filtro(_f("7dias", "14-16"))))
+    assert "Período 7 dias · 27/11 a 03/12" in filtrado and "Horário 14h às 16h" in filtrado and "Limpar" in filtrado
+    assert "Os ativos aparecem sempre" in filtrado
+    _sem_hifen(list(_textos(filtro(_f("7dias", "14-16")))))
+
+
+def test_o_periodo_antes_dos_logs_avisa_que_faltam_as_recusas() -> None:
+    tela = _tela()
+    dados = _dados(vazias=("alarmes",), **HOJE)
+    aviso = "As recusas do Verde vêm dos logs, que guardam só os últimos 30 dias: antes disso, a lista não tem recusas."
+    assert aviso not in list(_textos(tela["corpo"](dados, _f(), {}, None)))
+    assert aviso in list(_textos(tela["corpo"](dados, _f("mes", mes="2026-11"), {}, None)))
+
+
+def test_o_endereco_abre_a_tela_filtrada() -> None:
+    layout = next(p for p in dash.page_registry.values() if p["path"] == "/alertas")["layout"]
+    texto = " ".join(_textos(layout(periodo="7dias", horas="14-16")))
+    assert "Período 7 dias" in texto and "Horário 14h às 16h" in texto and "PERÍODO E HORÁRIO" in texto
+    # O link antigo com ?mes= continua abrindo o mês.
+    hoje = datetime.now(FUSO).date()
+    mes = hoje.replace(day=1) - timedelta(days=1)
+    assert f"Período {MESES[mes.month - 1]} de {mes.year}" in " ".join(_textos(layout(mes=f"{mes:%Y-%m}")))
+    # Sem nada no endereço, 30 dias, o dia todo, sem Limpar.
+    sem_nada = list(_textos(layout()))
+    assert "Limpar" not in sem_nada and "Dia todo" in sem_nada
+
+
+def test_tirar_volta_o_periodo_e_o_horario(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+
+    class Ctx:
+        def __init__(self, v: str, valor: int = 1) -> None:
+            self.triggered_id = {"tipo": tela["TIRAR"], "v": v}
+            self.triggered = [{"value": valor}]
+
+    resultados: dict[str, Any] = {}
+    for v in ("periodo", "horas", "tudo"):
+        monkeypatch.setattr(tela["dash"], "ctx", Ctx(v))
+        resultados[v] = tela["tirar"]([1])
+    assert resultados["periodo"] == (intervalo.valor("30dias"), dash.no_update)
+    assert resultados["horas"] == (dash.no_update, None)
+    assert resultados["tudo"] == (intervalo.valor("30dias"), None)
+    # O botão que acabou de nascer (sem clique) não tira nada.
+    monkeypatch.setattr(tela["dash"], "ctx", Ctx("tudo", 0))
+    with pytest.raises(PreventUpdate):
+        tela["tirar"]([0])

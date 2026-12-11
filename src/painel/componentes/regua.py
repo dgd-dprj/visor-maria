@@ -51,8 +51,9 @@ def _dados(**pares: Any) -> dict[str, Any]:
     return {f"data-{nome}": str(v) for nome, v in pares.items()}
 
 
-def miolo(id_: str, faixa: tuple[int, int] | None, volume: list[int]) -> list[Any]:
-    """O quadro aberto: os atalhos e as 24 horas com o volume de cada uma."""
+def miolo(id_: str, faixa: tuple[int, int] | None, volume: list[int], nomes: tuple[str, str] = ("conversa", "conversas")) -> list[Any]:
+    """O quadro aberto: os atalhos e as 24 horas com o volume de cada uma. `nomes` diz o que o
+    volume conta (um, vários), para o texto ao passar o mouse; o padrão são as conversas."""
     de, ate = faixa or (0, 24)
     maior = max(volume, default=0)
     horas = []
@@ -65,7 +66,7 @@ def miolo(id_: str, faixa: tuple[int, int] | None, volume: list[int]) -> list[An
                 classes.append("ponta-inicio")
             if h == ate - 1:
                 classes.append("ponta-fim")
-        nome = f"Das {h}h às {h + 1}h · {numero(n)} {'conversa' if n == 1 else 'conversas'}"
+        nome = f"Das {h}h às {h + 1}h · {numero(n)} {nomes[0] if n == 1 else nomes[1]}"
         horas.append(
             html.Button(
                 html.Span(className="regua-volume", style={"height": f"{max(6, round(100 * n / maior)) if maior and n else 0}%"}),
@@ -109,7 +110,7 @@ def miolo(id_: str, faixa: tuple[int, int] | None, volume: list[int]) -> list[An
     ]
 
 
-def filtro_de_horas(id_: str, inicial: str | None, volume: list[int]) -> html.Div:
+def filtro_de_horas(id_: str, inicial: str | None, volume: list[int], nomes: tuple[str, str] = ("conversa", "conversas")) -> html.Div:
     """O botão da faixa de horas e o quadro que ele abre. A tela chama `registrar(id_)` uma vez
     e redesenha `{id_}-miolo` e `{id_}-rotulo` quando o período, o fluxo ou a faixa mudam."""
     faixa = faixa_de_horas(inicial)
@@ -125,7 +126,7 @@ def filtro_de_horas(id_: str, inicial: str | None, volume: list[int]) -> html.Di
                         title="Escolher o horário",
                     ),
                     html.Div(
-                        html.Div(miolo(id_, faixa, volume), id=f"{id_}-miolo", className="regua-miolo"),
+                        html.Div(miolo(id_, faixa, volume, nomes), id=f"{id_}-miolo", className="regua-miolo"),
                         className="intervalo-painel regua-painel",
                         role="dialog",
                         **aria(label="Escolher o horário"),

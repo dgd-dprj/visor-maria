@@ -19,6 +19,11 @@ renovação da credencial e a falha dela (#571), as publicações (#582) e o dri
 
 "Estou vendo" e "Marcar resolvido" ficam guardados só neste navegador: não identificam ninguém
 e não mudam o alerta para as outras pessoas. O alerta fecha sozinho quando o dado volta ao normal.
+
+11/12: o período (calendário de dois meses) e o horário (régua de horas), os mesmos das outras
+telas, no lugar de Hoje, 30 dias e mês. Valem só para os resolvidos, pelo dia e pela hora em que
+fecharam (horário de Brasília); os ativos aparecem sempre. O endereço guarda ?periodo=, ?de=&ate=,
+?mes= e ?horas=14-16.
 """
 
 from __future__ import annotations
@@ -34,8 +39,10 @@ from dash.exceptions import PreventUpdate
 
 from painel import periodo
 from painel.aplicacoes import NOMES, ORDEM, codigo
+from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
-from painel.componentes.cabecalho import filtro_de_ambiente, filtro_de_periodo, registrar_calendario
+from painel.componentes.cabecalho import filtro_de_ambiente
+from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES, dinheiro, duracao, lista, numero
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import (
@@ -66,7 +73,13 @@ ID_DO_AMBIENTE = "alertas-ambiente"
 ID_DA_APP = "alertas-app"
 CLIQUE = "alertas-clique"
 MEU = "alertas-meu"
-registrar_calendario(ID_DO_PERIODO)
+# 11/12: o período e o horário, os mesmos das outras telas; a tela abre em 30 dias, como antes.
+TELA = "alertas"
+PADRAO = periodo.Escolha.TRINTA_DIAS
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+ID_DAS_HORAS = "alertas-horas"
+regua.registrar(ID_DAS_HORAS)
+TIRAR, ID_DOS_FILTROS = "alertas-tirar", "alertas-filtros"
 
 PERGUNTA = (
     "Tudo o que pode vencer, falhar ou expirar em qualquer parte da aplicação: credenciais, chaves de API, certificados, cotas, orçamento e rotinas. "
@@ -749,27 +762,53 @@ class Filtros(NamedTuple):
     app: str
     ambiente: Ambiente
     periodo: periodo.Periodo
+    faixa: tuple[int, int] | None = None  # a faixa da régua de horas; None é o dia todo
 
 
-def filtros(app: str | None, ambiente: str | None, escolha: str | None, mes: str | None, agora: datetime) -> Filtros:
+def filtros(app: str | None, ambiente: str | None, guardado: Any, horas: Any, agora: datetime) -> Filtros:
+    """`guardado` é o valor do calendário (intervalo.valor); `horas`, o da régua ("14-16")."""
     try:
         amb = Ambiente(ambiente or Ambiente.PRODUCAO.value)
     except ValueError:
         amb = Ambiente.PRODUCAO
-    return Filtros(app if app in dict(APPS) else "todas", amb, periodo.montar(escolha or periodo.Escolha.TRINTA_DIAS, None, agora, mes))
+    return Filtros(app if app in dict(APPS) else "todas", amb, intervalo.montar(guardado, agora, PADRAO), faixa_de_horas(horas))
 
 
 def da_tela(a: Alerta, f: Filtros) -> bool:
-    """A aplicação e o ambiente valem para todo alerta; o período, só para os resolvidos."""
-    if f.app != "todas" and f.app not in a.apps and "todas" not in a.apps:
-        return False
-    if a.ambiente is not None and a.ambiente is not f.ambiente:
+    """A aplicação e o ambiente valem para todo alerta; o período e o horário, só para os resolvidos."""
+    if not da_aplicacao_e_ambiente(a, f):
         return False
     return a.ativo or no_periodo(a, f)
 
 
-def no_periodo(a: Alerta, f: Filtros) -> bool:
-    return a.fim is not None and f.periodo.primeiro_dia <= a.fim.astimezone(FUSO).date() <= f.periodo.ultimo_dia
+def da_aplicacao_e_ambiente(a: Alerta, f: Filtros) -> bool:
+    if f.app != "todas" and f.app not in a.apps and "todas" not in a.apps:
+        return False
+    return a.ambiente is None or a.ambiente is f.ambiente
+
+
+def no_periodo(a: Alerta, f: Filtros, com_horas: bool = True) -> bool:
+    """O alerta fechou num dia do período e, com a régua, numa hora da faixa (horário de Brasília)."""
+    if a.fim is None:
+        return False
+    fim = a.fim.astimezone(FUSO)
+    if not f.periodo.primeiro_dia <= fim.date() <= f.periodo.ultimo_dia:
+        return False
+    return not com_horas or f.faixa is None or f.faixa[0] <= fim.hour < f.faixa[1]
+
+
+def por_hora(todos: list[Alerta], f: Filtros) -> list[int]:
+    """Quantos resolvidos fecharam em cada hora do dia, no período (o dia todo): as barras da régua."""
+    horas = [0] * 24
+    for a in todos:
+        if not a.ativo and a.fim is not None and da_aplicacao_e_ambiente(a, f) and no_periodo(a, f, com_horas=False):
+            horas[a.fim.astimezone(FUSO).hour] += 1
+    return horas
+
+
+def antes_dos_logs(p: periodo.Periodo, agora: datetime) -> bool:
+    """O período começa antes dos dias que os logs guardam: as recusas do Verde mais velhas não aparecem."""
+    return p.primeiro_dia < agora.astimezone(FUSO).date() - timedelta(days=fontes.DIAS_DO_REGISTRO - 1)
 
 
 class Escolha(NamedTuple):
@@ -865,9 +904,11 @@ def filtro_de_aplicacao() -> html.Details:
 
 
 TRILHA: list[Any] = ["Notificações ", html.Span("›", **aria(hidden="true")), " Alertas"]
+# O que a régua conta em cada hora: os resolvidos, pela hora em que fecharam.
+NOMES_DA_REGUA = ("alerta resolvido", "alertas resolvidos")
 
 
-def _topo(agora: datetime) -> html.Div:
+def _topo(periodo_e_horas: Any) -> html.Div:
     return html.Div(
         [
             html.P(TRILHA, className="flx-trilha"),
@@ -875,13 +916,46 @@ def _topo(agora: datetime) -> html.Div:
                 [
                     _grupo("APLICAÇÃO", filtro_de_aplicacao()),
                     _grupo("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE)),
-                    _grupo("PERÍODO", filtro_de_periodo(ID_DO_PERIODO, agora, periodo.Escolha.TRINTA_DIAS)),
+                    _grupo("PERÍODO E HORÁRIO", periodo_e_horas),
                 ],
                 className="flx-filtros",
             ),
         ],
         className="flx-topo",
     )
+
+
+def _filtro(f: Filtros) -> list[Any]:
+    """O filtro dos alertas, como nas outras telas: o período e o horário escolhidos, com x, e Limpar."""
+    tirar: list[tuple[str, str, str]] = []
+    if f.periodo.escolha is not PADRAO:
+        tirar.append(("periodo", f"Período {periodo.curto(f.periodo)}", "Tirar o filtro do período"))
+    if f.faixa is not None:
+        tirar.append(("horas", f"Horário {regua.rotulo(f.faixa)}", "Tirar o filtro do horário"))
+    chips: list[Any] = [
+        html.Button(
+            [texto, html.Span("×", className="flx-chip-x", **aria(hidden="true"))],
+            id={"tipo": TIRAR, "v": campo},
+            n_clicks=0,
+            type="button",
+            className="flx-chip",
+            **aria(label=rotulo),
+        )
+        for campo, texto, rotulo in tirar
+    ]
+    if tirar:
+        chips.append(html.Button("Limpar", id={"tipo": TIRAR, "v": "tudo"}, n_clicks=0, type="button", className="flx-limpar"))
+    return [
+        html.Span("FILTRO DOS ALERTAS", className="flx-filtro-rotulo"),
+        html.Strong(periodo.curto(f.periodo), className="flx-filtro-periodo") if f.periodo.escolha is PADRAO else None,
+        *chips,
+        html.Span("Os ativos aparecem sempre; o período e o horário valem para os resolvidos, pela hora em que fecharam.", className="flx-filtro-dica"),
+        html.Span(intervalo.botao_copiar(ID_DO_PERIODO), className="result-filtros-acoes"),
+    ]
+
+
+def _texto_do_periodo(f: Filtros) -> str:
+    return f"{periodo.descrever(f.periodo)}{', ' + escrever_faixa(f.faixa) if f.faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}"
 
 
 # ── Resumo ───────────────────────────────────────────────────────────────────
@@ -899,10 +973,11 @@ def _cartao(titulo: str, valor: str, nota: str, tom: str = "") -> html.Div:
 
 
 def rotulo_do_periodo(p: periodo.Periodo) -> str:
-    if p.escolha is periodo.Escolha.HOJE:
-        return "hoje"
+    """ "em 30 dias", "hoje", "em novembro", "em 09/12" (um dia do calendário)."""
     if p.escolha is periodo.Escolha.MES:
         return f"em {MESES[p.primeiro_dia.month - 1]}"
+    if p.primeiro_dia == p.ultimo_dia:
+        return "hoje" if p.termina_hoje else f"em {p.ultimo_dia:%d/%m}"
     return f"em {len(p.dias)} dias"
 
 
@@ -929,6 +1004,9 @@ def _resumo(dados: Leituras, todos: list[Alerta], f: Filtros) -> html.Section:
     resolvidos = [a for a in base if not a.ativo]
     nomes = list(dict.fromkeys(a.curto for a in resolvidos if a.curto))
     nota_resolvidos = lista(nomes[:2] + ([f"mais {len(nomes) - 2}"] if len(nomes) > 2 else [])) or "nenhum no período"
+    if f.faixa is not None:
+        # O horário vai na nota, e não no título, para o cartão não quebrar em duas linhas.
+        nota_resolvidos = f"{escrever_faixa(f.faixa)} · {nota_resolvidos}"
     graves = [a for a in resolvidos if a.nivel != "info" and a.inicio is not None and a.fim is not None]
     if graves:
         ultimo = graves[0]
@@ -1173,6 +1251,13 @@ def _lista_e_detalhe(dados: Leituras, todos: list[Alerta], f: Filtros, esc: Esco
     itens: list[Any] = [_item(a, a is aberto) for a in visiveis]
     if not visiveis:
         itens.append(html.P("Nenhum alerta com esse filtro.", className="alr-nenhum texto-vazio"))
+    if esc.sit != "ativos" and antes_dos_logs(f.periodo, dados.agora):
+        itens.append(
+            html.P(
+                f"As recusas do Verde vêm dos logs, que guardam só os últimos {fontes.DIAS_DO_REGISTRO} dias: antes disso, a lista não tem recusas.",
+                className="alr-nenhum texto-vazio",
+            )
+        )
     if falhou:
         itens.append(html.P("Não deu para ler tudo agora: a lista pode estar incompleta.", className="alr-nenhum texto-aviso"))
     lado = html.Div([html.Div(abas, className="alr-abas", role="tablist", **aria(label="Situação")), *itens], className="alr-lista")
@@ -1419,15 +1504,34 @@ def corpo(dados: Leituras, f: Filtros, guardado: Any, meus: Any) -> list[Any]:
     ]
 
 
-def layout(**_: str) -> html.Div:
+def layout(
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """O endereço guarda o filtro, como nas outras telas: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."""
     dados = ler()
-    f = filtros(None, None, None, None, dados.agora)
+    inicial = intervalo.da_url(dados.agora, PADRAO, periodo, de, ate, mes)
+    f = filtros(None, None, inicial, horas, dados.agora)
+    filtros_do_topo = html.Div(
+        [
+            intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
+            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(f.faixa), por_hora(todos_os_alertas(dados), f), NOMES_DA_REGUA),
+        ],
+        className="filtros-lado",
+    )
     return html.Div(
         [
-            _topo(dados.agora),
+            _topo(filtros_do_topo),
             html.Header([html.H1("Alertas", className="tela-nome"), html.P(PERGUNTA, className="tela-pergunta alr-pergunta")], className="flx-cabecalho"),
             dcc.Store(id="alertas-escolha", data={}),
             dcc.Store(id="alertas-meus", storage_type="local"),
+            # O calendário lê e grava o dia escolhido da tela; a Alertas não tem filtro de dia, e ele fica vazio.
+            filtro_de_dia.armazem(TELA, None),
+            html.Section(_filtro(f), id=ID_DOS_FILTROS, className="flx-filtro", **aria(label="Filtro dos alertas")),
             html.Div(corpo(dados, f, {}, None), id="alertas-corpo", className="tela-corpo flx-corpo alr-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="alertas-fontes"),
         ],
@@ -1437,20 +1541,50 @@ def layout(**_: str) -> html.Div:
 
 @callback(
     Output(f"{ID_DO_PERIODO}-texto", "children"),
+    Output(ID_DOS_FILTROS, "children"),
     Output("alertas-corpo", "children"),
     Output("alertas-fontes", "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DA_APP, "value"),
     Input(ID_DO_AMBIENTE, "value"),
-    Input(ID_DO_PERIODO, "value"),
-    Input(f"{ID_DO_PERIODO}-mes", "value"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
     Input("alertas-escolha", "data"),
     Input("alertas-meus", "data"),
 )
-def atualizar(_: int | None, app: str | None, ambiente: str | None, escolha: str | None, mes: str | None, guardado: Any, meus: Any) -> tuple[Any, ...]:
+def atualizar(_: int | None, app: str | None, ambiente: str | None, escolhido: Any, horas: Any, guardado: Any, meus: Any) -> tuple[Any, ...]:
     dados = ler()
-    f = filtros(app, ambiente, escolha, mes, dados.agora)
-    return periodo.descrever(f.periodo), corpo(dados, f, guardado, meus), lista_de_fontes(dados.todas(), dados.agora)
+    f = filtros(app, ambiente, escolhido, horas, dados.agora)
+    return (
+        _texto_do_periodo(f),
+        _filtro(f),
+        corpo(dados, f, guardado, meus),
+        lista_de_fontes(dados.todas(), dados.agora),
+        regua.miolo(ID_DAS_HORAS, f.faixa, por_hora(todos_os_alertas(dados), f), NOMES_DA_REGUA),
+        regua.rotulo(f.faixa),
+    )
+
+
+@callback(
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
+    Input({"tipo": TIRAR, "v": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def tirar(_cliques: list[Any]) -> tuple[Any, Any]:
+    """O x de cada filtro e o Limpar: o período volta aos 30 dias, o horário ao dia todo."""
+    gatilho = dash.ctx.triggered_id
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    # Um botão que acabou de nascer na faixa redesenhada também dispara, sem clique.
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    v = gatilho.get("v")
+    return (
+        intervalo.valor(PADRAO) if v in ("periodo", "tudo") else dash.no_update,
+        None if v in ("horas", "tudo") else dash.no_update,
+    )
 
 
 @callback(
