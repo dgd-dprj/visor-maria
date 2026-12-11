@@ -522,9 +522,29 @@ VERSOES = Tela(
     ),
     quadros=(
         Quadro(
-            nome="Filtro dos gráficos",
-            mostra="Aparece só com um dia escolhido no gráfico das publicações: o dia, com um x para tirar.",
-            como_ler="Com o dia escolhido, só a lista das publicações muda. Clicar de novo no mesmo dia, ou no x, volta ao mês.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=("No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, como antes."),
+            como_ler=(
+                "O período e o horário valem para as publicações em produção: o gráfico, a lista e o resumo. Das 14h às 16h mostra as "
+                "publicações que entraram na main nessa faixa, em qualquer dia do período, no horário de Brasília. As barras da régua contam "
+                "as publicações de cada hora. Os cartões, onde está cada versão e os pedidos abertos mostram o agora e não mudam."
+            ),
+            de_onde="Das mesmas leituras do GitHub, mês a mês: o período que pega dois meses lê os dois, e a régua não faz consulta nova.",
+            por_dentro=(
+                "pages/versoes.py, ler(), meses_do_periodo(), no_periodo(), nas_horas() e por_hora(); PADRAO = Escolha.MES. O endereço "
+                "guarda ?periodo=, ?de=&ate=, ?mes= (o link antigo do mês continua abrindo) e ?horas=14-16."
+            ),
+        ),
+        Quadro(
+            nome="Filtro das publicações",
+            mostra=(
+                "Embaixo do cabeçalho: o mês corrente em negrito quando nada foi escolhido; o período, o horário e o dia do gráfico escolhidos, "
+                "cada um com um x; Limpar e Copiar link."
+            ),
+            como_ler=(
+                "O x tira só aquele filtro; Limpar volta ao mês corrente, ao dia todo e tira o dia. Copiar link manda a mesma vista para "
+                "alguém da equipe. Clicar de novo no mesmo dia do gráfico também tira o dia."
+            ),
         ),
         Quadro(
             nome="Cartões: Última publicação em produção, Esperando para ir à QA, Esperando para ir à produção e Publicações em 30 dias",
@@ -544,7 +564,7 @@ VERSOES = Tela(
             por_dentro=(
                 "real.versoes: compare/staging...develop e compare/main...staging, ahead_by (conta commits, não pedidos). "
                 "real.publicacoes_da_maria(mês) para o mês corrente e o anterior, recortados nos últimos 30 dias; deu_certo é a conclusão "
-                "de deploy-prod.yml no merge_commit_sha do pedido. Os cartões não mudam com o dia escolhido."
+                "de deploy-prod.yml no merge_commit_sha do pedido. Os cartões não mudam com o período, o horário nem o dia escolhido."
             ),
         ),
         Quadro(
@@ -566,21 +586,22 @@ VERSOES = Tela(
         Quadro(
             nome="Publicações em produção",
             mostra=(
-                "O mês escolhido no calendário: uma coluna por dia, com quantas publicações deram certo e quantas falharam, os dias com erro "
-                "em produção marcados, e a lista das 5 mais recentes, com o dia, a hora, o título, se deu certo, o número do pedido e quem fez."
+                "O período escolhido no calendário, nas horas da régua: uma coluna por dia, com quantas publicações deram certo e quantas "
+                "falharam, os dias com erro em produção marcados, e a lista das 5 mais recentes, com o dia, a hora, o título, se deu certo, "
+                "o número do pedido e quem fez."
             ),
             como_ler=(
                 "Clique numa coluna para ver só aquele dia. Erro em produção é quando o Verde recusou a credencial da Maria: aparece em rosa "
-                "nos dias e numa caixa com o período. Trocar o mês tira o dia escolhido."
+                "nos dias e numa caixa com o período; ele marca o dia inteiro, mesmo com um horário escolhido. Trocar o período tira o dia escolhido."
             ),
             de_onde=(
-                "Do GitHub: os pedidos que entraram na main da Maria no mês e a rotina de deploy da produção de cada um. O erro em produção "
-                "vem dos logs da Maria, pelos blocos de recusa da credencial."
+                "Do GitHub: os pedidos que entraram na main da Maria no período e a rotina de deploy da produção de cada um. O erro em produção "
+                "vem dos logs da Maria, pelos blocos de recusa da credencial, e só nos últimos 30 dias: com um período mais antigo, o quadro avisa."
             ),
             por_dentro=(
-                "real.publicacoes_da_maria(mês) pagina pulls fechados na main pela atualização e para antes do mês; execuções de "
-                "deploy-prod.yml desde o dia 1. incidentes_de_credencial só da produção. NA_LISTA = 5. O link Histórico completo do "
-                "desenho ficou de fora: a tela dele não foi desenhada."
+                "real.publicacoes_da_maria(mês) para cada mês que o período toca, recortado nos dias dele; pagina pulls fechados na main pela "
+                "atualização e para antes do mês; execuções de deploy-prod.yml desde o dia 1. incidentes_de_credencial só da produção. "
+                "NA_LISTA = 5. Com mais de 31 dias, só os marcos do gráfico têm número."
             ),
         ),
         Quadro(
@@ -608,7 +629,7 @@ VERSOES = Tela(
             titulo="Saber se uma correção já está em produção",
             passos=(
                 "Abra Versões e publicações, na visão Técnica do menu.",
-                "Procure o título ou o número do pedido na lista Publicações em produção; troque o mês no calendário se precisar.",
+                "Procure o título ou o número do pedido na lista Publicações em produção; troque o período no calendário, no alto, se precisar.",
                 "Se não estiver lá, veja em Abertos, ainda fora da develop, ou a seta em Onde está cada versão.",
             ),
         ),
@@ -616,8 +637,16 @@ VERSOES = Tela(
             titulo="Ver o que foi publicado num dia",
             passos=(
                 "No gráfico de Publicações em produção, clique na coluna do dia.",
-                "A lista mostra só aquele dia, e a faixa Filtro dos gráficos aparece no topo.",
-                "Para voltar ao mês, clique de novo na mesma coluna ou no x do filtro.",
+                "A lista mostra só aquele dia, e o dia aparece no Filtro das publicações, com um x.",
+                "Para voltar ao período, clique de novo na mesma coluna ou no x do filtro.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver as publicações de uma tarde",
+            passos=(
+                "No alto, escolha o período no calendário: um atalho, como 7 dias, ou o primeiro e o último dia.",
+                "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.",
+                "O gráfico e a lista mostram só as publicações dessa faixa; Limpar volta ao mês corrente e ao dia todo.",
             ),
         ),
         Tarefa(
@@ -694,13 +723,15 @@ VERSOES = Tela(
         "Selo em cinza quer dizer que a rotina daquele commit não foi encontrada, não que algo deu errado.",
         "Quando o GitHub não responde, os quadros avisam que não deu para ler agora; não há número estimado.",
         "O erro em produção só aparece nos 30 dias que os logs guardam.",
+        "A tela continua abrindo no mês corrente; o período e o horário só mudam as publicações em produção, não os cartões nem as versões.",
     ),
     codigo=(
         "src/painel/pages/versoes.py (ler, _cartoes, _trilha, publicacoes, direita, Escolha). Leituras: fonte.versoes(), "
-        "fonte.publicacoes_da_maria(mês) para o mês escolhido, o corrente e o anterior, e fonte.incidentes_de_credencial(); "
-        "API do GitHub em dgd-dprj/maria-langgraph-pp, com cache em disco. O mês vem do calendário (cabecalho.filtro_de_mes)."
+        "fonte.publicacoes_da_maria(mês) para os meses do período, o corrente e o anterior (cada mês lido uma vez), e "
+        "fonte.incidentes_de_credencial(); API do GitHub em dgd-dprj/maria-langgraph-pp, com cache em disco. O período vem do "
+        "calendário (componentes/intervalo.py) e o horário da régua (componentes/regua.py)."
     ),
-    apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos"),
+    apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos", "publicações por horário"),
 )
 
 # ── Acessos e mudanças ───────────────────────────────────────────────────────
