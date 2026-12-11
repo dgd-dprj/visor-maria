@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
@@ -111,3 +113,45 @@ def test_desempenho_com_horas_e_comparar_monta_a_tela(cenario: str) -> None:
     # O endereço com ?horas= abre a tela já filtrada.
     pagina = t["layout"](periodo="7dias", horas="14-16")
     assert "14h às 16h" in " ".join(_textos(pagina))
+
+
+def _nos(no: Any) -> Iterator[Component]:
+    if isinstance(no, (list, tuple)):
+        for filho in no:
+            yield from _nos(filho)
+    elif isinstance(no, Component):
+        yield no
+        yield from _nos(getattr(no, "children", None))
+
+
+CARTAO = re.compile(r"(CONCLUÍDAS NA MARIA|ATENDIMENTO HUMANO|PARARAM NO MEIO): ([\d.]+), de ([\d.]+) conversas")
+
+
+def _cartoes(t: dict[str, Any], escolha: str, data: str | None, faixa: tuple[int, int] | None) -> dict[str, int]:
+    """Os números dos cartões de concluídas, atendimento humano e paradas, pelo aria-label."""
+    dados = t["ler"](escolha, data, None, None, faixa)
+    r: dict[str, int] = {}
+    for no in _nos(t["corpo"](dados, t["Escolha"]())):
+        m = CARTAO.match(no.to_plotly_json()["props"].get("aria-label") or "")
+        if m:
+            r[m.group(1)] = int(m.group(2).replace(".", ""))
+            r["conversas"] = int(m.group(3).replace(".", ""))
+    return r
+
+
+def test_periodo_e_horas_sincronizados_as_partes_somam_o_todo(cenario: str) -> None:
+    """Sincronia período x horas (11/12): em cada período, madrugada + manhã + tarde + noite e as 24
+    horas uma a uma dão o dia todo, e as barras da régua somam as conversas do dia todo."""
+    if cenario in ("vazio", "falha"):
+        return
+    t = _tela()
+    for escolha, data in (("hoje", None), ("7dias", None), ("30dias", None), ("intervalo", "2026-11-28/2026-12-03")):
+        todo = _cartoes(t, escolha, data, None)
+        assert todo
+        for partes in ([(0, 6), (6, 12), (12, 18), (18, 24)], [(h, h + 1) for h in range(24)]):
+            soma: Counter[str] = Counter()
+            for faixa in partes:
+                soma.update(_cartoes(t, escolha, data, faixa))
+            assert dict(soma) == todo, (escolha, partes[0])
+        dados = t["ler"](escolha, data, None)
+        assert sum(t["_volume"](dados, t["Escolha"]())) == todo["conversas"]

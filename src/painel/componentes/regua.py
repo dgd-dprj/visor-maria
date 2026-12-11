@@ -24,6 +24,7 @@ from dash import Input, Output, State, clientside_callback, dcc, html
 
 from painel.componentes.blocos import aria, icone
 from painel.componentes.conversas import faixa_de_horas
+from painel.componentes.formato import numero
 
 ATALHOS = (
     ("Dia todo", 0, 24),
@@ -64,7 +65,7 @@ def miolo(id_: str, faixa: tuple[int, int] | None, volume: list[int]) -> list[An
                 classes.append("ponta-inicio")
             if h == ate - 1:
                 classes.append("ponta-fim")
-        nome = f"Das {h}h às {h + 1}h"
+        nome = f"Das {h}h às {h + 1}h · {numero(n)} {'conversa' if n == 1 else 'conversas'}"
         horas.append(
             html.Button(
                 html.Span(className="regua-volume", style={"height": f"{max(6, round(100 * n / maior)) if maior and n else 0}%"}),
