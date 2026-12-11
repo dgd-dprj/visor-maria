@@ -600,10 +600,13 @@ RESULTADOS = Tela(
     quadros=(
         Quadro(
             nome="Título e PERÍODO",
-            mostra="A linha 'MARIA · GESTÃO · RESULTADOS', o título 'Resultados · Fluxos da Maria' e, à direita, o PERÍODO. A tela abre em 30 dias.",
+            mostra=(
+                "A linha 'MARIA · GESTÃO · RESULTADOS', o título 'Resultados · Fluxos da Maria' e, à direita, o botão do PERÍODO, que abre "
+                "os atalhos e dois meses lado a lado: o primeiro clique marca o começo, o segundo, o fim. A tela abre em 30 dias."
+            ),
             como_ler="O título muda com a aba: envios no Email NUDECON, logins no Autoriza Maria, cargas nos Painéis e projetos e tarefas no CoiLab.",
-            de_onde="O período é montado na hora, pelo relógio de Brasília; os dados vêm dos logs, que guardam 30 dias.",
-            por_dentro="_sobretitulo e _titulo (TITULO por aplicação); filtro_de_periodo(ID_DO_PERIODO, ..., TRINTA_DIAS).",
+            de_onde="O período é montado na hora, pelo horário de Brasília; os dados vêm dos logs, que guardam 30 dias. O endereço da página guarda o período.",
+            por_dentro="_sobretitulo e _titulo (TITULO por aplicação); componentes/intervalo (registrar com com_ligados=False).",
         ),
         Quadro(
             nome="Abas das aplicações",
@@ -614,10 +617,17 @@ RESULTADOS = Tela(
         ),
         Quadro(
             nome="FILTROS ATIVOS",
-            mostra="O período e um botão com x para cada filtro escolhido: fluxo, dia, trecho e motivo, mais o botão Limpar.",
-            como_ler="O x tira um filtro; Limpar tira todos, inclusive o dia. Clicar de novo no mesmo ponto também tira.",
+            mostra=(
+                "O período (com x quando não é o de 30 dias) e um botão com x para cada filtro escolhido: fluxo, dia, trecho e motivo, mais o "
+                "botão Limpar. À direita, 'Comparar com o período anterior' e 'Copiar link'."
+            ),
+            como_ler=(
+                "O x tira um filtro; Limpar tira todos, inclusive o dia e o período. Clicar de novo no mesmo ponto também tira. 'Comparar' põe em "
+                "cada fluxo a diferença para o mesmo número de dias logo antes: conversas em %, concluídas em pontos (p.p.), verde se melhorou e "
+                "vermelho se piorou. Só funciona até 15 dias, porque o registro guarda 30. 'Copiar link' copia o endereço com o período."
+            ),
             de_onde="Os filtros ficam guardados na própria tela, enquanto ela está aberta.",
-            por_dentro="_filtros(); estado em dcc.Store 'result-escolha' (Escolha: app, fluxo, trecho 'AAAA-MM-DD:AAAA-MM-DD', motivo).",
+            por_dentro="_filtros(), anterior() e variacao(); estado em dcc.Store 'result-escolha' (Escolha: app, fluxo, trecho 'AAAA-MM-DD:AAAA-MM-DD', motivo, comparar).",
         ),
         Quadro(
             nome="Cartões dos fluxos",

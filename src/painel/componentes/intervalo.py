@@ -361,19 +361,24 @@ def etiquetas(id_: str, guardado: Any, dia: filtro_de_dia.Filtro, agora: datetim
     return itens
 
 
+def botao_copiar(id_: str) -> html.Button:
+    """ "Copiar link": copia o endereço da página, que guarda os filtros (COPIAR_JS)."""
+    return html.Button(
+        [icone("link"), html.Span("Copiar link", id=f"{id_}-copiar-texto")],
+        id=f"{id_}-copiar",
+        n_clicks=0,
+        type="button",
+        className="ligados-copiar",
+        title="Copiar o endereço desta vista, com os filtros",
+    )
+
+
 def ligados(id_: str, guardado: Any, dia: filtro_de_dia.Filtro, agora: datetime, padrao: Escolha = Escolha.TRINTA_DIAS) -> html.Div:
     """A linha dos filtros ligados, com "Copiar link" à direita."""
     return html.Div(
         [
             html.Div(etiquetas(id_, guardado, dia, agora, padrao), id=f"{id_}-ligados", className="ligados-lista"),
-            html.Button(
-                [icone("link"), html.Span("Copiar link", id=f"{id_}-copiar-texto")],
-                id=f"{id_}-copiar",
-                n_clicks=0,
-                type="button",
-                className="ligados-copiar",
-                title="Copiar o endereço desta vista, com os filtros",
-            ),
+            botao_copiar(id_),
         ],
         className="ligados",
         role="region",
@@ -489,8 +494,10 @@ function (n, id) {
 """
 
 
-def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> None:
-    """Liga o filtro `id_` da tela `tela` (chamar uma vez, no módulo da tela)."""
+def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS, com_ligados: bool = True) -> None:
+    """Liga o filtro `id_` da tela `tela` (chamar uma vez, no módulo da tela). `com_ligados=False`
+    para a tela que tem a sua própria linha de filtros (a Resultados): ela mostra o período e o
+    "Copiar link" (`botao_copiar`) nela."""
     armazem = {"tipo": filtro_de_dia.ARMAZEM, "tela": tela}
 
     @callback(
@@ -559,16 +566,15 @@ def registrar(id_: str, tela: str, padrao: Escolha = Escolha.TRINTA_DIAS) -> Non
         agora = datetime.now(FUSO)
         return miolo(id_, guardado, visivel, pendente, agora), rotulo(montar(guardado, agora, padrao))
 
-    @callback(
-        Output(f"{id_}-ligados", "children"),
-        Output(f"{id_}-endereco", "data"),
-        Input(id_, "data"),
-        Input(armazem, "data"),
-    )
-    def mostrar(guardado: Any, guardado_do_dia: Any) -> tuple[list[Any], str]:
-        agora = datetime.now(FUSO)
-        f = filtro_de_dia.filtro(guardado_do_dia)
-        return etiquetas(id_, guardado, f, agora, padrao), para_a_url(guardado, f.dia, agora, padrao)
+    @callback(Output(f"{id_}-endereco", "data"), Input(id_, "data"), Input(armazem, "data"))
+    def endereco(guardado: Any, guardado_do_dia: Any) -> str:
+        return para_a_url(guardado, filtro_de_dia.filtro(guardado_do_dia).dia, datetime.now(FUSO), padrao)
+
+    if com_ligados:
+
+        @callback(Output(f"{id_}-ligados", "children"), Input(id_, "data"), Input(armazem, "data"))
+        def mostrar(guardado: Any, guardado_do_dia: Any) -> list[Any]:
+            return etiquetas(id_, guardado, filtro_de_dia.filtro(guardado_do_dia), datetime.now(FUSO), padrao)
 
     # Os três só mexem no navegador; a saída é uma etiqueta vazia (`-feito`), que nunca muda.
     clientside_callback(SELECAO_JS, Output(f"{id_}-feito", "dir"), Input(id_, "id"))

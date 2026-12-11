@@ -3486,3 +3486,14 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .intervalo-atalho { min-height: 34px; padding: 0 10px; border: 1px solid #e3e6de; }
   .ligados { align-items: flex-start; }
 }
+/* Resultados com o filtro novo (etapa 2 dos filtros, 11/12): comparar e copiar link na linha FILTROS ATIVOS. */
+.result-filtros-acoes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.result-comparar { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.result-comparar:hover:not(:disabled) { border-color: #114e2f; }
+.result-comparar.escolhido { border-color: #9b8748; background: #f7f5e6; color: #1d2a24; }
+.result-comparar .icone { width: 13px; height: 13px; }
+.result-comparar:disabled { color: #8a948d; cursor: help; }
+.result-compara { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-top: 8px; border-top: 1px dashed #e3e6de; font-size: 0.74rem; color: #55605a; }
+.result-compara-quando { flex-basis: 100%; font-size: 0.68rem; letter-spacing: 0.04em; color: #8a948d; }
+.result-compara strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) { .result-filtros-acoes { margin-left: 0; } }
