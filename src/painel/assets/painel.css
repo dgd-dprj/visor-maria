@@ -3812,8 +3812,14 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .topo-painel a.menu-sino-todas { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
 .topo-painel a.menu-sino-todas:hover { text-decoration: underline; }
 .topo-perfil-painel { width: 300px; }
-.topo-perfil-rotulo { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
-.topo-perfil-email { margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
+.topo-perfil-quem { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.topo-perfil-texto { min-width: 0; }
+.topo-perfil-nome { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.topo-perfil-email { margin: 2px 0 0; font-size: 0.82rem; color: #55605a; overflow-wrap: anywhere; }
+.topo-perfil-email:empty { display: none; }
+.topo-avatar-grande { width: 44px; height: 44px; flex: none; font-size: 18px; }
+.topo-avatar-grande .icone { width: 22px; height: 22px; }
+.topo-foto { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .topo-painel a.topo-perfil-sair { display: flex; align-items: center; gap: 8px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 600; text-decoration: none; }
 .topo-painel a.topo-perfil-sair:hover { text-decoration: underline; }
 .topo-perfil-sair .icone { width: 16px; height: 16px; }
@@ -3825,3 +3831,6 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   /* O quadro ocupa a largura da tela, logo abaixo da faixa: alinhado ao sino, sairia pela esquerda. */
   .topo-painel, .topo-painel.menu-sino-painel { position: fixed; top: 60px; right: 12px; left: 12px; width: auto; max-width: none; max-height: calc(100vh - 72px); overflow-y: auto; }
 }
+
+/* 14/12, pedido da Nicole: o número das notificações em vermelho, no sino do topo e no do menu. */
+.topo-sino-n, .menu-alertas-n, :root[data-menu="recolhido"] .menu-alertas-n { background: #b3261e; color: #ffffff; }

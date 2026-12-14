@@ -21,7 +21,7 @@ COMO_NAVEGAR: tuple[Tarefa, ...] = (
         "Voltar à tela de entrada",
         (
             'No menu, clique em "Todas as aplicações", logo abaixo da marca VISOR.',
-            "A marca VISOR, no alto do menu, e o botão da Maria, com o seu email embaixo, levam ao mesmo lugar.",
+            "A marca VISOR, no alto do menu, e o botão da Maria, com o seu nome embaixo, levam ao mesmo lugar.",
             'No celular, toque em "Visor Maria", no topo da tela.',
         ),
     ),
@@ -382,7 +382,7 @@ NOTIFICACOES = Tela(
     perguntas=(
         Pergunta(
             "Onde vejo com que conta entrei?",
-            "No alto da tela, à direita, no círculo com a sua inicial: o clique mostra o seu email e o botão Sair. O menu mostra o mesmo email embaixo de Maria.",
+            "No alto da tela, à direita, no círculo com a foto da sua conta Google: o clique mostra o seu nome, o seu email e o botão Sair. O menu mostra o seu nome embaixo de Maria.",
         ),
         Pergunta(
             "Li uma novidade em outro computador. Ela aparece como lida aqui?",

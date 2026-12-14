@@ -7,7 +7,8 @@ O caminho: `/login` mostra a tela com o botão "Entrar com o Google"; o botão (
 Cognito, que manda direto ao Google (`identity_provider=Google`);
 o Google volta ao Cognito, e o Cognito a `/auth/callback` com um código. O painel troca o
 código por um token (PKCE, sem segredo de cliente no painel), pergunta o e-mail ao Cognito
-(`/oauth2/userInfo`) e só abre se o e-mail estiver em `/visor-maria/emails-com-acesso`, no
+(`/oauth2/userInfo`; desde 14/12 também o nome e a foto da conta Google, para o perfil do topo e o
+menu) e só abre se o e-mail estiver em `/visor-maria/emails-com-acesso`, no
 Parameter Store. A lista é lida de novo a cada minuto e conferida em toda requisição: tirar
 um e-mail dela fecha o painel para aquela pessoa em até um minuto, sem esperar o login vencer.
 
@@ -115,7 +116,11 @@ ROTAS_LIVRES = frozenset(
     }
 )
 # Só o que o painel usa: o e-mail. Precisam estar liberados no cliente do Cognito.
-ESCOPOS = "openid email"
+# Só "openid" (14/12): o Cognito devolve no userInfo todos os atributos que o cliente pode ler (o e-mail, o nome e a
+# foto que o Google entrega; documentação "The user attributes endpoint"). Com "openid email" vinha só o e-mail, e o
+# cliente visor-maria não permite "profile". O campo "escopos" de /visor-maria/login troca, se precisar.
+ESCOPOS = "openid"
+ESCOPOS_ACEITOS = ("openid", "email", "profile", "phone")
 # Arquivos do próprio Dash e o CSS do painel: código público, sem dado nenhum.
 PREFIXOS_LIVRES = ("/assets/", "/_dash-component-suites/", "/_favicon.ico")
 
@@ -124,11 +129,37 @@ class FalhaDoLogin(Exception):
     """A configuração, a lista ou o Cognito não responderam como esperado."""
 
 
+def escopos_do_parametro(valor: object) -> str:
+    """Os escopos do campo "escopos" de /visor-maria/login (lista ou texto). Fica o padrão se faltar, se vier algo que
+    o Visor não conhece ou se faltar "openid": um escopo errado barraria todo mundo no login."""
+    itens = valor.split() if isinstance(valor, str) else valor if isinstance(valor, list) else []
+    escolhidos = [str(i) for i in itens]
+    if not escolhidos or "openid" not in escolhidos or any(i not in ESCOPOS_ACEITOS for i in escolhidos):
+        return ESCOPOS
+    return " ".join(dict.fromkeys(escolhidos))
+
+
+def nome_da_conta(nome: object) -> str:
+    """O nome da conta Google (atributo name), limpo: espaços simples, sem quebra de linha, até 80 letras."""
+    return " ".join(nome.split())[:80] if isinstance(nome, str) else ""
+
+
+def foto_da_conta(foto: object) -> str:
+    """A foto da conta Google (atributo picture): só um endereço https do próprio Google; o resto fica de fora."""
+    if not isinstance(foto, str) or len(foto) > 2000:
+        return ""
+    partes = urllib.parse.urlparse(foto.strip())
+    servidor = (partes.hostname or "").lower()
+    google = servidor == "googleusercontent.com" or servidor.endswith(".googleusercontent.com")
+    return foto.strip() if partes.scheme == "https" and google else ""
+
+
 @dataclass(frozen=True)
 class Configuracao:
     dominio: str  # visor-maria-xxx.auth.sa-east-1.amazoncognito.com
     cliente: str  # id do cliente do Cognito (público, sem segredo)
     endereco: str  # https://xxxx.cloudfront.net, sem barra no fim
+    escopos: str = ESCOPOS  # o que o login pede ao Cognito
 
     @property
     def retorno(self) -> str:
@@ -229,7 +260,12 @@ class Leitor:
                 bruto = self.fontes.ler_parametro(PARAMETRO_DA_CONFIGURACAO)
                 try:
                     dados = json.loads(bruto)
-                    config = Configuracao(dominio=str(dados["dominio"]), cliente=str(dados["cliente"]), endereco=str(dados["endereco"]).rstrip("/"))
+                    config = Configuracao(
+                        dominio=str(dados["dominio"]),
+                        cliente=str(dados["cliente"]),
+                        endereco=str(dados["endereco"]).rstrip("/"),
+                        escopos=escopos_do_parametro(dados.get("escopos")),
+                    )
                 except (ValueError, KeyError, TypeError) as erro:
                     raise FalhaDoLogin(f"{PARAMETRO_DA_CONFIGURACAO} fora do formato") from erro
                 # https sempre; http só no teste na própria máquina (o Cognito também só aceita http em localhost).
@@ -505,7 +541,7 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
             "response_type": "code",
             "client_id": config.cliente,
             "redirect_uri": config.retorno,
-            "scope": ESCOPOS,
+            "scope": config.escopos,
             "state": estado,
             "code_challenge": _desafio(verificador),
             "code_challenge_method": "S256",
@@ -546,6 +582,9 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
         session.clear()
         session.permanent = True
         session["email"] = email
+        # 14/12: o nome e a foto da conta Google, para o perfil do topo e o menu (só na sessão, nunca no log).
+        session["nome"] = nome_da_conta(usuario.get("name"))
+        session["foto"] = foto_da_conta(usuario.get("picture"))
         session["entrou_em"] = time.time()
         return redirect(_caminho_seguro(str(pendente.get("volta", "/"))))
 

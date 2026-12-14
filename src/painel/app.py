@@ -182,17 +182,25 @@ def registrar_a_tela(caminho: str | None) -> str | None:
 
 
 @callback(
+    Output("topo-perfil-nome", "children"),
     Output("topo-perfil-email", "children"),
     Output("topo-perfil-inicial", "children"),
+    Output("topo-perfil-foto", "children"),
     Output("menu-app-usuario", "children"),
     Output("menu-app-usuario", "title"),
     Input("url", "pathname"),
 )
 def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
-    """O perfil do topo e o menu mostram o e-mail de quem entrou (14/12); sem login, que não há conta."""
-    email = session.get("email") if login.login_ligado() else None
-    texto, inicial, lateral = quem_mostrar(email if isinstance(email, str) and email else None)
-    return texto, inicial, lateral, lateral
+    """O perfil do topo e o menu mostram quem entrou (14/12): o nome e o sobrenome, o e-mail e a foto da conta Google,
+    guardados na sessão pelo login; sem login, que não há conta."""
+    ligado = login.login_ligado()
+    email, nome, foto = (session.get(k) if ligado else None for k in ("email", "nome", "foto"))
+    quem, endereco, circulo, circulo_grande, lateral = quem_mostrar(
+        email if isinstance(email, str) and email else None,
+        nome if isinstance(nome, str) else "",
+        foto if isinstance(foto, str) else "",
+    )
+    return quem, endereco, circulo, circulo_grande, lateral, endereco or lateral
 
 
 clientside_callback(

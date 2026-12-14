@@ -11,12 +11,14 @@ desativadas, sem link, até a Agora ser aprovada.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import dash
 from dash import dcc, html
 
 from painel.componentes.blocos import aria, icone
+from painel.dados.fontes import primeiro_nome
 from painel.login import login_ligado
 
 # (nome da tela registrada, rótulo curto no menu, ícone), em duas visões, como no menu do
@@ -209,12 +211,33 @@ def _quadro_de_notificacoes(prefixo: str) -> html.Div:
     )
 
 
-def quem_mostrar(email: str | None) -> tuple[str, Any, str]:
-    """O que o topo e o menu mostram de quem entrou (14/12, pedido da Nicole): só o e-mail. Devolve o texto do
-    perfil, o que vai no círculo (a inicial, ou o símbolo de pessoa sem login) e o texto embaixo de Maria no menu."""
-    if email:
-        return email, email[0].upper(), email
-    return SEM_LOGIN, icone("pessoa"), SEM_LOGIN
+def nome_de_quem_entrou(email: str, nome: str = "") -> str:
+    """O nome e o sobrenome: o da conta Google; sem ele, os do e-mail de trabalho ("nicole.silva@" vira "Nicole Silva").
+    Sem nome no e-mail, o próprio e-mail."""
+    if nome:
+        return nome
+    partes = [p for p in re.split(r"[._+-]", email.split("@")[0]) if p and not p.isdigit()]
+    if len(partes) < 2:
+        return email
+    return " ".join([primeiro_nome(email), *(p.capitalize() for p in partes[1:3])])
+
+
+def _circulo(foto: str, inicial: str, classe: str) -> Any:
+    if foto:
+        # A foto vem do Google (login.foto_da_conta); sem referrer, como o Google pede para as fotos de perfil.
+        return html.Img(src=foto, alt="", referrerPolicy="no-referrer", className=classe)
+    return inicial or icone("pessoa")
+
+
+def quem_mostrar(email: str | None, nome: str = "", foto: str = "") -> tuple[str, str, Any, Any, str]:
+    """O que o topo e o menu mostram de quem entrou (14/12, pedido da Nicole): o nome e o sobrenome, o e-mail e a foto
+    da conta Google. Devolve o nome, o e-mail, o círculo do topo, o círculo do quadro do perfil e o texto embaixo de
+    Maria no menu. Sem login, que não há conta."""
+    if not email:
+        return SEM_LOGIN, "", icone("pessoa"), icone("pessoa"), SEM_LOGIN
+    quem = nome_de_quem_entrou(email, nome)
+    inicial = quem[0].upper()
+    return quem, email, _circulo(foto, inicial, "topo-foto"), _circulo(foto, inicial, "topo-foto topo-foto-grande"), quem
 
 
 def topo_da_tela() -> html.Header:
@@ -246,8 +269,20 @@ def topo_da_tela() -> html.Header:
                     ),
                     html.Div(
                         [
-                            html.P("CONTA", className="topo-perfil-rotulo"),
-                            html.P(SEM_LOGIN, id="topo-perfil-email", className="topo-perfil-email"),
+                            # A foto, o nome e o sobrenome e, embaixo, o e-mail (14/12).
+                            html.Div(
+                                [
+                                    html.Span(icone("pessoa"), id="topo-perfil-foto", className="topo-avatar topo-avatar-grande"),
+                                    html.Div(
+                                        [
+                                            html.P(SEM_LOGIN, id="topo-perfil-nome", className="topo-perfil-nome"),
+                                            html.P("", id="topo-perfil-email", className="topo-perfil-email"),
+                                        ],
+                                        className="topo-perfil-texto",
+                                    ),
+                                ],
+                                className="topo-perfil-quem",
+                            ),
                             # Link comum (e não dcc.Link): sair recarrega a página inteira.
                             html.A([icone("sair"), "Sair"], href="/sair", className="topo-perfil-sair", title="Sair da conta Google"),
                         ],
