@@ -21,14 +21,14 @@ COMO_NAVEGAR: tuple[Tarefa, ...] = (
         "Voltar à tela de entrada",
         (
             'No menu, clique em "Todas as aplicações", logo abaixo da marca VISOR.',
-            'A marca VISOR, no alto do menu, e o botão "Maria, trocar de aplicação" levam ao mesmo lugar.',
+            "A marca VISOR, no alto do menu, e o botão da Maria, com o seu email embaixo, levam ao mesmo lugar.",
             'No celular, toque em "Visor Maria", no topo da tela.',
         ),
     ),
     Tarefa(
         "Trocar entre as visões Gestão e Técnica",
         (
-            'No menu, logo abaixo do botão "Maria, trocar de aplicação", há dois botões: Gestão e Técnica.',
+            "No menu, logo abaixo do botão da Maria, há dois botões: Gestão e Técnica.",
             "Gestão mostra como a Maria está atendendo e quanto custa: Visão geral, Por aplicação, Resultados, Desempenho do atendimento e Custos.",
             "Técnica mostra onde a equipe acha e corrige problemas: Fluxos, Sistema, Credenciais e prazos, Observatório da IA, Skills, Conectores de IA, QA e Versões e publicações.",
             'Itens com a etiqueta "em breve" ainda não têm tela e não abrem.',
@@ -126,7 +126,7 @@ GERAL: tuple[Pergunta, ...] = (
 TODAS = Tela(
     chave="/",
     nome="Todas as aplicações",
-    onde_fica='É a tela que abre ao entrar. No menu, o item "Todas as aplicações", logo abaixo da marca VISOR; a marca VISOR e o botão "Maria, trocar de aplicação" também levam a ela.',
+    onde_fica='É a tela que abre ao entrar. No menu, o item "Todas as aplicações", logo abaixo da marca VISOR; a marca VISOR e o botão da Maria também levam a ela.',
     em_uma_frase="A entrada do Visor: a saúde, os avisos, os prazos e o custo das aplicações da DGD, num lugar só.",
     para_quem="Para todo mundo da equipe e da gestão, como primeira olhada do dia: decidir se há algo pedindo atenção e para qual tela ir.",
     quando_usar="Ao abrir o Visor; para saber, em segundos, se há aviso ativo, credencial perto de vencer ou dia em que o Verde recusou consultas.",
@@ -310,7 +310,7 @@ TODAS = Tela(
 NOTIFICACOES = Tela(
     chave="/notificacoes",
     nome="Notificações",
-    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. O clique abre o quadro com as últimas novidades: o título Notificações abre esta tela, e Ver todas, a página Todas as novidades. Abre sem trocar a visão do menu.',
+    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. O clique abre o quadro com as últimas novidades: o título Notificações abre esta tela, e Ver todas, a página Todas as novidades. O sino no alto da tela, à direita, abre o mesmo quadro. Abre sem trocar a visão do menu.',
     em_uma_frase="As novidades do próprio Visor: telas novas, botões novos e mudanças, cada uma com o passo a passo e a foto.",
     para_quem="Para toda a equipe que usa o Visor, da gestão à técnica.",
     quando_usar="Quando o sino do menu mostrar um número: é novidade que você ainda não leu.",
@@ -380,6 +380,10 @@ NOTIFICACOES = Tela(
         ),
     ),
     perguntas=(
+        Pergunta(
+            "Onde vejo com que conta entrei?",
+            "No alto da tela, à direita, no círculo com a sua inicial: o clique mostra o seu email e o botão Sair. O menu mostra o mesmo email embaixo de Maria.",
+        ),
         Pergunta(
             "Li uma novidade em outro computador. Ela aparece como lida aqui?",
             "Sim. Lido e salvo ficam guardados para você, e não no navegador: valem em qualquer computador em que você entrar no Visor.",

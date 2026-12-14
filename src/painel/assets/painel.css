@@ -3789,3 +3789,39 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .nvt-tabela td.nvt-col-acoes { position: absolute; top: 8px; right: 8px; width: auto; }
   .nvt-resumo { -webkit-line-clamp: 2; }
 }
+
+/* A barra do topo (14/12, pedido da Nicole, como na MarIA): à direita, o sino e o perfil. No celular, os dois
+   ficam no canto da faixa de cima (topo-movel), por cima dela. */
+.topo-barra { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -20px 0 20px; padding: 0 0 10px; border-bottom: 1px solid var(--borda); }
+.topo-pop { position: relative; }
+.topo-pop > summary { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; color: #1d2a24; list-style: none; cursor: pointer; }
+.topo-pop > summary::-webkit-details-marker { display: none; }
+.topo-pop > summary:hover, .topo-pop[open] > summary { background: #f1f3ee; }
+.topo-pop > summary:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
+.topo-pop > summary > .icone { width: 20px; height: 20px; }
+.topo-sino-n { position: absolute; top: 2px; right: 1px; min-width: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 999px; background: #114e2f; color: #ffffff; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center; }
+.topo-sino-n[hidden] { display: none; }
+.topo-avatar { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #e7eee9; color: #114e2f; font-size: 14px; font-weight: 700; }
+.topo-avatar .icone { width: 18px; height: 18px; }
+.topo-painel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 340px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 14px; background: #ffffff; border: 1px solid #e3e6de; border-radius: 18px; box-shadow: 0 22px 48px -20px rgb(17 78 47 / 45%); color: #1d2a24; text-align: left; }
+.topo-painel.menu-sino-painel { position: absolute; top: calc(100% + 8px); left: auto; right: 0; max-height: none; overflow: visible; }
+.topo-painel a.menu-sino-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 6px; border-radius: 10px; color: #1d2a24; text-decoration: none; }
+.topo-painel a.menu-sino-item:hover, .topo-painel a.menu-sino-item:focus-visible { background: #f5f4e9; }
+.topo-painel a.menu-sino-tela { color: #114e2f; text-decoration: none; }
+.topo-painel a.menu-sino-tela:hover { text-decoration: underline; }
+.topo-painel a.menu-sino-todas { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
+.topo-painel a.menu-sino-todas:hover { text-decoration: underline; }
+.topo-perfil-painel { width: 300px; }
+.topo-perfil-rotulo { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
+.topo-perfil-email { margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
+.topo-painel a.topo-perfil-sair { display: flex; align-items: center; gap: 8px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 600; text-decoration: none; }
+.topo-painel a.topo-perfil-sair:hover { text-decoration: underline; }
+.topo-perfil-sair .icone { width: 16px; height: 16px; }
+/* Embaixo de Maria, no menu: o e-mail de quem entrou, numa linha só. */
+.menu-app-nome { min-width: 0; }
+.menu-app-usuario { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 599px) {
+  .topo-barra { position: fixed; top: 0; right: 0; z-index: 12; height: 57px; margin: 0; padding: 0 var(--margem); border: 0; background: transparent; }
+  /* O quadro ocupa a largura da tela, logo abaixo da faixa: alinhado ao sino, sairia pela esquerda. */
+  .topo-painel, .topo-painel.menu-sino-painel { position: fixed; top: 60px; right: 12px; left: 12px; width: auto; max-width: none; max-height: calc(100vh - 72px); overflow-y: auto; }
+}

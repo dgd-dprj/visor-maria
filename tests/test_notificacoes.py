@@ -415,10 +415,12 @@ def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) 
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    numero, escondido, lista, resumo = tela["contar_no_menu"](0, 0)
+    numero, escondido, lista, resumo, *topo = tela["contar_no_menu"](0, 0)
     assert (numero, escondido, resumo) == (str(len(NOVIDADES)), False, f"{len(NOVIDADES)} não lidas") and len(lista) == 5
+    # O sino da barra do topo (14/12) mostra o mesmo.
+    assert (topo[0], topo[1], topo[3]) == (numero, escondido, resumo) and len(topo[2]) == 5
     notificacoes.marcar_lidos(g, notificacoes.LOCAL, [n.chave for n in NOVIDADES], [n.chave for n in NOVIDADES])
-    numero, escondido, lista, resumo = tela["contar_no_menu"](0, 1)
+    numero, escondido, lista, resumo, *_ = tela["contar_no_menu"](0, 1)
     assert (numero, escondido, resumo) == ("0", True, "Tudo lido")
     assert not [x for x in lista if "nao-lida" in str(_props(x)["className"])]
 

@@ -915,12 +915,17 @@ def resumo_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> s
     Output("menu-alertas-n", "hidden"),
     Output("menu-sino-lista", "children"),
     Output("menu-sino-resumo", "children"),
+    Output("topo-sino-n", "children"),
+    Output("topo-sino-n", "hidden"),
+    Output("topo-sino-lista", "children"),
+    Output("topo-sino-resumo", "children"),
     Input("relogio", "n_intervals"),
     Input(VERSAO, "data"),
     Input({"tipo": "notif-lido", "k": ALL}, "data"),
 )
-def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[str, bool, list[Any], str]:
-    """O número no sino do menu (as novidades do Visor que a pessoa ainda não abriu) e as últimas no quadro dele.
+def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any, ...]:
+    """O número no sino do menu (as novidades do Visor que a pessoa ainda não abriu) e as últimas no quadro dele;
+    o mesmo para o sino da barra do topo (14/12).
     No relógio vale a leitura guardada; depois de uma marca, lê fresco (a marca pode ter ido pelo outro processo)."""
     try:
         gatilho = dash.ctx.triggered_id
@@ -928,4 +933,5 @@ def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[str,
         gatilho = None
     marcas = _marcas(fresco=gatilho not in (None, "relogio"))
     n = len(nao_lidas(marcas))
-    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas)
+    numero, lista, resumo = str(n), lista_do_sino(marcas), resumo_do_sino(marcas)
+    return numero, n == 0, lista, resumo, numero, n == 0, lista_do_sino(marcas), resumo

@@ -19,7 +19,7 @@ from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
 from painel import conector_ia, login, navegador
-from painel.componentes.menu import EM_BREVE, menu
+from painel.componentes.menu import EM_BREVE, menu, quem_mostrar, topo_da_tela
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.cache import pasta_padrao
 from painel.dados.telas import aquecer
@@ -153,7 +153,13 @@ app.layout = html.Div(
         html.Div(id="sessao", hidden=True, **DADOS_DA_SESSAO),
         *menu(),
         html.Main(
-            [FAIXA_DE_SIMULADO if fonte_simulada_ligada() else None, FAIXA_SEM_AWS if sem_credencial_da_aws() else None, dash.page_container],
+            [
+                # 14/12: a barra do topo, com o sino e o perfil (componentes/menu.py).
+                topo_da_tela(),
+                FAIXA_DE_SIMULADO if fonte_simulada_ligada() else None,
+                FAIXA_SEM_AWS if sem_credencial_da_aws() else None,
+                dash.page_container,
+            ],
             id="conteudo",
             className="conteudo",
         ),
@@ -173,6 +179,20 @@ def registrar_a_tela(caminho: str | None) -> str | None:
         if isinstance(email, str) and email:
             login.registrar_quem("tela_aberta", tela, conector_ia.papel_na_tela(email), email)
     return caminho
+
+
+@callback(
+    Output("topo-perfil-email", "children"),
+    Output("topo-perfil-inicial", "children"),
+    Output("menu-app-usuario", "children"),
+    Output("menu-app-usuario", "title"),
+    Input("url", "pathname"),
+)
+def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
+    """O perfil do topo e o menu mostram o e-mail de quem entrou (14/12); sem login, que não há conta."""
+    email = session.get("email") if login.login_ligado() else None
+    texto, inicial, lateral = quem_mostrar(email if isinstance(email, str) and email else None)
+    return texto, inicial, lateral, lateral
 
 
 clientside_callback(

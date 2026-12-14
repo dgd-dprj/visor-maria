@@ -131,6 +131,7 @@ NO_CABECALHO_DA_PAGINA = (
   var eraLargo = largo();
   window.addEventListener("resize", function () {
     fecharSino(false);
+    fecharTopo(null, false);
     if (largo() === eraLargo) return;
     eraLargo = largo();
     aplicar(eraLargo ? guardado() : true);
@@ -150,6 +151,18 @@ NO_CABECALHO_DA_PAGINA = (
   // novidade ou "Ver todas", com o Esc e quando a janela muda de tamanho. Do tablet para cima, o quadro abre
   // ao lado do menu, na altura do sino; no celular, dentro do menu, embaixo do sino.
   function sino() { return document.getElementById("menu-sino"); }
+  // A barra do topo (14/12): o sino e o perfil são <details>; abrir um fecha o outro, e os dois fecham ao clicar
+  // fora, ao escolher um link e com o Esc.
+  function fecharTopo(menos, focar) {
+    var fechou = false;
+    document.querySelectorAll(".topo-pop[open]").forEach(function (d) {
+      if (d === menos) return;
+      d.removeAttribute("open");
+      fechou = true;
+      if (focar) { var s = d.querySelector("summary"); if (s) s.focus(); }
+    });
+    return fechou;
+  }
   function fecharSino(focar) {
     var s = sino();
     if (!s || !s.open) return false;
@@ -166,6 +179,8 @@ NO_CABECALHO_DA_PAGINA = (
   }
   document.addEventListener("click", function (evento) {
     var alvo = evento.target instanceof Element ? evento.target : null;
+    if (alvo && alvo.closest(".topo-painel a")) fecharTopo(null, false);
+    else fecharTopo(alvo ? alvo.closest(".topo-pop") : null, false);
     var s = sino();
     if (s) {
       // O clique no sino ainda não abriu o quadro (abre depois deste evento): é a hora de pôr na altura certa.
@@ -178,6 +193,7 @@ NO_CABECALHO_DA_PAGINA = (
   document.addEventListener("keydown", function (evento) {
     if (evento.key !== "Escape") return;
     fecharCalendarios(null);
+    if (fecharTopo(null, true)) return;
     if (fecharSino(true)) return;
     var fundo = document.getElementById("menu-fundo");
     // No tablet, o menu aberto por cima da tela também fecha com o Esc (#92).
