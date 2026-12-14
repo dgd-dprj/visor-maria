@@ -741,6 +741,8 @@ class FonteReal:
         self._conferencias_lidas: tuple[float, dict[Ambiente, list[_LinhasDaConferencia]]] | None = None
         self._dimensoes: dict[Ambiente, list[dict[str, str]]] = {}
         self._bedrock: tuple[float, dict[date, GastoDeIA]] | None = None
+        # O gasto de IA por hora de Brasília (Custos, régua do quadro de IA, 11/12): 1 minuto na memória, por mês.
+        self._bedrock_por_hora: dict[date, tuple[float, dict[int, GastoDeIA]]] = {}
         # QA: uma execução do CI que terminou não muda; o que ela disse fica guardado pelo id.
         self._ponta_a_ponta_lido: dict[int, tuple[RodadaDoQA, list[DefeitoDoQA]] | None] = {}
         self._trava_do_qa = threading.Lock()
@@ -1576,6 +1578,56 @@ class FonteReal:
     def gasto_do_dia(self, dia: date) -> Leitura[GastoDeIA]:
         # Dia sem ponto na métrica é dia sem gasto: a AWS não grava zero.
         return self._ler(fontes.fonte_gasto_de_ia(), lambda _: self._bedrock_por_dia().get(dia, GastoDeIA(dia, 0, 0, 0)))
+
+    def gasto_da_ia_por_hora(self, mes: date) -> Leitura[dict[int, GastoDeIA]]:
+        """Os tokens do mês somados por hora de Brasília (0 a 23), de todos os dias. A métrica guarda o dado
+        de 1 hora por 455 dias: uma chamada por região, com até 744 pontos por série."""
+
+        def gerar(agora: datetime) -> dict[int, GastoDeIA]:
+            primeiro = mes.replace(day=1)
+            with self._trava:
+                guardado = self._bedrock_por_hora.get(primeiro)
+                if guardado is not None and relogio.monotonic() - guardado[0] < 60:
+                    return guardado[1]
+            inicio = inicio_do_dia(primeiro)
+            seguinte = date(primeiro.year + primeiro.month // 12, primeiro.month % 12 + 1, 1)
+            fim = min(inicio_do_dia(seguinte), agora)
+            por_hora: dict[int, dict[tuple[str, str], list[int]]] = {}
+            for regiao in fontes.REGIOES_DO_BEDROCK:
+                modelos = self._modelos_do_bedrock(regiao)
+                consultas = [
+                    {
+                        "Id": f"m{i}_{lado}",
+                        "MetricStat": {
+                            "Metric": {"Namespace": "AWS/Bedrock", "MetricName": metrica, "Dimensions": [{"Name": "ModelId", "Value": modelo}]},
+                            "Period": 3600,
+                            "Stat": "Sum",
+                        },
+                    }
+                    for i, modelo in enumerate(modelos)
+                    for lado, metrica in (("e", "InputTokenCount"), ("s", "OutputTokenCount"))
+                ]
+                if not consultas or fim <= inicio:
+                    continue
+                paginas = self._metricas_em[regiao].get_paginator("get_metric_data").paginate(MetricDataQueries=consultas, StartTime=inicio, EndTime=fim)
+                for pagina in paginas:
+                    for serie in pagina["MetricDataResults"]:
+                        indice, lado = serie["Id"][1:].split("_")
+                        chave = (regiao, modelos[int(indice)])
+                        for instante, valor in zip(serie["Timestamps"], serie["Values"], strict=True):
+                            tokens = por_hora.setdefault(instante.astimezone(FUSO).hour, {}).setdefault(chave, [0, 0])
+                            tokens[0 if lado == "e" else 1] += int(valor)
+            horas = {}
+            for hora, modelos_da_hora in por_hora.items():
+                lista = tuple(TokensDoModelo(r, m, e, s) for (r, m), (e, s) in sorted(modelos_da_hora.items()))
+                busca = sum(t.entrada for t in lista if "embed" in t.modelo)
+                conversa = [t for t in lista if "embed" not in t.modelo]
+                horas[hora] = GastoDeIA(primeiro, sum(t.entrada for t in conversa), sum(t.saida for t in conversa), busca, lista)
+            with self._trava:
+                self._bedrock_por_hora[primeiro] = (relogio.monotonic(), horas)
+            return horas
+
+        return self._ler(fontes.fonte_gasto_de_ia(), gerar)
 
     def gasto_do_mes(self, mes: date) -> Leitura[GastoDeIA]:
         def gerar(_: datetime) -> GastoDeIA:

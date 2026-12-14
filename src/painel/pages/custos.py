@@ -28,8 +28,10 @@ from dash.exceptions import PreventUpdate
 
 from painel import gasto
 from painel.aplicacoes import ICONES, NOMES, ORDEM
+from painel.componentes import regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, quadro_do_canvas, texto_de_falha
 from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
+from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import (
@@ -42,14 +44,20 @@ from painel.dados.modelo import (
     Leitura,
     OrcamentoDaConta,
     RecursoDaAplicacao,
+    somar_gastos,
 )
 from painel.dados.telas import ler_ja
 from painel.precos import PRECOS, SAO_PAULO, VIRGINIA, Preco, modelo_de_conversa, sem_preco
+from painel.precos import total as custo_da_ia
 
 dash.register_page(__name__, path="/custos", name="Custos", order=4, title="Custos · Visor")
 
 CLIQUE = "custos-clique"
 ID_DO_MES = "custos-mes"
+# A régua de horas só do quadro de IA (11/12): o resto da conta custa o mesmo a qualquer hora.
+ID_DAS_HORAS = "custos-horas"
+regua.registrar(ID_DAS_HORAS)
+NOMES_DA_REGUA = ("centavo de dólar de IA", "centavos de dólar de IA")
 registrar_calendario(ID_DO_MES)
 
 CURTOS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -262,6 +270,7 @@ class Leituras(NamedTuple):
     ia: Leitura[GastoDeIA]
     atendimentos: Leitura[list[ContagemPorDia]]
     bancos: Leitura[list[RecursoDaAplicacao]]
+    ia_por_hora: Leitura[dict[int, GastoDeIA]] | None = None
 
     def todas(self) -> list[Leitura[Any]]:
         return [self.custos, self.orcamento, self.ia, self.atendimentos, self.bancos]
@@ -274,8 +283,8 @@ def ler(escolha: Escolha) -> Leituras:
     bancos = ler_ja(fonte.aplicacoes_da_dgd)
     custos = fonte.custos_da_conta()
     mes = mes_da_tela(escolha, custos, agora)
-    ia = ler_ja(partial(fonte.gasto_do_mes, mes))
-    return Leituras(agora, mes, custos, orcamento.result(), ia.result(), atendimentos.result(), bancos.result())
+    ia, por_hora = ler_ja(partial(fonte.gasto_do_mes, mes)), ler_ja(partial(fonte.gasto_da_ia_por_hora, mes))
+    return Leituras(agora, mes, custos, orcamento.result(), ia.result(), atendimentos.result(), bancos.result(), por_hora.result())
 
 
 # ── As contas do mês ──────────────────────────────────────────────────────
@@ -1055,14 +1064,38 @@ def _tokens(n: int) -> str:
     return str(n)
 
 
-def _ia(dados: Leituras, c: CustosDaConta, m: DoMes) -> html.Section:
+def volume_da_ia(dados: Leituras) -> list[int]:
+    """O gasto de IA de cada hora de Brasília no mês, em centavos de dólar, para as barras da régua."""
+    lida = dados.ia_por_hora
+    if lida is None or lida.estado is not Estado.OK or not lida.valor:
+        return [0] * 24
+    return [round(100 * custo_da_ia(lida.valor[h])) if h in lida.valor else 0 for h in range(24)]
+
+
+def ia_na_faixa(dados: Leituras, faixa: tuple[int, int]) -> Leitura[GastoDeIA]:
+    """Os tokens das horas da faixa, somados em todos os dias do mês."""
+    lida = dados.ia_por_hora
+    if lida is None or lida.estado is not Estado.OK or lida.valor is None:
+        return dados.ia if lida is None else Leitura(None, lida.estado, lida.fonte, lida.lido_em, lida.motivo)
+    de, ate = faixa
+    return Leitura(somar_gastos(dados.mes, [lida.valor[h] for h in range(de, ate) if h in lida.valor]), Estado.OK, lida.fonte, lida.lido_em)
+
+
+def regua_da_ia(dados: Leituras, faixa: tuple[int, int] | None) -> html.Div:
+    """Só o botão e o quadro da régua: o Store e o marcador ficam fora do corpo, que é redesenhado."""
+    inteira = regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), volume_da_ia(dados), NOMES_DA_REGUA)
+    caixa = [filho for filho in inteira.children if isinstance(filho, html.Details)]
+    return html.Div(caixa, className="filtro-regua cus-ia-regua", role="group", **aria(label="Horário da IA"))
+
+
+def _ia(dados: Leituras, c: CustosDaConta, m: DoMes, faixa: tuple[int, int] | None = None) -> html.Section:
     nome_do_mes = MESES[m.mes.month - 1]
-    leitura = dados.ia
+    leitura = ia_na_faixa(dados, faixa) if faixa else dados.ia
     if leitura.estado is not Estado.OK or leitura.valor is None:
         corpo: Any = (
             texto_de_falha(leitura) if leitura.estado is Estado.INDISPONIVEL else html.P(f"Nenhum gasto de IA em {nome_do_mes}.", className="texto-vazio")
         )
-        return quadro_do_canvas("Inteligência artificial", None, None, corpo, [leitura], dados.agora, "cus-quadro")
+        return quadro_do_canvas("Inteligência artificial", None, regua_da_ia(dados, faixa), corpo, [leitura], dados.agora, "cus-quadro")
     g = leitura.valor
     usos = []
     for t in g.modelos:
@@ -1155,6 +1188,14 @@ def _ia(dados: Leituras, c: CustosDaConta, m: DoMes) -> html.Section:
         ],
         className="cus-ia-caixa cus-ia-conversa",
     )
+    if faixa:
+        por_conversa = html.Div(
+            [
+                html.Span("CUSTO DA IA POR CONVERSA DA MARIA", className="cus-cartao-rotulo"),
+                html.P("Só no dia todo: as conversas são contadas no dia inteiro, e não por hora.", className="cus-ia-fora"),
+            ],
+            className="cus-ia-caixa cus-ia-conversa",
+        )
 
     maior = max((lido + escrito for _, _, lido, escrito in usos), default=0.0) or 1.0
     cabeca = html.Tr([html.Th(t, scope="col") for t in ("MODELO", "REGIÃO", "TOKENS LIDOS", "TOKENS ESCRITOS", "CUSTO LIDO", "CUSTO ESCRITO", "TOTAL")])
@@ -1202,8 +1243,15 @@ def _ia(dados: Leituras, c: CustosDaConta, m: DoMes) -> html.Section:
                 className="porapp-nota",
             )
         )
-    sub = html.Strong(f"{_d(soma)} em {nome_do_mes}", className="cus-mono")
-    direita = html.Span("Amazon Bedrock · tokens lidos = o que a IA recebe · tokens escritos = o que ela responde", className="porapp-nota")
+    faixa_escrita = f", {escrever_faixa(faixa)}, somando todos os dias" if faixa else ""
+    sub = html.Span([html.Strong(f"{_d(soma)} em {nome_do_mes}", className="cus-mono"), faixa_escrita])
+    direita = html.Div(
+        [
+            regua_da_ia(dados, faixa),
+            html.Span("Amazon Bedrock · tokens lidos = o que a IA recebe · tokens escritos = o que ela responde", className="porapp-nota"),
+        ],
+        className="cus-ia-direita",
+    )
     return quadro_do_canvas("Inteligência artificial", sub, direita, corpo, [leitura, dados.atendimentos], dados.agora, "cus-quadro")
 
 
@@ -1360,7 +1408,7 @@ def _rodape(dados: Leituras, m: DoMes | None) -> html.Footer:
     return html.Footer([html.Span("Fonte: Cost Explorer da AWS, gasto sem desconto, por serviço e região."), html.Span(direita)], className="cus-rodape")
 
 
-def corpo(dados: Leituras, escolha: Escolha) -> list[Any]:
+def corpo(dados: Leituras, escolha: Escolha, faixa: tuple[int, int] | None = None) -> list[Any]:
     c = dados.custos.valor
     if dados.custos.estado is not Estado.OK or c is None:
         aviso = (
@@ -1385,7 +1433,7 @@ def corpo(dados: Leituras, escolha: Escolha) -> list[Any]:
         html.Div([_blocos(dados, m, escolha), _detalhe(dados, m, escolha)], className="cus-par cus-par-blocos"),
         html.Div([_ritmo(dados, m), _doze_meses(dados, c, m, escolha)], className="cus-par cus-par-ritmo"),
         _bancos(dados, c, m),
-        _ia(dados, c, m),
+        _ia(dados, c, m, faixa),
         _rodape(dados, m),
     ]
 
@@ -1438,9 +1486,11 @@ def _pergunta(dados: Leituras) -> str:
     return f"Quanto a conta da AWS gasta, em quê e para qual aplicação, mês a mês, e se o gasto cabe no orçamento {cabe}."
 
 
-def layout(app: str | None = None, **_: str) -> html.Div:
-    # ?app=email abre a aba da aplicação (o atalho "Custos" da tela de cada aplicação, 01/12).
+def layout(app: str | None = None, horas: str | None = None, **_: str) -> html.Div:
+    # ?app=email abre a aba da aplicação (o atalho "Custos" da tela de cada aplicação, 01/12);
+    # ?horas=14-16 abre o quadro de IA naquela faixa.
     escolha = Escolha(app=app) if app in ORDEM else Escolha()
+    faixa = faixa_de_horas(horas)
     dados = ler(escolha)
     return html.Div(
         [
@@ -1466,7 +1516,10 @@ def layout(app: str | None = None, **_: str) -> html.Div:
             ),
             html.P(_pergunta(dados), id="custos-pergunta", className="tela-pergunta"),
             dcc.Store(id="custos-escolha", data=escolha.guardar()),
-            html.Div(corpo(dados, escolha), id="custos-corpo", className="tela-corpo cus-corpo"),
+            # A faixa da régua do quadro de IA mora fora do corpo: o corpo é redesenhado a cada volta.
+            dcc.Store(id=ID_DAS_HORAS, data=regua.valor(faixa)),
+            html.Span(id=f"{ID_DAS_HORAS}-feito", hidden=True),
+            html.Div(corpo(dados, escolha, faixa), id="custos-corpo", className="tela-corpo cus-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="custos-fontes"),
         ],
         className="tela tela-larga tela-porapp",
@@ -1481,12 +1534,13 @@ def layout(app: str | None = None, **_: str) -> html.Div:
     Output(f"{ID_DA_TENDENCIA}-miolo", "children"),
     Input("relogio", "n_intervals"),
     Input("custos-escolha", "data"),
+    Input(ID_DAS_HORAS, "data"),
 )
-def atualizar(_: int | None, guardado: Any) -> tuple[Any, ...]:
+def atualizar(_: int | None, guardado: Any, horas: Any) -> tuple[Any, ...]:
     escolha = Escolha.de(guardado)
     dados = ler(escolha)
     return (
-        corpo(dados, escolha),
+        corpo(dados, escolha, faixa_de_horas(horas if isinstance(horas, str) else None)),
         lista_de_fontes(dados.todas(), dados.agora),
         _pergunta(dados),
         TENDENCIAS[escolha.tend],

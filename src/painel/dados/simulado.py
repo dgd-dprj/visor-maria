@@ -506,6 +506,21 @@ class FonteSimulada:
     def gasto_do_dia(self, dia: date) -> Leitura[GastoDeIA]:
         return self._ler(fontes.fonte_gasto_de_ia(), lambda momento: self._gasto_do_dia(dia, momento))
 
+    def gasto_da_ia_por_hora(self, mes: date) -> Leitura[dict[int, GastoDeIA]]:
+        """O gasto do mês dividido pelas horas: quase tudo das 8h às 20h, um pouco de madrugada."""
+        pesos = [1 if h < 7 or h >= 21 else (6 if 9 <= h < 18 else 3) for h in range(24)]
+
+        def gerar(momento: datetime) -> dict[int, GastoDeIA]:
+            mes_todo = self.gasto_do_mes(mes).valor
+            if mes_todo is None:
+                return {}
+            soma = sum(pesos)
+            return {
+                h: GastoDeIA(mes_todo.inicio, mes_todo.lido * p // soma, mes_todo.escrito * p // soma, mes_todo.busca * p // soma) for h, p in enumerate(pesos)
+            }
+
+        return self._ler(fontes.fonte_gasto_de_ia(), gerar)
+
     def gasto_do_mes(self, mes: date) -> Leitura[GastoDeIA]:
         def gerar(momento: datetime) -> GastoDeIA:
             primeiro = mes.replace(day=1)

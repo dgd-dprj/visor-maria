@@ -125,6 +125,7 @@ CONSULTAS: dict[str, Consulta] = {
     # Custos da Aplicação
     "gasto_do_dia": Consulta("o dia pedido, de 0h a 24h em Brasília", UM_MINUTO, fim_do_dia),
     "gasto_do_mes": Consulta("o mês pedido, do dia 1 ao último dia, em Brasília", UM_MINUTO, fim_do_mes),
+    "gasto_da_ia_por_hora": Consulta("o mês pedido, do dia 1 ao último dia, somado por hora de Brasília", UM_MINUTO, fim_do_mes),
     # Hoje relê a cada 5 minutos: cada leitura varre o dia inteiro de logs.
     # Quanto do gasto é da Maria: 30 dias de registro, relidos a cada 15 minutos.
     "tokens_registrados": Consulta("os 30 dias até hoje, de 0h do primeiro até agora", QUINZE_MINUTOS),

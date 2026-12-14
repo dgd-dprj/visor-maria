@@ -610,7 +610,10 @@ CUSTOS = Tela(
             ),
             como_ler=(
                 "Texto lido é o que a IA recebe; texto escrito é o que ela responde. O escrito custa cerca de 5 vezes o lido por token. "
-                "O custo por conversa inclui os testes de modelos da equipe na mesma região."
+                "O custo por conversa inclui os testes de modelos da equipe na mesma região. A régua de horas no canto do quadro escolhe "
+                "uma faixa, como a Tarde: o quadro passa a mostrar só a IA gasta nessas horas, somando todos os dias do mês, e as barras "
+                "da régua contam o gasto de cada hora. O custo por conversa fica só no dia todo. O resto da tela não tem régua: banco, "
+                "máquinas e rede custam o mesmo a qualquer hora."
             ),
             de_onde=(
                 "Das métricas do Bedrock (o serviço de IA da AWS), que contam os tokens de cada modelo por dia nas duas regiões, vezes "
