@@ -161,6 +161,41 @@ def conta() -> html.Div:
     )
 
 
+def sino() -> html.Details:
+    """O sino do menu (14/12): abre as últimas novidades do Visor, com "Ver todas" no fim. A lista e o número são
+    de cada pessoa e vêm de pages/notificacoes.py (`contar_no_menu`). O resumo mantém o id de item do menu, para
+    acender quando a tela Notificações está aberta."""
+    return html.Details(
+        [
+            html.Summary(
+                [
+                    icone("sino"),
+                    html.Span("Notificações", className="menu-item-rotulo"),
+                    html.Span(id="menu-alertas-n", className="menu-alertas-n", hidden=True),
+                ],
+                className="menu-item",
+                id={"tipo": "menu-link", "caminho": "/notificacoes"},
+                title="Notificações: as últimas novidades do Visor",
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        [html.Strong("Notificações"), html.Span(id="menu-sino-resumo", className="menu-sino-resumo")],
+                        className="menu-sino-topo",
+                    ),
+                    html.Div(id="menu-sino-lista", className="menu-sino-lista"),
+                    dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes", className="menu-sino-todas"),
+                ],
+                className="menu-sino-painel",
+                role="dialog",
+                **aria(label="Últimas notificações"),
+            ),
+        ],
+        id="menu-sino",
+        className="menu-sino",
+    )
+
+
 def topo_movel() -> html.Div:
     return html.Div(
         [
@@ -228,20 +263,8 @@ def menu() -> list[html.Div | html.Nav]:
                     className="menu-notificacoes menu-entrada",
                 ),
                 # Notificações: as novidades do Visor, com o número das não lidas (contado em pages/notificacoes.py).
-                html.Div(
-                    dcc.Link(
-                        [
-                            icone("sino"),
-                            html.Span("Notificações", className="menu-item-rotulo"),
-                            html.Span(id="menu-alertas-n", className="menu-alertas-n", hidden=True),
-                        ],
-                        href="/notificacoes",
-                        className="menu-item",
-                        id={"tipo": "menu-link", "caminho": "/notificacoes"},
-                        title="Notificações",
-                    ),
-                    className="menu-notificacoes",
-                ),
+                # 14/12: o sino abre um quadro com as últimas e, no fim, "Ver todas", que leva à tela.
+                html.Div(sino(), className="menu-notificacoes"),
                 # A aplicação aberta; o clique leva a todas as aplicações da DGD.
                 dcc.Link(
                     [

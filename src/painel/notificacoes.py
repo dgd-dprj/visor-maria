@@ -1,4 +1,4 @@
-"""Lido, não lido e salvo nas Notificações (14/12), guardados por pessoa.
+"""Lido, não lido e salvo das novidades do Visor (14/12), guardados por pessoa.
 
 Cada pessoa tem as suas marcas, e elas valem em qualquer computador:
 - com o login ligado (`PAINEL_LOGIN=cognito`, a produção), num parâmetro do Parameter Store por
@@ -7,11 +7,17 @@ Cada pessoa tem as suas marcas, e elas valem em qualquer computador:
   próprio painel; o Terraform só dá a permissão (infra/painel/notificacoes.tf);
 - sem login (na máquina), na memória do servidor: some quando o servidor reinicia.
 
-O que fica guardado:
-- `lidos`: a identidade de cada alerta aberto (a chave, o nível e o começo). Se o alerta piora de
-  nível ou volta a acontecer depois de resolvido, a identidade muda e ele volta a contar como não
-  lido. Só ficam os lidos de alertas que ainda estão na lista, para caber no parâmetro (4 KB);
-- `salvos`: a chave de cada alerta salvo para ler depois. Fica até a pessoa tirar.
+O que fica guardado: `lidos` (as novidades abertas) e `salvos` (as guardadas para ler depois). No
+parâmetro, cada novidade vai como um código curto (o começo do SHA-256 da chave, 8 letras), e não a
+chave inteira: o parâmetro padrão guarda 4 KB, e com as chaves inteiras (~25 bytes cada) as
+novidades mais antigas voltariam a aparecer como não lidas depois de umas 160; com o código, cabem
+umas 400. Novidade que sai da lista some das marcas na próxima gravação.
+
+Na produção o painel roda em 2 processos (gunicorn, Dockerfile), cada um com a sua memória. Por
+isso a leitura guardada na memória (30 s) só serve para o número do sino no relógio; antes de gravar
+e logo depois de um clique, a leitura vai ao Parameter Store (`fresco=True`). Sem isso, o processo
+que redesenha a tela podia mostrar a marca antiga, e duas marcas seguidas em processos diferentes
+podiam apagar uma à outra.
 
 Se o Parameter Store não responder, a tela continua: tudo aparece como não lido e o clique não
 grava; o erro vai para o log, sem o e-mail.
@@ -41,15 +47,25 @@ GUARDAR_O_LINK_S = 600
 LOCAL = "local"  # quem é a pessoa sem login, na máquina
 
 
+def curto(chave: str) -> str:
+    """O código de uma novidade no parâmetro: o começo do SHA-256 da chave."""
+    return hashlib.sha256(chave.encode()).hexdigest()[:8]
+
+
 class Marcas(NamedTuple):
     lidos: tuple[str, ...] = ()
     salvos: tuple[str, ...] = ()
 
-    def para_texto(self) -> str:
+    def para_texto(self, compacto: bool = False) -> str:
+        """`compacto`: os códigos curtos no lugar das chaves (o formato do parâmetro)."""
+        if compacto:
+            return json.dumps({"v": 2, "l": [curto(c) for c in self.lidos], "s": [curto(c) for c in self.salvos]}, separators=(",", ":"))
         return json.dumps({"lidos": list(self.lidos), "salvos": list(self.salvos)}, separators=(",", ":"))
 
 
-def de_texto(texto: str | None) -> Marcas:
+def de_texto(texto: str | None, conhecidas: Iterable[str] | None = None) -> Marcas:
+    """Lê os dois formatos. O compacto precisa das chaves `conhecidas` para voltar dos códigos às chaves;
+    código sem chave conhecida (novidade que saiu da lista) fica de fora."""
     try:
         valor = json.loads(texto or "{}")
     except ValueError:
@@ -61,13 +77,19 @@ def de_texto(texto: str | None) -> Marcas:
         itens = valor.get(nome)
         return tuple(dict.fromkeys(i for i in itens if isinstance(i, str) and i)) if isinstance(itens, list) else ()
 
+    if valor.get("v") == 2:
+        por_codigo = {curto(c): c for c in conhecidas or ()}
+        return Marcas(
+            tuple(dict.fromkeys(por_codigo[i] for i in lista("l") if i in por_codigo)),
+            tuple(dict.fromkeys(por_codigo[i] for i in lista("s") if i in por_codigo)),
+        )
     return Marcas(lista("lidos"), lista("salvos"))
 
 
-def caber(marcas: Marcas) -> Marcas:
+def caber(marcas: Marcas, compacto: bool = False) -> Marcas:
     """Tira os lidos mais antigos (e, no limite, os salvos) até caber no parâmetro."""
     lidos, salvos = list(marcas.lidos), list(marcas.salvos)[-MAXIMO_DE_SALVOS:]
-    while len(Marcas(tuple(lidos), tuple(salvos)).para_texto().encode()) > LIMITE_DO_PARAMETRO:
+    while len(Marcas(tuple(lidos), tuple(salvos)).para_texto(compacto).encode()) > LIMITE_DO_PARAMETRO:
         if lidos:
             lidos.pop(0)
         elif salvos:
@@ -122,27 +144,31 @@ def _gravar_na_aws(pessoa: str, texto: str) -> None:
 
 
 class Guarda:
-    """As marcas de cada pessoa. Sem funções de leitura e gravação, guarda na memória."""
+    """As marcas de cada pessoa. Sem funções de leitura e gravação, guarda na memória.
+
+    `conhecidas` (as chaves das novidades) liga o formato compacto no parâmetro; sem ela, as chaves vão inteiras."""
 
     def __init__(
         self,
         ler: Callable[[str], str | None] | None = None,
         gravar: Callable[[str, str], None] | None = None,
         relogio: Callable[[], float] = time.monotonic,
+        conhecidas: Callable[[], Iterable[str]] | None = None,
     ) -> None:
-        self._ler, self._gravar, self._relogio = ler, gravar, relogio
+        self._ler, self._gravar, self._relogio, self._conhecidas = ler, gravar, relogio, conhecidas
         self._memoria: dict[str, tuple[float, Marcas]] = {}
         self._trava = threading.Lock()
 
-    def marcas(self, pessoa: str) -> Marcas:
+    def marcas(self, pessoa: str, fresco: bool = False) -> Marcas:
+        """`fresco`: vai ao Parameter Store mesmo com a leitura guardada (antes de gravar e logo depois de um clique)."""
         with self._trava:
             guardado = self._memoria.get(pessoa)
         if self._ler is None:
             return guardado[1] if guardado else Marcas()
-        if guardado and self._relogio() - guardado[0] < GUARDAR_NA_MEMORIA_S:
+        if guardado and not fresco and self._relogio() - guardado[0] < GUARDAR_NA_MEMORIA_S:
             return guardado[1]
         try:
-            marcas = de_texto(self._ler(pessoa))
+            marcas = de_texto(self._ler(pessoa), self._conhecidas() if self._conhecidas else None)
         except Exception as erro:  # noqa: BLE001  (a tela continua sem as marcas)
             registro.warning("Notificações: não li as marcas (%s)", type(erro).__name__)
             return guardado[1] if guardado else Marcas()
@@ -151,10 +177,14 @@ class Guarda:
         return marcas
 
     def gravar(self, pessoa: str, marcas: Marcas) -> bool:
-        marcas = caber(marcas)
+        compacto = self._conhecidas is not None
+        if compacto:
+            ainda = set(self._conhecidas() if self._conhecidas else ())
+            marcas = Marcas(tuple(c for c in marcas.lidos if c in ainda), tuple(c for c in marcas.salvos if c in ainda))
+        marcas = caber(marcas, compacto)
         if self._gravar is not None:
             try:
-                self._gravar(pessoa, marcas.para_texto())
+                self._gravar(pessoa, marcas.para_texto(compacto))
             except Exception as erro:  # noqa: BLE001
                 registro.warning("Notificações: não gravei as marcas (%s)", type(erro).__name__)
                 return False
@@ -171,16 +201,22 @@ def guarda() -> Guarda:
     global _GUARDA
     with _TRAVA_DA_GUARDA:
         if _GUARDA is None:
-            _GUARDA = Guarda(_ler_na_aws, _gravar_na_aws) if login.modo_do_login() == "cognito" else Guarda()
+            _GUARDA = Guarda(_ler_na_aws, _gravar_na_aws, conhecidas=_chaves_das_novidades) if login.modo_do_login() == "cognito" else Guarda()
         return _GUARDA
+
+
+def _chaves_das_novidades() -> list[str]:
+    from painel.novidades import NOVIDADES
+
+    return [n.chave for n in NOVIDADES]
 
 
 # ── O que a tela faz ─────────────────────────────────────────────────────────
 
 
 def marcar_lidos(g: Guarda, pessoa: str, identidades: Iterable[str], existentes: Iterable[str]) -> bool:
-    """Marca como lidos e esquece os lidos de alertas que já saíram da lista."""
-    atual, ainda = g.marcas(pessoa), set(existentes)
+    """Marca como lidas e esquece as lidas que já saíram da lista. Lê fresco: a outra marca pode ter sido gravada pelo outro processo."""
+    atual, ainda = g.marcas(pessoa, fresco=True), set(existentes)
     novos = [i for i in identidades if i not in atual.lidos]
     if not novos and all(i in ainda for i in atual.lidos):
         return True
@@ -189,14 +225,14 @@ def marcar_lidos(g: Guarda, pessoa: str, identidades: Iterable[str], existentes:
 
 
 def marcar_nao_lido(g: Guarda, pessoa: str, identidade: str) -> bool:
-    atual = g.marcas(pessoa)
+    atual = g.marcas(pessoa, fresco=True)
     if identidade not in atual.lidos:
         return True
     return g.gravar(pessoa, atual._replace(lidos=tuple(i for i in atual.lidos if i != identidade)))
 
 
 def alternar_salvo(g: Guarda, pessoa: str, chave: str) -> bool:
-    atual = g.marcas(pessoa)
+    atual = g.marcas(pessoa, fresco=True)
     salvos = tuple(c for c in atual.salvos if c != chave) if chave in atual.salvos else (*atual.salvos, chave)
     return g.gravar(pessoa, atual._replace(salvos=salvos))
 

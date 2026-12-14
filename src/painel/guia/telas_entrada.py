@@ -310,11 +310,18 @@ TODAS = Tela(
 NOTIFICACOES = Tela(
     chave="/notificacoes",
     nome="Notificações",
-    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. Abre sem trocar a visão do menu.',
+    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. O clique abre as últimas novidades e, no fim, Ver todas, que leva a esta tela. Abre sem trocar a visão do menu.',
     em_uma_frase="As novidades do próprio Visor: telas novas, botões novos e mudanças, cada uma com o passo a passo e a foto.",
     para_quem="Para toda a equipe que usa o Visor, da gestão à técnica.",
     quando_usar="Quando o sino do menu mostrar um número: é novidade que você ainda não leu.",
     quadros=(
+        Quadro(
+            "O sino do menu",
+            "Um quadro que abre ao clicar em Notificações no menu: quantas novidades faltam ler, as cinco mais novas (a não lida com um ponto verde e o título em negrito) e, no fim, Ver todas.",
+            "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre esta tela inteira, com os filtros e a busca. O quadro fecha ao clicar fora dele ou com o Esc.",
+            "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
+            "sino() em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_menu em pages/notificacoes.py (menu-sino-lista e menu-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha e se posiciona pelo navegador.py.",
+        ),
         Quadro(
             "Filtros MÊS e TIPO",
             "No topo, à direita: MÊS (cada mês que teve novidade, o mês atual e Todos os meses) e TIPO (Todos os tipos, Telas novas, Botões novos e Mudanças).",
@@ -348,8 +355,8 @@ NOTIFICACOES = Tela(
         Tarefa(
             "Ler uma novidade",
             (
-                "Clique em Notificações no menu.",
-                "Na aba Não lidas, clique na novidade.",
+                "Clique em Notificações no menu: abre o quadro com as últimas novidades.",
+                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e procure na aba Não lidas.",
                 "Leia COMO USAR e clique em Ir para, com o nome da tela, para experimentar.",
                 "Para seguir, clique em Próxima não lida.",
             ),
@@ -393,7 +400,7 @@ NOTIFICACOES = Tela(
     codigo=(
         "pages/notificacoes.py (path /notificacoes; /alertas abre esta tela). Lista em painel/novidades.py, fotos em assets/novidades/. "
         "Stores: notif-escolha (aba, novidade aberta, mês e tipo), notif-marcou e notif-lido; a busca é o campo notif-busca. No menu, notificacoes-versao. "
-        "contar_no_menu escreve o número de menu-alertas-n a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
+        "contar_no_menu escreve o número de menu-alertas-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
     ),
     apelidos=("Notificações", "novidades", "sino", "alertas", "avisos"),
 )

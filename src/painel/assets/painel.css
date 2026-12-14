@@ -3686,3 +3686,30 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .nov-tg-lista { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; line-height: 1.4; color: #1d2a24; }
 .nov-tg-lista code { font-size: 0.8rem; font-weight: 700; color: #114e2f; background: #f3f5ef; padding: 1px 5px; border-radius: 5px; }
 .nov-tg-como-ler { margin: 0; font-size: 0.76rem; color: #55605a; }
+
+/* O sino do menu (14/12): um quadro branco com as últimas novidades e "Ver todas". Do tablet para cima,
+   abre ao lado do menu, na altura do sino (--sino-topo, posto por navegador.py); no celular, dentro do menu. */
+.menu-sino > summary { list-style: none; cursor: pointer; }
+.menu-sino > summary::-webkit-details-marker { display: none; }
+.menu-sino[open] > summary { background: rgb(204 198 146 / 16%); }
+.menu-sino-painel { position: fixed; z-index: 60; top: var(--sino-topo, 96px); left: calc(var(--largura-menu) + 8px); width: 340px; max-width: calc(100vw - var(--largura-menu) - 16px); max-height: calc(100vh - var(--sino-topo, 96px) - 16px); overflow-y: auto; box-sizing: border-box; padding: 14px; border: 1px solid #e3e6de; border-radius: 18px; background: #ffffff; color: #1d2a24; box-shadow: 0 22px 48px -20px rgb(17 78 47 / 45%); }
+.menu-sino-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 6px 10px; border-bottom: 1px solid #e6e9e2; }
+.menu-sino-topo strong { font-size: 0.95rem; color: #114e2f; }
+.menu-sino-resumo { font-size: 0.78rem; color: #55605a; }
+.menu-sino-lista { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+.menu .menu-sino-painel a.menu-sino-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 6px; border-radius: 10px; color: #1d2a24; text-decoration: none; }
+.menu .menu-sino-painel a.menu-sino-item:hover,
+.menu .menu-sino-painel a.menu-sino-item:focus-visible { background: #f5f4e9; }
+.menu-sino-ponto { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #114e2f; }
+.menu-sino-ponto.vazio { background: transparent; }
+.menu-sino-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.menu-sino-titulo { font-size: 0.86rem; line-height: 1.3; font-weight: 500; }
+.menu-sino-item.nao-lida .menu-sino-titulo { font-weight: 700; }
+.menu-sino-quando { font-size: 0.74rem; color: #55605a; }
+.menu-sino-vazio { margin: 8px 6px; font-size: 0.85rem; color: #55605a; }
+.menu .menu-sino-painel a.menu-sino-todas { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
+.menu .menu-sino-painel a.menu-sino-todas:hover { text-decoration: underline; }
+.menu-sino-todas .icone { width: 14px; height: 14px; }
+@media (max-width: 599px) {
+  .menu-sino-painel { position: static; width: auto; max-width: none; max-height: none; margin-top: 8px; box-shadow: none; }
+}

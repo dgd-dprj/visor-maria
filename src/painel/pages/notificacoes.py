@@ -492,8 +492,21 @@ def _telegram() -> html.Section:
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
-def _marcas() -> Marcas:
-    return notificacoes.guarda().marcas(notificacoes.quem())
+def _marcas(fresco: bool = False) -> Marcas:
+    return notificacoes.guarda().marcas(notificacoes.quem(), fresco=fresco)
+
+
+def abrir_pelo_endereco(n: str | None) -> tuple[Escolha, bool]:
+    """`/notificacoes?n=<chave>` (a lista do sino, 14/12): abre a novidade no mês dela e a marca como lida.
+    Devolve a escolha e se marcou algo agora."""
+    novidade = next((x for x in NOVIDADES if x.chave == n), None)
+    if novidade is None:
+        return Escolha(), False
+    pessoa, g = notificacoes.quem(), notificacoes.guarda()
+    marcou = novidade.chave not in g.marcas(pessoa, fresco=True).lidos
+    if marcou:
+        notificacoes.marcar_lidos(g, pessoa, [novidade.chave], [x.chave for x in NOVIDADES])
+    return Escolha(aberta=novidade.chave, mes=chave_do_mes(novidade.quando)), marcou
 
 
 def corpo(guardado: Any, marcas: Marcas | None = None, busca: str = "", agora: date | None = None) -> list[Any]:
@@ -528,8 +541,8 @@ def corpo(guardado: Any, marcas: Marcas | None = None, busca: str = "", agora: d
     ]
 
 
-def layout(**_: str) -> html.Div:
-    esc = Escolha()
+def layout(n: str | None = None, **_: str) -> html.Div:
+    esc, marcou = abrir_pelo_endereco(n)
     return html.Div(
         [
             # Como Custos: o sobretítulo e o nome à esquerda, os filtros à direita.
@@ -544,10 +557,11 @@ def layout(**_: str) -> html.Div:
                 className="tela-cabecalho app-cabecalho",
             ),
             html.P(PERGUNTA, className="tela-pergunta"),
-            dcc.Store(id="notif-escolha", data={}),
+            dcc.Store(id="notif-escolha", data=esc._asdict()),
             dcc.Store(id="notif-marcou", data=0),  # muda a cada salvar, lida, não lida ou todas lidas
-            dcc.Store(id=LIDO, data=0),  # muda quando o clique marca uma novidade como lida
-            html.Div(corpo({}, _marcas()), id="notif-corpo", className="tela-corpo flx-corpo alr-corpo"),
+            # Muda quando o clique marca uma novidade como lida; aberta pelo sino, já nasce marcada, e o sino conta de novo.
+            dcc.Store(id=LIDO, data=time.time() if marcou else 0),
+            html.Div(corpo(esc._asdict(), _marcas()), id="notif-corpo", className="tela-corpo flx-corpo alr-corpo"),
         ],
         className="tela tela-larga tela-porapp alr-tela nov-tela",
     )
@@ -571,6 +585,8 @@ def atualizar(guardado: Any, _marcou: Any, busca: Any = "") -> tuple[Any, ...]:
     pessoa, g = notificacoes.quem(), notificacoes.guarda()
     esc, texto = de(guardado), busca if isinstance(busca, str) else ""
     lido: Any = dash.no_update
+    # Fresco: a marca pode ter sido gravada pelo outro processo da produção (painel/notificacoes.py).
+    g.marcas(pessoa, fresco=True)
     # Só o clique numa novidade marca como lida; aba, filtro e busca não marcam nada.
     if dash.ctx.triggered_id == "notif-escolha" and esc.aberta:
         aberta = lista_e_aberta(esc, g.marcas(pessoa), texto)[1]
@@ -658,14 +674,56 @@ dash.clientside_callback(
 )
 
 
+ULTIMAS_NO_SINO = 5
+
+
+def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Any]:
+    """As últimas novidades no quadro do sino (14/12): a mais nova primeiro, a não lida com o ponto e em negrito.
+    Cada uma abre a novidade nas Notificações (`?n=`), o que a marca como lida."""
+    itens: list[Any] = []
+    for n in todas[:ULTIMAS_NO_SINO]:
+        lida = n.chave in marcas.lidos
+        itens.append(
+            dcc.Link(
+                [
+                    html.Span(className="menu-sino-ponto", title="Não lida") if not lida else html.Span(className="menu-sino-ponto vazio"),
+                    html.Span(
+                        [
+                            html.Span(n.titulo, className="menu-sino-titulo"),
+                            html.Span(f"{n.nome_do_tipo} · {_data(n)}", className="menu-sino-quando"),
+                        ],
+                        className="menu-sino-texto",
+                    ),
+                ],
+                href=f"/notificacoes?n={n.chave}",
+                className="menu-sino-item" + ("" if lida else " nao-lida"),
+                title=n.titulo if lida else f"Não lida: {n.titulo}",
+            )
+        )
+    return itens or [html.P("Ainda não há novidades.", className="menu-sino-vazio")]
+
+
+def resumo_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> str:
+    n = len(nao_lidas(marcas, todas))
+    return "Tudo lido" if n == 0 else ("1 não lida" if n == 1 else f"{n} não lidas")
+
+
 @callback(
     Output("menu-alertas-n", "children"),
     Output("menu-alertas-n", "hidden"),
+    Output("menu-sino-lista", "children"),
+    Output("menu-sino-resumo", "children"),
     Input("relogio", "n_intervals"),
     Input(VERSAO, "data"),
     Input({"tipo": "notif-lido", "k": ALL}, "data"),
 )
-def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[str, bool]:
-    """O número no sino do menu: as novidades do Visor que a pessoa ainda não abriu."""
-    n = len(nao_lidas(_marcas()))
-    return str(n), n == 0
+def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[str, bool, list[Any], str]:
+    """O número no sino do menu (as novidades do Visor que a pessoa ainda não abriu) e as últimas no quadro dele.
+    No relógio vale a leitura guardada; depois de uma marca, lê fresco (a marca pode ter ido pelo outro processo)."""
+    try:
+        gatilho = dash.ctx.triggered_id
+    except dash.exceptions.MissingCallbackContextException:
+        gatilho = None
+    marcas = _marcas(fresco=gatilho not in (None, "relogio"))
+    n = len(nao_lidas(marcas))
+    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas)

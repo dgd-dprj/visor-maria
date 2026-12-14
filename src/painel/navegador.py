@@ -130,6 +130,7 @@ NO_CABECALHO_DA_PAGINA = (
   aplicar(largo() ? guardado() : true);
   var eraLargo = largo();
   window.addEventListener("resize", function () {
+    fecharSino(false);
     if (largo() === eraLargo) return;
     eraLargo = largo();
     aplicar(eraLargo ? guardado() : true);
@@ -145,14 +146,39 @@ NO_CABECALHO_DA_PAGINA = (
   function fecharCalendarios(menos) {
     document.querySelectorAll("details.periodo-calendario[open]").forEach(function (d) { if (d !== menos) d.removeAttribute("open"); });
   }
+  // O sino do menu (14/12) é um <details> com as últimas novidades: fecha ao clicar fora, ao escolher uma
+  // novidade ou "Ver todas", com o Esc e quando a janela muda de tamanho. Do tablet para cima, o quadro abre
+  // ao lado do menu, na altura do sino; no celular, dentro do menu, embaixo do sino.
+  function sino() { return document.getElementById("menu-sino"); }
+  function fecharSino(focar) {
+    var s = sino();
+    if (!s || !s.open) return false;
+    s.removeAttribute("open");
+    if (focar) { var resumo = s.querySelector("summary"); if (resumo) resumo.focus(); }
+    return true;
+  }
+  function posicionarSino(s) {
+    var painel = s.querySelector(".menu-sino-painel");
+    var resumo = s.querySelector("summary");
+    if (!painel || !resumo) return;
+    var topo = window.matchMedia("(min-width: 600px)").matches ? Math.max(8, Math.min(resumo.getBoundingClientRect().top, window.innerHeight - 260)) : 0;
+    painel.style.setProperty("--sino-topo", topo + "px");
+  }
   document.addEventListener("click", function (evento) {
     var alvo = evento.target instanceof Element ? evento.target : null;
+    var s = sino();
+    if (s) {
+      // O clique no sino ainda não abriu o quadro (abre depois deste evento): é a hora de pôr na altura certa.
+      if (!s.open && alvo && alvo.closest("#menu-sino > summary")) posicionarSino(s);
+      else if (s.open && (!alvo || !s.contains(alvo) || alvo.closest(".menu-sino-painel a"))) fecharSino(false);
+    }
     if (alvo && alvo.closest(".periodo-mes-fechar")) { fecharCalendarios(null); return; }
     fecharCalendarios(alvo ? alvo.closest("details.periodo-calendario") : null);
   });
   document.addEventListener("keydown", function (evento) {
     if (evento.key !== "Escape") return;
     fecharCalendarios(null);
+    if (fecharSino(true)) return;
     var fundo = document.getElementById("menu-fundo");
     // No tablet, o menu aberto por cima da tela também fecha com o Esc (#92).
     var tabletAberto = !largo() && window.matchMedia("(min-width: 600px)").matches && raiz.dataset.menu === "cheio";

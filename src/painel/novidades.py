@@ -58,6 +58,22 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "sino-com-as-ultimas",
+        _d(14, DEZ),
+        "botao",
+        "O sino mostra as últimas novidades",
+        "Clicar em Notificações, no menu, abre um quadro com as cinco novidades mais novas e quantas faltam ler, sem sair da tela em que você está.",
+        "No menu, no topo: Notificações, com o sino.",
+        (
+            "Clique em Notificações no menu: o quadro abre ao lado do menu.",
+            "Clique numa novidade para abrir nas Notificações. Ela fica lida, e o número do sino diminui.",
+            "Ver todas, no fim do quadro, abre a lista inteira, com os filtros e a busca.",
+            "Para fechar sem escolher, clique fora do quadro ou aperte Esc.",
+        ),
+        "/notificacoes",
+        "O menu com o quadro do sino aberto ao lado: as cinco últimas novidades, a não lida com um ponto verde, e Ver todas no fim.",
+    ),
+    _n(
         "novidades-filtro-e-busca",
         _d(14, DEZ),
         "botao",

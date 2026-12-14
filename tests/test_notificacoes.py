@@ -73,6 +73,40 @@ def test_sem_login_a_pessoa_e_local() -> None:
     assert notificacoes.quem() == notificacoes.LOCAL
 
 
+def test_o_parametro_guarda_codigos_curtos_e_cabe_muito_mais() -> None:
+    """14/12: no parâmetro vão códigos de 8 letras, não as chaves inteiras; o formato antigo continua sendo lido."""
+    servidor: dict[str, str] = {}
+    chaves = [n.chave for n in NOVIDADES]
+    g = Guarda(servidor.get, servidor.__setitem__, conhecidas=lambda: chaves)
+    notificacoes.marcar_lidos(g, "p", chaves[:3], chaves)
+    notificacoes.alternar_salvo(g, "p", chaves[0])
+    gravado = servidor["p"]
+    assert '"v":2' in gravado and chaves[0] not in gravado and notificacoes.curto(chaves[0]) in gravado
+    assert notificacoes.de_texto(gravado, chaves) == Marcas(tuple(chaves[:3]), (chaves[0],))
+    # Novidade que saiu da lista some das marcas; o formato antigo (as chaves inteiras) ainda é lido.
+    assert notificacoes.de_texto(gravado, chaves[1:]) == Marcas(tuple(chaves[1:3]), ())
+    assert notificacoes.de_texto(Marcas((chaves[0],)).para_texto(), chaves) == Marcas((chaves[0],))
+    # Os códigos das novidades de hoje não se repetem, e cabem mais de 300 lidas com 50 salvas.
+    assert len({notificacoes.curto(c) for c in chaves}) == len(chaves)
+    muitas = [f"novidade-{i}" for i in range(400)]
+    cabe = notificacoes.caber(Marcas(tuple(muitas), tuple(muitas[:50])), compacto=True)
+    assert len(cabe.para_texto(True).encode()) <= notificacoes.LIMITE_DO_PARAMETRO and len(cabe.lidos) > 300
+
+
+def test_dois_processos_nao_perdem_marca_nem_mostram_a_velha() -> None:
+    """A produção roda 2 processos, cada um com a sua memória: a marca de um não pode apagar a do outro."""
+    servidor: dict[str, str] = {}
+    parado = lambda: 0.0  # noqa: E731  (o tempo de memória nunca passa)
+    um, outro = Guarda(servidor.get, servidor.__setitem__, parado), Guarda(servidor.get, servidor.__setitem__, parado)
+    assert um.marcas("ana") == outro.marcas("ana") == Marcas()  # os dois guardam "nada" na memória
+    notificacoes.marcar_lidos(um, "ana", ["a"], ["a", "b"])
+    notificacoes.marcar_lidos(outro, "ana", ["b"], ["a", "b"])
+    notificacoes.alternar_salvo(um, "ana", "b")
+    assert notificacoes.de_texto(servidor["ana"]) == Marcas(("a", "b"), ("b",))
+    # Logo depois de uma marca, a tela lê fresco e vê o que o outro processo gravou.
+    assert outro.marcas("ana", fresco=True) == Marcas(("a", "b"), ("b",))
+
+
 # ── A lista de novidades ──────────────────────────────────────────────────────
 
 ASSETS = Path(__file__).resolve().parents[1] / "src" / "painel" / "assets"
@@ -277,7 +311,7 @@ def test_so_o_clique_marca_como_lida_e_o_sino_cai(monkeypatch: pytest.MonkeyPatc
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    assert tela["contar_no_menu"](0, 0) == (str(len(NOVIDADES)), False)
+    assert tela["contar_no_menu"](0, 0)[:2] == (str(len(NOVIDADES)), False)
     # Trocar de aba, de mês ou de tipo não marca a primeira da lista.
     monkeypatch.setattr(dash, "ctx", _Ctx("notif-escolha"))
     for escolha in ({"aba": "naolidas"}, TODOS, {"tipo": "tela"}):
@@ -287,7 +321,7 @@ def test_so_o_clique_marca_como_lida_e_o_sino_cai(monkeypatch: pytest.MonkeyPatc
     n = NOVIDADES[0]
     lido = tela["atualizar"]({**TODOS, "aberta": n.chave}, 0, "")[-1]
     assert lido is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos
-    assert tela["contar_no_menu"](0, 1) == (str(len(NOVIDADES) - 1), len(NOVIDADES) == 1)
+    assert tela["contar_no_menu"](0, 1)[:2] == (str(len(NOVIDADES) - 1), len(NOVIDADES) == 1)
     # Salvar, não lida, todas lidas e a busca não marcam pela escolha.
     for gatilho in ("notif-marcou", tela["BUSCA"]):
         monkeypatch.setattr(dash, "ctx", _Ctx(gatilho))
@@ -307,7 +341,7 @@ def test_salvar_lida_nao_lida_e_todas_lidas(monkeypatch: pytest.MonkeyPatch) -> 
         tela["anotar"]([1])
     marcas = g.marcas(notificacoes.LOCAL)
     assert set(marcas.lidos) == {n.chave for n in NOVIDADES[1:]} and marcas.salvos == (NOVIDADES[0].chave,)
-    assert tela["contar_no_menu"](0, 0) == ("1", False)
+    assert tela["contar_no_menu"](0, 0)[:2] == ("1", False)
     monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "salvar", "v": NOVIDADES[0].chave, "k": ""}, 0))
     with pytest.raises(dash.exceptions.PreventUpdate):
         tela["anotar"]([0])
@@ -318,3 +352,62 @@ def test_o_sino_nao_troca_a_visao_do_menu() -> None:
     from painel.componentes.menu import caminhos_por_visao
 
     assert all("/notificacoes" not in caminhos for caminhos in caminhos_por_visao().values())
+
+
+# ── O sino do menu ──────────────────────────────────────────────────────────
+
+
+def test_o_sino_mostra_as_ultimas_e_o_que_falta_ler() -> None:
+    tela = _tela()
+    primeira = NOVIDADES[0]
+    lista = tela["lista_do_sino"](Marcas((primeira.chave,)))
+    assert len(lista) == min(len(NOVIDADES), tela["ULTIMAS_NO_SINO"]) == 5
+    assert [_props(x)["href"] for x in lista] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES[:5]]
+    classes = [str(_props(x)["className"]) for x in lista]
+    assert "nao-lida" not in classes[0] and all("nao-lida" in c for c in classes[1:])
+    assert primeira.titulo in list(_textos(lista[0]))
+    assert tela["resumo_do_sino"](Marcas()) == f"{len(NOVIDADES)} não lidas"
+    assert tela["resumo_do_sino"](Marcas(tuple(n.chave for n in NOVIDADES[1:]))) == "1 não lida"
+    assert tela["resumo_do_sino"](Marcas(tuple(n.chave for n in NOVIDADES))) == "Tudo lido"
+    assert list(_textos(tela["lista_do_sino"](Marcas(), ()))) == ["Ainda não há novidades."]
+
+
+def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    numero, escondido, lista, resumo = tela["contar_no_menu"](0, 0)
+    assert (numero, escondido, resumo) == (str(len(NOVIDADES)), False, f"{len(NOVIDADES)} não lidas") and len(lista) == 5
+    notificacoes.marcar_lidos(g, notificacoes.LOCAL, [n.chave for n in NOVIDADES], [n.chave for n in NOVIDADES])
+    numero, escondido, lista, resumo = tela["contar_no_menu"](0, 1)
+    assert (numero, escondido, resumo) == ("0", True, "Tudo lido")
+    assert not [x for x in lista if "nao-lida" in str(_props(x)["className"])]
+
+
+def test_a_novidade_do_sino_abre_na_tela_e_fica_lida(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    antiga = next(n for n in NOVIDADES if n.quando.month == 11)
+    montado = tela["layout"](n=antiga.chave)
+    escolha = next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == "notif-escolha")
+    assert escolha["aberta"] == antiga.chave and escolha["mes"] == "2026-11"
+    assert antiga.chave in g.marcas(notificacoes.LOCAL).lidos
+    lido = next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == tela["LIDO"])
+    assert lido  # o sino conta de novo
+    assert antiga.titulo in list(_textos(montado))
+    # Aberta de novo, já lida: não marca nada; chave que não existe abre a tela como sempre.
+    assert tela["abrir_pelo_endereco"](antiga.chave)[1] is False
+    assert tela["abrir_pelo_endereco"]("nao-existe") == (tela["Escolha"](), False)
+    assert tela["abrir_pelo_endereco"](None) == (tela["Escolha"](), False)
+
+
+def test_o_menu_tem_o_quadro_do_sino_com_ver_todas() -> None:
+    from painel.componentes.menu import sino
+
+    quadro = sino()
+    ids = [_props(c).get("id") for c in _componentes(quadro)]
+    assert {"tipo": "menu-link", "caminho": "/notificacoes"} in ids and "menu-alertas-n" in ids
+    assert "menu-sino-lista" in ids and "menu-sino-resumo" in ids
+    todas = [c for c in _componentes(quadro) if _props(c).get("className") == "menu-sino-todas"]
+    assert todas and _props(todas[0])["href"] == "/notificacoes" and "Ver todas" in list(_textos(todas[0]))
