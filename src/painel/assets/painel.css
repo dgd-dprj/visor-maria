@@ -3654,7 +3654,35 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .nov-resumo { font-size: 14px; line-height: 1.5; color: #1d2a24; }
 .nov-figura { margin: 0; border: 1px solid #e6e9e2; border-radius: 14px; overflow: hidden; background: #f6f7f4; }
 .nov-foto { display: block; width: auto; max-width: 100%; height: auto; margin: 0 auto; }
-.nov-abrir { margin-top: 4px; }
+.nov-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
 .nov-mes { margin: 14px 12px 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #55605a; }
 .alr-lista > .nov-mes:first-of-type { margin-top: 4px; }
 @media (max-width: 900px) { .nov-par.com-aberta > .alr-detalhe { order: -1; } }
+/* Novidades do Visor (14/12): filtros de mês e tipo no topo, busca no cartão da lista. */
+.nov-filtros-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+.nov-filtros-topo .tela-filtro { align-items: flex-start; }
+.nov-filtros-topo .tela-filtro-rotulo { text-align: left; }
+.nov-filtro-miolo { width: 340px; }
+@media (max-width: 1099px) { .nov-filtros-topo { justify-content: flex-start; } }
+@media (max-width: 599px) { .nov-filtro-miolo { width: auto; } }
+/* Em tela média o quadro do filtro abre embaixo do próprio botão (a régua das outras telas usa outro apoio). */
+@media (max-width: 1099px) { .nov-filtro-caixa { position: relative; } }
+.nov-busca { display: flex; align-items: center; gap: 8px; margin: 2px 2px 8px; padding: 0 12px; min-height: 40px; border: 1px solid #e3e6de; border-radius: 12px; background: #ffffff; color: #55605a; cursor: text; }
+.nov-busca:focus-within { border-color: #114e2f; }
+.nov-busca-campo { flex: 1 1 auto; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 0.9rem; color: #1d2a24; padding: 8px 0; }
+.nov-lista-miolo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nov-proxima { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid #114e2f; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.nov-proxima:hover { background: #f3f5ef; }
+.nov-proxima:focus-visible, .nov-vazio-botao:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.nov-vazio-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 12px 8px; }
+.nov-vazio-botao { min-height: 34px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 9px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.nov-vazio-botao:hover { border-color: #114e2f; }
+/* O grupo do Telegram (14/12): avisos, resumos e comandos lado a lado; empilhados no celular. */
+.nov-tg-blocos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 899px) { .nov-tg-blocos { grid-template-columns: minmax(0, 1fr); } }
+.nov-tg-bloco { min-width: 0; padding: 14px 16px; border: 1px solid #e6e9e2; border-radius: 14px; background: #ffffff; }
+.nov-tg-bloco-titulo { margin: 0; font-size: 0.9rem; font-weight: 700; color: #114e2f; }
+.nov-tg-dica { margin: 2px 0 0; font-size: 0.76rem; color: #55605a; }
+.nov-tg-lista { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; line-height: 1.4; color: #1d2a24; }
+.nov-tg-lista code { font-size: 0.8rem; font-weight: 700; color: #114e2f; background: #f3f5ef; padding: 1px 5px; border-radius: 5px; }
+.nov-tg-como-ler { margin: 0; font-size: 0.76rem; color: #55605a; }

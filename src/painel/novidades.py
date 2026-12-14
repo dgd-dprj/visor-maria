@@ -30,7 +30,7 @@ class Novidade(NamedTuple):
     resumo: str  # uma frase: o que mudou e para que serve
     onde: str  # como chegar
     passos: tuple[str, ...]  # como usar
-    tela: str  # o endereço que o botão "Abrir a tela" abre
+    tela: str  # o endereço do botão "Ir para" (com o nome da tela); /notificacoes não ganha botão
     foto: str = ""  # o arquivo em assets/novidades/; vazio: sem foto
     descricao_da_foto: str = ""  # o texto alternativo
 
@@ -57,6 +57,22 @@ def _d(dia: int, mes: int) -> date:
 
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
+    _n(
+        "novidades-filtro-e-busca",
+        _d(14, DEZ),
+        "botao",
+        "Novidades: filtro de mês e de tipo, e busca",
+        "As Notificações abrem no mês atual e ganharam os filtros MÊS e TIPO e uma busca, para achar qualquer novidade, inclusive as antigas.",
+        "Notificações, no topo à direita: MÊS e TIPO. A busca fica em cima da lista.",
+        (
+            "Para ver outro mês, clique em MÊS e escolha o mês ou Todos os meses.",
+            "Em TIPO, escolha Telas novas, Botões novos ou Mudanças.",
+            "Escreva na busca uma palavra, como custos: não precisa de acento nem de maiúscula.",
+            "Embaixo de cada novidade, Ir para leva à tela de que ela fala, e Próxima não lida abre a seguinte.",
+        ),
+        "/notificacoes",
+        "A tela Notificações com o filtro MÊS aberto, mostrando os meses e Todos os meses, e a busca em cima da lista.",
+    ),
     _n(
         "notificacoes-novidades",
         _d(14, DEZ),
