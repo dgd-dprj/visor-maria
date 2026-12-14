@@ -315,8 +315,12 @@ def test_a_tabela_tem_todas_as_novidades_com_as_colunas(monkeypatch: pytest.Monk
     assert len(linhas) == len(NOVIDADES) and all("nao-lida" in _props(x)["className"] for x in linhas)
     titulos = [c for c in _componentes(montado) if "nvt-titulo" in str(_props(c).get("className", "")).split()]
     assert [_props(x)["href"] for x in titulos] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES]
-    lado = list(_textos(_com_classe(montado, "nvt-lado")[0]))
-    assert lado[lado.index("SITUAÇÃO") + 1] == "Todas" and lado.index("SITUAÇÃO") < lado.index("TIPO") and "Não lidas" in lado and "Salvas" in lado
+    # 14/12: situação e tipo no alto, dentro do cabeçalho, ao lado do título; a tabela com a largura toda.
+    cabecalho = _com_classe(montado, "nvt-cabecalho")[0]
+    facetas = list(_textos(_com_classe(cabecalho, "nvt-facetas")[0]))
+    assert facetas.index("SITUAÇÃO") < facetas.index("TIPO") and "Todas" in facetas[facetas.index("SITUAÇÃO") : facetas.index("TIPO")]
+    assert "Não lidas" in facetas and "Salvas" in facetas and "Telas novas" in facetas
+    assert "Todas as novidades" in list(_textos(cabecalho)) and not _com_classe(montado, "nvt-lado") and not _com_classe(montado, "nvt-corpo")
     assert (
         f"{len(NOVIDADES)} novidades" in textos
         and "Buscar por título ou palavra" == _props(next(c for c in _componentes(montado) if _props(c).get("id") == "nvt-busca"))["placeholder"]

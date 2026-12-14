@@ -123,13 +123,13 @@ NOVIDADES: tuple[Novidade, ...] = (
         (
             "Clique em Ver todas: abre a página Todas as novidades.",
             "Em cima, escreva na busca uma palavra, como custos, ou escolha um mês em Todos os meses.",
-            "À esquerda, escolha a situação (Não lidas, Lidas, Salvas) ou o tipo; o número ao lado diz quantas há.",
+            "No alto, ao lado do título, escolha a situação (Não lidas, Lidas, Salvas) ou o tipo; o número ao lado diz quantas há.",
             "A coluna Aplicação diz de que aplicação a novidade fala: Maria, todas as aplicações ou o próprio Visor.",
             "Clique em Novidade ou em Data, no alto da tabela, para ordenar.",
             "Clique no título para ler a novidade, ou em ⋯, no fim da linha, para marcar como lida ou salvar.",
         ),
         "/notificacoes/todas",
-        "A página Todas as novidades: a busca e o filtro de mês em cima, situação e tipo à esquerda com as contagens, e a tabela com as colunas Novidade, Tipo, Aplicação e Data.",
+        "A página Todas as novidades: situação e tipo no alto, ao lado do título, com as contagens; a busca e o filtro de mês; e a tabela, com a largura toda e as colunas Novidade, Tipo, Aplicação e Data.",
     ),
     _n(
         "notificacoes-novidades",

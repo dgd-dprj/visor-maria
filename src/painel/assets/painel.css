@@ -3852,3 +3852,26 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 /* Sem login, nada embaixo de Maria no menu. */
 .menu-app-usuario:empty { display: none; }
 .nvt-app-visor { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #c9d3cc; }
+
+/* Todas as novidades (14/12): situação e tipo no alto, ao lado do título, para o alto não ficar vazio; a tabela com
+   a largura toda. Cada opção é um botão em pílula com o número; a escolhida, em verde. */
+.nvt-cabecalho { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 32px; margin: 4px 0 18px; }
+.nvt-titulo-bloco { min-width: 0; }
+.nvt-titulo-bloco .tela-nome { margin: 2px 0 0; }
+.nvt-frase { margin: 8px 0 0; }
+.nvt-facetas { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.nvt-grupo { display: grid; grid-template-columns: 76px auto; align-items: center; gap: 10px; }
+.nvt-grupo-rotulo { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
+.nvt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nvt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #e3e6de; border-radius: 999px; background: #ffffff; font: inherit; font-size: 13px; color: #1d2a24; cursor: pointer; }
+.nvt-chip:hover { background: #f5f4e9; }
+.nvt-chip:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
+.nvt-chip.ativo { background: #e7eee9; border-color: #114e2f; color: #114e2f; font-weight: 600; }
+.nvt-chip.ativo .nvt-n { color: #114e2f; }
+.nvt-tabela-quadro { width: 100%; }
+@media (max-width: 1099px) {
+  .nvt-cabecalho { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599px) {
+  .nvt-grupo { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
