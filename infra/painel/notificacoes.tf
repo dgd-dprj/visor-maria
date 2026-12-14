@@ -3,30 +3,11 @@
 # o nome leva um resumo SHA-256 do e-mail, e não o e-mail. Quem cria e escreve os parâmetros é o próprio
 # painel; o Terraform só dá a permissão, presa a esse prefixo.
 
-# O link de entrada no grupo da equipe no Telegram, que a tela Notificações mostra. Fica fora do código porque o
-# repositório é público. "-" é sem link: a tela pede o link à equipe técnica. Preencher à mão:
-#   aws ssm put-parameter --name /visor-maria/telegram-grupo --type String --overwrite --value "https://t.me/..."
-resource "aws_ssm_parameter" "telegram_grupo" {
-  name  = "/visor-maria/telegram-grupo"
-  type  = "String"
-  value = "-"
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 data "aws_iam_policy_document" "notificacoes" {
   statement {
     sid       = "LidoESalvoPorPessoa"
     actions   = ["ssm:GetParameter", "ssm:PutParameter"]
     resources = ["arn:aws:ssm:${var.regiao}:${local.conta}:parameter/visor-maria/notificacoes/*"]
-  }
-
-  statement {
-    sid       = "LinkDoGrupoDoTelegram"
-    actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.telegram_grupo.arn]
   }
 }
 

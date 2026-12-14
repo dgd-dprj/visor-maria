@@ -345,10 +345,10 @@ NOTIFICACOES = Tela(
         ),
         Quadro(
             "Grupo do Telegram: Monitoramento Maria CRC",
-            "Embaixo da lista: uma frase dizendo que os alertas das aplicações chegam no grupo, e não nesta tela; três blocos (Avisos, Resumos e Comandos); a linha Como ler; e o botão Entrar no grupo do Telegram.",
-            "Avisos chegam sozinhos: token do Verde, Verde fora do ar, conversa enviada ao atendimento humano por erro, publicação, infraestrutura, versão nova de fluxo e Terraform diferente da AWS. Resumos: todo dia às 9h e todo dia 1º às 10h. No grupo, /status, /hoje, /ontem e /mes respondem com uma imagem. Sem o link cadastrado, a tela pede o link à equipe técnica.",
-            "O link fica fora do código, porque o repositório é público.",
-            "_telegram(), AVISOS_DO_GRUPO, RESUMOS_DO_GRUPO e COMANDOS_DO_GRUPO em pages/notificacoes.py; notificacoes.link_do_telegram lê PAINEL_TELEGRAM_GRUPO ou, com o login ligado, o parâmetro /visor-maria/telegram-grupo. Só mostra link https.",
+            "Embaixo da lista: uma frase dizendo que os alertas das aplicações chegam no grupo, e não nesta tela; três blocos (Avisos, Resumos e Comandos); a linha Como ler; e, no fim, que para entrar no grupo é só pedir à equipe técnica.",
+            "Avisos chegam sozinhos: token do Verde, Verde fora do ar, conversa enviada ao atendimento humano por erro, publicação, infraestrutura, versão nova de fluxo e Terraform diferente da AWS. Resumos: todo dia às 9h e todo dia 1º às 10h. No grupo, /status, /hoje, /ontem e /mes respondem com uma imagem.",
+            "Texto fixo, escrito no código: o Visor não lê nada do grupo.",
+            "_telegram(), AVISOS_DO_GRUPO, RESUMOS_DO_GRUPO e COMANDOS_DO_GRUPO em pages/notificacoes.py. Sem link de entrada (14/12): quem usa o Visor já está no grupo.",
         ),
     ),
     tarefas=(

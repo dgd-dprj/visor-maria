@@ -452,13 +452,8 @@ def _bloco_do_grupo(titulo: str, itens: list[Any], dica: str = "") -> html.Div:
 
 
 def _telegram() -> html.Section:
-    """Os alertas das aplicações saíram daqui: chegam no grupo Monitoramento Maria CRC. O link fica fora do código."""
-    link = notificacoes.link_do_telegram()
-    entrada: Any = (
-        html.A("Entrar no grupo do Telegram", href=link, target="_blank", rel="noopener noreferrer", className="alr-tg-entrar")
-        if link
-        else html.Span("Peça o link de entrada à equipe técnica.", className="alr-sub")
-    )
+    """Os alertas das aplicações saíram daqui: chegam no grupo Monitoramento Maria CRC. Sem link nem botão de entrada
+    (14/12): quem usa o Visor já está no grupo; quem não estiver pede à equipe técnica."""
     return html.Section(
         [
             html.Div([html.H2("Grupo do Telegram: Monitoramento Maria CRC")], className="alr-q-topo"),
@@ -482,7 +477,7 @@ def _telegram() -> html.Section:
                 "Como ler: “voltou ao normal” quer dizer que o problema passou. Os avisos não trazem dado da pessoa atendida, só o protocolo e o motivo.",
                 className="nov-tg-como-ler",
             ),
-            entrada,
+            html.P("Para entrar no grupo, peça à equipe técnica.", className="alr-sub"),
         ],
         className="alr-q alr-tg-quadro",
         **aria(label="Grupo do Telegram: Monitoramento Maria CRC"),

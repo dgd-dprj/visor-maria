@@ -285,20 +285,20 @@ def test_a_aberta_continua_na_lista_de_nao_lidas_depois_de_lida() -> None:
     assert n not in visiveis
 
 
-def test_o_telegram_tem_o_link_e_diz_que_os_alertas_estao_la(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_o_telegram_so_explica_o_grupo_sem_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    """14/12: sem link nem botão de entrada; quem não está no grupo pede à equipe técnica."""
     tela = _tela()
-    monkeypatch.delenv("PAINEL_TELEGRAM_GRUPO", raising=False)
-    sem_link = " ".join(_textos(tela["_telegram"]()))
-    assert "Os alertas das aplicações chegam no grupo da equipe, e não nesta tela." in sem_link and "Peça o link de entrada" in sem_link
-    assert "Grupo do Telegram: Monitoramento Maria CRC" in sem_link and "Como ler" in sem_link
-    comandos = [_props(c).get("children") for c in _componentes(tela["_telegram"]()) if isinstance(c, dash.html.Code)]
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "https://t.me/+exemplo")  # mesmo com a variável antiga, nada de link
+    montado = tela["_telegram"]()
+    texto = " ".join(_textos(montado))
+    assert "Os alertas das aplicações chegam no grupo da equipe, e não nesta tela." in texto
+    assert "Grupo do Telegram: Monitoramento Maria CRC" in texto and "Como ler" in texto
+    assert "Para entrar no grupo, peça à equipe técnica." in texto and "Entrar no grupo do Telegram" not in texto
+    comandos = [_props(c).get("children") for c in _componentes(montado) if isinstance(c, dash.html.Code)]
     assert comandos == ["/status", "/hoje", "/ontem", "/mes"]
-    assert "handoff" not in sem_link.lower() and "atendimento humano" in sem_link
-    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "https://t.me/+exemplo")
-    links = [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href") == "https://t.me/+exemplo"]
-    assert links and "Entrar no grupo do Telegram" in " ".join(_textos(links[0]))
-    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "javascript:alert(1)")
-    assert not [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href")]
+    assert "handoff" not in texto.lower() and "atendimento humano" in texto
+    assert not [c for c in _componentes(montado) if _props(c).get("href")]
+    assert not hasattr(notificacoes, "link_do_telegram")
 
 
 class _Ctx:

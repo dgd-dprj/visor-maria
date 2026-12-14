@@ -97,11 +97,11 @@ NOVIDADES: tuple[Novidade, ...] = (
         "O sino do menu avisa quando o Visor ganha tela nova, botão novo ou muda o jeito de usar, com o passo a passo e a foto.",
         'No menu, no topo, o item "Notificações". O número ao lado conta as novidades que você ainda não abriu.',
         (
-            "Clique em Notificações no menu.",
+            "Clique em Notificações no menu e, no fim do quadro, em Ver todas.",
             "Clique numa novidade para ver o passo a passo e a foto. Ela fica como lida, e o número do sino diminui.",
             'Para ler depois, clique em "☆ Salvar para ler depois": ela vai para a aba Salvas.',
             "Lido e salvo ficam guardados para você, em qualquer computador em que entrar no Visor.",
-            "Os alertas das aplicações, como credencial e banco, chegam no grupo da equipe no Telegram. O link para entrar fica embaixo da lista.",
+            "Os alertas das aplicações, como credencial e banco, chegam no grupo da equipe no Telegram, explicado embaixo da lista.",
         ),
         "/notificacoes",
         "A tela Notificações: a lista de novidades à esquerda, com as abas Não lidas, Lidas e Salvas, e o detalhe de uma novidade à direita.",

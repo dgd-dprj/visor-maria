@@ -3644,8 +3644,6 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .alr-todas-lidas { align-self: flex-end; background: none; border: 0; padding: 4px 10px 8px; min-height: 32px; font: inherit; font-size: 12px; font-weight: 600; color: #114e2f; text-decoration: underline; cursor: pointer; }
 .alr-tg-quadro { gap: 10px; }
 .alr-tg-texto { margin: 0; font-size: 14px; line-height: 1.55; color: #1d2a24; max-width: 760px; }
-.alr-tg-entrar { align-self: flex-start; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: #114e2f; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; }
-.alr-tg-entrar:hover, .alr-tg-entrar:focus-visible { background: #0c3a23; }
 /* Novidades do Visor (14/12): as Notificações mostram o que mudou no Visor, com a foto. */
 .nov-item-barra { background: #9b8748; }
 .alr-item.nao-lida .nov-item-barra { background: #114e2f; }
