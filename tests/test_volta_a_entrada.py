@@ -29,7 +29,7 @@ def test_a_marca_e_o_topo_do_celular_levam_a_entrada() -> None:
     classes = {str(link.to_plotly_json()["props"].get("className")) for link in para_a_entrada}
     assert "menu-topo menu-topo-link" in classes  # VISOR, no menu
     assert "topo-marca" in classes  # Visor Maria, no topo do celular
-    assert "menu-app" in classes  # o botão "trocar de aplicação"
+    assert "menu-app" not in classes  # 14/12: o bloco da Maria ("trocar de aplicação") saiu do menu
     assert all(link.to_plotly_json()["props"].get("title") for link in para_a_entrada)
     assert "entrada" in VOLTAR_A_ENTRADA
 
@@ -43,9 +43,8 @@ def test_a_entrada_tem_item_fixo_no_menu() -> None:
     assert "Todas as aplicações" in nomes
 
 
-def test_marcar_a_tela_atual_nao_apaga_o_botao_da_aplicacao() -> None:
-    """Até 01/12 o botão "trocar de aplicação" virava um item comum na primeira troca de tela.
-    Desde 02/12 ele nem entra na marcação: a entrada é marcada no item fixo."""
-    app = [link for link in _links(menu()) if link.to_plotly_json()["props"].get("className") == "menu-app"]
-    assert app and "id" not in app[0].to_plotly_json()["props"]
+def test_o_bloco_da_maria_saiu_do_menu() -> None:
+    """14/12 (Nicole): o bloco da Maria (foto, nome da pessoa e setas de trocar de aplicação) saiu do menu; a entrada
+    continua marcada no item fixo, e a pessoa fica no perfil da barra do topo."""
+    assert not [link for link in _links(menu()) if link.to_plotly_json()["props"].get("className") == "menu-app"]
     assert "menu-app" not in navegador.MARCAR_TELA_ATUAL

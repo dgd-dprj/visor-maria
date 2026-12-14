@@ -21,14 +21,14 @@ COMO_NAVEGAR: tuple[Tarefa, ...] = (
         "Voltar à tela de entrada",
         (
             'No menu, clique em "Todas as aplicações", logo abaixo da marca VISOR.',
-            "A marca VISOR, no alto do menu, e o botão da Maria, com o seu nome embaixo, levam ao mesmo lugar.",
+            "A marca VISOR, no alto do menu, leva ao mesmo lugar.",
             'No celular, toque em "Visor Maria", no topo da tela.',
         ),
     ),
     Tarefa(
         "Trocar entre as visões Gestão e Técnica",
         (
-            "No menu, logo abaixo do botão da Maria, há dois botões: Gestão e Técnica.",
+            "No menu, logo abaixo de Todas as aplicações, há dois botões: Gestão e Técnica.",
             "Gestão mostra como a Maria está atendendo e quanto custa: Visão geral, Por aplicação, Resultados, Desempenho do atendimento e Custos.",
             "Técnica mostra onde a equipe acha e corrige problemas: Fluxos, Sistema, Credenciais e prazos, Observatório da IA, Skills, Conectores de IA, QA e Versões e publicações.",
             'Itens com a etiqueta "em breve" ainda não têm tela e não abrem.',
@@ -126,7 +126,7 @@ GERAL: tuple[Pergunta, ...] = (
 TODAS = Tela(
     chave="/",
     nome="Todas as aplicações",
-    onde_fica='É a tela que abre ao entrar. No menu, o item "Todas as aplicações", logo abaixo da marca VISOR; a marca VISOR e o botão da Maria também levam a ela.',
+    onde_fica='É a tela que abre ao entrar. No menu, o item "Todas as aplicações", logo abaixo da marca VISOR; a marca VISOR também leva a ela.',
     em_uma_frase="A entrada do Visor: a saúde, os avisos, os prazos e o custo das aplicações da DGD, num lugar só.",
     para_quem="Para todo mundo da equipe e da gestão, como primeira olhada do dia: decidir se há algo pedindo atenção e para qual tela ir.",
     quando_usar="Ao abrir o Visor; para saber, em segundos, se há aviso ativo, credencial perto de vencer ou dia em que o Verde recusou consultas.",
@@ -382,7 +382,7 @@ NOTIFICACOES = Tela(
     perguntas=(
         Pergunta(
             "Onde vejo com que conta entrei?",
-            "No alto da tela, à direita, no círculo com a foto da sua conta Google: o clique mostra o seu nome, o seu email e o botão Sair. O menu mostra o seu nome embaixo de Maria.",
+            "No alto da tela, à direita, no círculo com a foto da sua conta Google: o clique mostra o seu nome, o seu email e o botão Sair.",
         ),
         Pergunta(
             "Li uma novidade em outro computador. Ela aparece como lida aqui?",
