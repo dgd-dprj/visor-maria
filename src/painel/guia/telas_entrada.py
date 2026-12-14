@@ -318,30 +318,23 @@ NOTIFICACOES = Tela(
         Quadro(
             "O sino do menu",
             "Um quadro que abre ao clicar em Notificações no menu: quantas novidades faltam ler, as cinco mais novas (a não lida com um ponto verde e o título em negrito) e, no fim, Ver todas.",
-            "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre a página Todas as novidades, com os filtros e a busca. O quadro fecha ao clicar fora dele ou com o Esc.",
+            "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre a tabela Todas as novidades. O quadro fecha ao clicar fora dele ou com o Esc.",
             "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
             "sino() em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_menu em pages/notificacoes.py (menu-sino-lista e menu-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha e se posiciona pelo navegador.py.",
         ),
         Quadro(
             "Últimas novidades",
             "A lista da tela: quantas faltam ler, as 8 novidades mais novas (o tipo, o título e a data) e, no fim, o link Ver todas as novidades, como Todas as mudanças em Acessos e mudanças.",
-            "A não lida tem um ponto verde e o título em negrito; a salva, uma estrela. Clique numa para ler ao lado: ela fica como lida, e o número do sino diminui. Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades.",
+            "A não lida tem um ponto verde e o título em negrito; a salva, uma estrela. Clique numa para ler ao lado: ela fica como lida, e o número do sino diminui. Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades, que abre a tabela.",
             "As 8 primeiras da lista de novidades, a mais nova primeiro.",
-            "montar_ultimas e ULTIMAS_NA_TELA em pages/notificacoes.py; o modo ultimas fica no store notif-escolha.",
+            "montar e ULTIMAS_NA_TELA em pages/notificacoes.py; a novidade aberta fica no store notif-escolha.",
         ),
         Quadro(
-            "Filtros MÊS e TIPO",
-            "Na página Todas as novidades, no topo, à direita: MÊS (cada mês que teve novidade, o mês atual e Todos os meses) e TIPO (Todos os tipos, Telas novas, Botões novos e Mudanças).",
-            "A página abre sempre no mês atual. Para rever o que entrou antes, escolha outro mês ou Todos os meses. O quadro fecha sozinho depois da escolha. A volta para as Notificações fica no alto.",
-            "Os meses vêm das datas das novidades; o mês atual aparece mesmo sem novidade.",
-            "filtros_do_topo, opcoes_do_mes e opcoes_do_tipo em pages/notificacoes.py; o mês e o tipo ficam no store notif-escolha.",
-        ),
-        Quadro(
-            "Lista de todas as novidades",
-            "Na página Todas as novidades: em cima, a busca. Embaixo dela, as abas Não lidas, Lidas e Salvas, com quantas tem cada uma dentro dos filtros, e a lista: o tipo (Tela nova, Botão novo ou Mudança), o título e a data. Acima da lista, o link Marcar todas como lidas.",
-            "A busca procura no título, no texto e no passo a passo, sem depender de acento nem de maiúscula. A novidade não lida tem um ponto verde e o título em negrito; a salva, uma estrela. A lista vem separada por mês, a mais nova primeiro. Só o clique numa novidade a marca como lida, e o número do sino diminui; trocar de aba ou de filtro não marca nada. Sem resultado, a tela oferece Buscar em todos os meses ou Limpar busca e filtros.",
-            "Lista escrita no código a cada mudança do Visor, desde novembro de 2026, com a foto tirada com dados simulados.",
-            "NOVIDADES em painel/novidades.py; filtradas, bate_com_a_busca, lista_e_aberta e da_aba em pages/notificacoes.py. Sem aba escolhida, abre em Não lidas se houver alguma, senão em Lidas.",
+            "Todas as novidades: a tabela",
+            "A página que Ver todas abre, no modelo da tela Atendimentos da MarIA: em cima, a busca e o filtro de mês; à esquerda, SITUAÇÃO (Todas, Não lidas, Lidas, Salvas) e TIPO (Telas novas, Botões novos, Mudanças), cada um com quantas novidades tem; à direita, a tabela com Novidade (título e resumo), Tipo, Situação, Data e o menu ⋯. No alto, a volta para as Notificações.",
+            "A busca procura no título, no texto e no passo a passo, sem depender de acento nem de maiúscula. Clique em Novidade ou em Data, no alto da tabela, para ordenar; de novo, para inverter. O título abre a novidade nas Notificações, já lida. O ⋯ abre, marca como lida ou não lida, salva e leva à tela de que ela fala. Sem resultado, a tabela oferece Limpar busca e filtros.",
+            "Lista escrita no código a cada mudança do Visor, desde novembro de 2026, com a foto tirada com dados simulados. Abre com todos os meses, a mais nova primeiro.",
+            "layout_todas, linhas_da_tabela, contagens, lado, montar_tabela e proximo_filtro em pages/notificacoes.py (path /notificacoes/todas); o filtro fica no store nvt-filtro e a busca é o campo nvt-busca.",
         ),
         Quadro(
             "Detalhe da novidade",
@@ -363,7 +356,7 @@ NOTIFICACOES = Tela(
             "Ler uma novidade",
             (
                 "Clique em Notificações no menu: abre o quadro com as últimas novidades.",
-                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas as novidades e procure na aba Não lidas.",
+                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e, à esquerda da tabela, em Não lidas.",
                 "Leia COMO USAR e clique em Ir para, com o nome da tela, para experimentar.",
                 "Para seguir, clique em Próxima não lida.",
             ),
@@ -371,10 +364,10 @@ NOTIFICACOES = Tela(
         Tarefa(
             "Achar uma novidade antiga",
             (
-                "Em Notificações, clique em Ver todas as novidades, no fim da lista.",
-                "No topo, em MÊS, escolha Todos os meses (ou o mês que quer rever).",
-                "Se quiser, escolha em TIPO só as telas novas, os botões novos ou as mudanças.",
-                "Escreva na busca uma palavra, como custos ou filtro: a lista mostra só as que falam disso.",
+                "No sino, clique em Ver todas; ou em Notificações, em Ver todas as novidades, no fim da lista.",
+                "Escreva na busca uma palavra, como custos ou filtro: a tabela mostra só as que falam disso.",
+                "Se quiser, escolha um mês em Todos os meses e, à esquerda, o tipo.",
+                "Clique em Data, no alto da tabela, para ver da mais antiga para a mais nova.",
             ),
         ),
         Tarefa(
@@ -382,7 +375,7 @@ NOTIFICACOES = Tela(
             (
                 "Abra a novidade.",
                 'Clique em "☆ Salvar para ler depois".',
-                "Ela aparece na aba Salvas, em Ver todas as novidades. Para tirar, abra e clique em ★ Salva.",
+                "Ela aparece em Salvas, à esquerda da tabela de Ver todas. Para tirar, clique em ★ Salva ou, na tabela, em ⋯ e Tirar dos salvos.",
             ),
         ),
     ),
@@ -397,7 +390,7 @@ NOTIFICACOES = Tela(
         ),
         Pergunta(
             "Onde estão as novidades dos meses anteriores?",
-            "A tela mostra as 8 mais novas. As outras ficam em Ver todas as novidades, no fim da lista: lá, o filtro MÊS mostra cada mês ou Todos os meses, desde novembro.",
+            "A tela mostra as 8 mais novas. Todas, desde novembro, ficam na tabela de Ver todas, que tem o filtro de mês.",
         ),
     ),
     termos=("telegram",),
@@ -406,9 +399,9 @@ NOTIFICACOES = Tela(
         "As fotos das novidades usam dados simulados: os números delas não são os de hoje.",
     ),
     codigo=(
-        "pages/notificacoes.py (path /notificacoes, as últimas; /notificacoes/todas, Todas as novidades, registrada no mesmo arquivo; /alertas abre esta tela). "
+        "pages/notificacoes.py (path /notificacoes, as últimas; /notificacoes/todas, a tabela Todas as novidades, registrada no mesmo arquivo; /alertas abre esta tela). "
         "Lista em painel/novidades.py, fotos em assets/novidades/. "
-        "Stores: notif-escolha (aba, novidade aberta, mês, tipo e modo), notif-marcou e notif-lido; a busca é o campo notif-busca. No menu, notificacoes-versao. "
+        "Stores: notif-escolha (a novidade aberta), nvt-filtro (situação, tipo, mês e ordem da tabela), notif-marcou e notif-lido; a busca da tabela é o campo nvt-busca. No menu, notificacoes-versao. "
         "contar_no_menu escreve o número de menu-alertas-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
     ),
     apelidos=("Notificações", "novidades", "sino", "alertas", "avisos"),

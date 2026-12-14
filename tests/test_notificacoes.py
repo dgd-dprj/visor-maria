@@ -125,27 +125,32 @@ def test_cada_novidade_tem_passo_a_passo_e_foto() -> None:
     assert sum(bool(n.foto) for n in NOVIDADES) > len(NOVIDADES) / 2
 
 
-TODOS = {"mes": "todos"}
 DEZ_14 = date(2026, 12, 14)
 
 
 def _com_foto_e_outra_tela() -> Novidade:
-    return next(n for n in NOVIDADES if n.foto and n.tela.split("?")[0] not in ("/notificacoes", "/gestao/maria"))
-
-
-def test_a_lista_vem_separada_por_mes() -> None:
-    textos = list(_textos(_tela()["corpo"](TODOS, Marcas())))
-    assert textos.index("Dezembro de 2026") < textos.index("Novembro de 2026")
-    sem_foto = next(n for n in NOVIDADES if not n.foto)
-    montado = _tela()["corpo"]({**TODOS, "aberta": sem_foto.chave}, Marcas())
-    assert not [c for c in _componentes(montado) if "nov-foto" in str(_props(c).get("className", ""))]
-
-
-# ── Na tela ───────────────────────────────────────────────────────────────────
+    return next(n for n in NOVIDADES if n.foto and not n.tela.startswith("/notificacoes") and n.tela.split("?")[0] != "/gestao/maria")
 
 
 def _tela() -> dict[str, Any]:
     return next(p for p in dash.page_registry.values() if p["path"] == "/notificacoes")["layout"].__globals__
+
+
+def _store(montado: Any, id_: Any) -> Any:
+    return next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == id_)
+
+
+def _com_classe(montado: Any, classe: str) -> list[Any]:
+    return [c for c in _componentes(montado) if classe in str(_props(c).get("className", "")).split()]
+
+
+class _Ctx:
+    def __init__(self, triggered_id: Any, valor: int = 1) -> None:
+        self.triggered_id = triggered_id
+        self.triggered = [{"value": valor}]
+
+
+# ── A tela Notificações: as últimas e a aberta ──────────────────────────────
 
 
 def test_o_endereco_antigo_abre_as_notificacoes() -> None:
@@ -159,106 +164,49 @@ def test_o_endereco_antigo_abre_as_notificacoes() -> None:
     assert resposta.headers["Location"].endswith("/notificacoes")
 
 
-def test_as_abas_sao_nao_lidas_lidas_e_salvas() -> None:
+def test_a_tela_mostra_as_ultimas_e_ver_todas_leva_a_tabela(monkeypatch: pytest.MonkeyPatch) -> None:
+    """14/12, no modelo do Ícaro: as 8 mais novas e, no fim da lista, "Ver todas as novidades"."""
     tela = _tela()
-    primeira, segunda = NOVIDADES[0], NOVIDADES[1]
-    marcas = Marcas((primeira.chave,), (segunda.chave,))
-    textos = list(_textos(tela["corpo"](TODOS, marcas)))
-    n = len(NOVIDADES)
-    assert f"Não lidas {n - 1}" in textos and "Lidas 1" in textos and "Salvas 1" in textos
-    # Sem escolha, abre em Não lidas; sem nenhuma não lida, em Lidas.
-    assert tela["lista_e_aberta"](tela["Escolha"](mes="todos"), marcas)[2] == "naolidas"
-    todas = Marcas(tuple(x.chave for x in NOVIDADES))
-    assert tela["lista_e_aberta"](tela["Escolha"](mes="todos"), todas)[2] == "lidas"
-    assert "Tudo lido." in list(_textos(tela["corpo"]({**TODOS, "aba": "naolidas"}, todas)))
-    assert "Nenhuma novidade salva. Abra uma e use ☆ para salvar." in list(_textos(tela["corpo"]({**TODOS, "aba": "salvas"}, Marcas())))
-
-
-def test_as_abas_contam_so_o_que_os_filtros_deixam_ver() -> None:
-    tela = _tela()
-    de_novembro = [n for n in NOVIDADES if n.quando.month == 11]
-    textos = list(_textos(tela["corpo"]({"mes": "2026-11"}, Marcas())))
-    assert f"Não lidas {len(de_novembro)}" in textos
-    # O sino continua contando todas as não lidas.
-    assert len(tela["nao_lidas"](Marcas())) == len(NOVIDADES)
-
-
-def test_a_tela_abre_no_mes_atual_e_o_filtro_mostra_os_outros() -> None:
-    tela = _tela()
-    Escolha = tela["Escolha"]
-    assert {n.quando.month for n in tela["filtradas"](Escolha(), agora=DEZ_14)} == {12}
-    assert {n.quando.month for n in tela["filtradas"](Escolha(mes="2026-11"), agora=DEZ_14)} == {11}
-    assert len(tela["filtradas"](Escolha(mes="todos"), agora=DEZ_14)) == len(NOVIDADES)
-    assert tela["rotulo_do_mes"](Escolha(), DEZ_14) == "dezembro de 2026"
-    assert tela["rotulo_do_mes"](Escolha(mes="todos"), DEZ_14) == "Todos os meses"
-    # O mês atual entra no filtro mesmo sem novidade, e a tela diz que não há nada ainda.
-    janeiro = date(2027, 1, 5)
-    assert tela["meses_do_filtro"](janeiro)[:3] == ["2027-01", "2026-12", "2026-11"]
-    textos = list(_textos(tela["corpo"]({}, Marcas(), agora=janeiro)))
-    assert "Nenhuma novidade em janeiro de 2027 ainda." in textos and "Ver todos os meses" in textos
-    chips = list(_textos(tela["opcoes_do_mes"](Escolha(), janeiro)))
-    assert chips[:3] == ["janeiro de 2027", "dezembro de 2026", "novembro de 2026"] and "Todos os meses" in chips
-
-
-def test_o_filtro_de_tipo() -> None:
-    tela = _tela()
-    telas_novas = tela["filtradas"](tela["Escolha"](mes="todos", tipo="tela"))
-    assert telas_novas and all(n.tipo == "tela" for n in telas_novas)
-    assert tela["rotulo_do_tipo"](tela["Escolha"](tipo="botao")) == "Botões novos"
-    assert [v for v, _ in tela["TIPOS_DO_FILTRO"]] == ["", "tela", "botao", "mudanca"]
-
-
-def test_a_busca_nao_depende_de_acento_nem_de_maiuscula() -> None:
-    tela = _tela()
-    historico = next(n for n in NOVIDADES if n.chave == "historico-de-publicacoes")
-    assert historico in tela["filtradas"](tela["Escolha"](mes="todos"), "HISTORICO publicacoes")
-    botao = next(n for n in NOVIDADES if n.tipo == "botao")
-    assert tela["bate_com_a_busca"](botao, "botao novo") and tela["bate_com_a_busca"](botao, "  ")
-    assert not tela["filtradas"](tela["Escolha"](mes="todos"), "palavra que não existe")
-    textos = list(_textos(tela["corpo"]({}, Marcas(), "zzz", DEZ_14)))
-    assert "Nenhuma novidade com “zzz” em dezembro de 2026." in textos
-    assert "Buscar em todos os meses" in textos and "Limpar busca e filtros" in textos
-
-
-def test_os_filtros_mudam_a_escolha_e_limpar_volta_ao_comeco(monkeypatch: pytest.MonkeyPatch) -> None:
-    tela = _tela()
-    proxima = tela["proxima"]
-    assert proxima({"aberta": "x"}, {"o": "mes", "v": "2026-11"}) == tela["Escolha"](mes="2026-11")._asdict()
-    assert proxima({}, {"o": "mes", "v": "2026-13"}) == tela["Escolha"]()._asdict()
-    assert proxima({}, {"o": "tipo", "v": "tela"})["tipo"] == "tela"
-    assert proxima({"mes": "todos", "tipo": "tela", "aba": "lidas"}, {"o": "limpar", "v": "tudo"}) == tela["Escolha"](aba="lidas")._asdict()
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE"], "o": "limpar", "v": "tudo", "k": ""}))
-    assert tela["escolher"]([1], {"mes": "todos"})[1] == ""
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE"], "o": "tipo", "v": "tela", "k": ""}))
-    assert tela["escolher"]([1], {})[1] is dash.no_update
+    monkeypatch.setattr(notificacoes, "guarda", lambda: Guarda())
+    montado = tela["layout"]()
+    textos = list(_textos(montado))
+    assert "Novidades do Visor" in textos and "Últimas novidades" in textos and f"{len(NOVIDADES)} não lidas" in textos
+    itens = _com_classe(montado, "alr-item")
+    assert len(itens) == tela["ULTIMAS_NA_TELA"] == 8
+    assert [_props(i)["id"]["v"] for i in itens] == [n.chave for n in NOVIDADES[:8]]
+    link = _com_classe(montado, "nov-ver-todas")[0]
+    assert _props(link)["href"] == "/notificacoes/todas" and "ver-historico" in _props(link)["className"]
+    assert "Ver todas as novidades" in list(_textos(link))
+    assert "Grupo do Telegram: Monitoramento Maria CRC" in textos
+    assert not _com_classe(montado, "alr-aba") and not _com_classe(montado, "nov-busca")
 
 
 def test_o_detalhe_tem_foto_passos_e_os_botoes() -> None:
     tela = _tela()
     n = _com_foto_e_outra_tela()
-    montado = tela["corpo"]({**TODOS, "aberta": n.chave}, Marcas((n.chave,), (n.chave,)))
+    montado = tela["corpo"]({"aberta": n.chave}, Marcas((n.chave,), (n.chave,)))
     textos = list(_textos(montado))
     assert n.titulo in textos and "COMO USAR" in textos and "★ Salva" in textos and "Marcar como não lida" in textos
     fotos = [c for c in _componentes(montado) if _props(c).get("alt") == n.descricao_da_foto]
     assert fotos and str(_props(fotos[0])["src"]).endswith(f"novidades/{n.foto}")
     links = [c for c in _componentes(montado) if _props(c).get("href") == n.tela]
     assert links and " ".join(_textos(links[0])).startswith("Ir para ")
-    # Não lida: ponto verde e "Marcar como lida" no lugar de "Marcar como não lida".
-    nao_lida = list(_textos(tela["corpo"]({**TODOS, "aberta": n.chave}, Marcas())))
+    nao_lida = list(_textos(tela["corpo"]({"aberta": n.chave}, Marcas())))
     assert "Marcar como não lida" not in nao_lida and "Marcar como lida" in nao_lida
-    assert [c for c in _componentes(tela["corpo"]({**TODOS, "aberta": n.chave}, Marcas())) if "alr-item-ponto" in str(_props(c).get("className", ""))]
+    sem_foto = next(x for x in NOVIDADES if not x.foto)
+    assert not _com_classe(tela["corpo"]({"aberta": sem_foto.chave}, Marcas()), "nov-foto")
 
 
 def test_ir_para_diz_a_tela_e_some_na_propria_tela() -> None:
     tela = _tela()
     custos = next(n for n in NOVIDADES if n.tela == "/custos")
     assert tela["destino"](custos) == "Ir para Custos"
-    propria = next(n for n in NOVIDADES if n.tela == "/notificacoes")
+    propria = next(n for n in NOVIDADES if n.tela.startswith("/notificacoes"))
     assert tela["destino"](propria) is None
     maria = next(n for n in NOVIDADES if n.tela == "/gestao/maria")
     assert tela["destino"](maria) == "Ir para a tela da Maria"
     assert tela["destino"](custos, lambda _: None) == "Ir para a tela"
-    textos = list(_textos(tela["corpo"]({**TODOS, "aberta": propria.chave}, Marcas())))
+    textos = list(_textos(tela["corpo"]({"aberta": propria.chave}, Marcas())))
     assert not [x for x in textos if x.startswith("Ir para")]
 
 
@@ -268,21 +216,9 @@ def test_proxima_nao_lida() -> None:
     assert tela["proxima_nao_lida"]([a, b, c], a, Marcas((b.chave,))) is c
     assert tela["proxima_nao_lida"]([a, b, c], c, Marcas()) is a
     assert tela["proxima_nao_lida"]([a, b], a, Marcas((b.chave,))) is None
-    textos = list(_textos(tela["corpo"]({**TODOS, "aberta": a.chave}, Marcas((a.chave,)))))
-    assert "Próxima não lida" in textos
+    assert "Próxima não lida" in list(_textos(tela["corpo"]({"aberta": a.chave}, Marcas((a.chave,)))))
     todas_lidas = Marcas(tuple(n.chave for n in NOVIDADES))
-    assert "Próxima não lida" not in list(_textos(tela["corpo"]({**TODOS, "aba": "lidas", "aberta": a.chave}, todas_lidas)))
-
-
-def test_a_aberta_continua_na_lista_de_nao_lidas_depois_de_lida() -> None:
-    tela = _tela()
-    n = NOVIDADES[1]
-    visiveis, aberta, aba = tela["lista_e_aberta"](tela["Escolha"]("naolidas", n.chave, "todos"), Marcas((n.chave,)))
-    assert aba == "naolidas" and aberta is n and n in visiveis
-    # A exceção vale só para a aba: a busca e o tipo tiram a aberta da lista.
-    outro_tipo = next(t for t in ("tela", "botao", "mudanca") if t != n.tipo)
-    visiveis = tela["lista_e_aberta"](tela["Escolha"]("naolidas", n.chave, "todos", outro_tipo), Marcas((n.chave,)))[0]
-    assert n not in visiveis
+    assert "Próxima não lida" not in list(_textos(tela["corpo"]({"aberta": a.chave}, todas_lidas)))
 
 
 def test_o_telegram_tem_o_link_e_diz_que_os_alertas_estao_la(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -301,31 +237,36 @@ def test_o_telegram_tem_o_link_e_diz_que_os_alertas_estao_la(monkeypatch: pytest
     assert not [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href")]
 
 
-class _Ctx:
-    def __init__(self, triggered_id: Any, valor: int = 1) -> None:
-        self.triggered_id = triggered_id
-        self.triggered = [{"value": valor}]
-
-
 def test_so_o_clique_marca_como_lida_e_o_sino_cai(monkeypatch: pytest.MonkeyPatch) -> None:
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
     assert tela["contar_no_menu"](0, 0)[:2] == (str(len(NOVIDADES)), False)
-    # Trocar de aba, de mês ou de tipo não marca a primeira da lista.
+    # Abrir a tela sem escolher nada não marca a primeira da lista.
     monkeypatch.setattr(dash, "ctx", _Ctx("notif-escolha"))
-    for escolha in ({"aba": "naolidas"}, TODOS, {"tipo": "tela"}):
-        assert tela["atualizar"](escolha, 0, "")[-1] is dash.no_update
-    assert g.marcas(notificacoes.LOCAL).lidos == ()
-    # O clique numa novidade marca.
-    n = NOVIDADES[0]
-    lido = tela["atualizar"]({**TODOS, "aberta": n.chave}, 0, "")[-1]
-    assert lido is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos
+    assert tela["atualizar"]({}, 0)[-1] is dash.no_update and g.marcas(notificacoes.LOCAL).lidos == ()
+    # O clique numa novidade marca; a escolha guarda a aberta.
+    n = NOVIDADES[3]
+    assert tela["proxima"]({}, {"o": "abrir", "v": n.chave}) == {"aberta": n.chave}
+    lista, _, _, lido = tela["atualizar"]({"aberta": n.chave}, 0)
+    assert lido is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos and len(_com_classe(lista, "alr-item")) == 8
     assert tela["contar_no_menu"](0, 1)[:2] == (str(len(NOVIDADES) - 1), len(NOVIDADES) == 1)
-    # Salvar, não lida, todas lidas e a busca não marcam pela escolha.
-    for gatilho in ("notif-marcou", tela["BUSCA"]):
-        monkeypatch.setattr(dash, "ctx", _Ctx(gatilho))
-        assert tela["atualizar"]({**TODOS, "aberta": NOVIDADES[-1].chave}, 1, "")[-1] is dash.no_update
+    # Salvar, não lida e todas lidas não marcam pela escolha.
+    monkeypatch.setattr(dash, "ctx", _Ctx("notif-marcou"))
+    assert tela["atualizar"]({"aberta": NOVIDADES[-1].chave}, 1)[-1] is dash.no_update
+
+
+def test_a_novidade_do_sino_ou_da_tabela_abre_na_tela_e_fica_lida(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    for n in (NOVIDADES[2], next(x for x in NOVIDADES if x.quando.month == 11)):  # uma recente e uma antiga
+        montado = tela["layout"](n=n.chave)
+        assert _store(montado, "notif-escolha") == {"aberta": n.chave} and _store(montado, tela["LIDO"])  # o sino conta de novo
+        assert n.chave in g.marcas(notificacoes.LOCAL).lidos and n.titulo in list(_textos(_com_classe(montado, "alr-detalhe")[0]))
+        assert tela["abrir_pelo_endereco"](n.chave)[1] is False  # já lida: não marca de novo
+    assert tela["abrir_pelo_endereco"]("nao-existe") == (tela["Escolha"](), False)
+    assert tela["abrir_pelo_endereco"](None) == (tela["Escolha"](), False)
 
 
 def test_salvar_lida_nao_lida_e_todas_lidas(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -337,7 +278,7 @@ def test_salvar_lida_nao_lida_e_todas_lidas(monkeypatch: pytest.MonkeyPatch) -> 
     tela["anotar"]([1])
     assert g.marcas(notificacoes.LOCAL).lidos == (NOVIDADES[3].chave,)
     for o, v in (("todaslidas", "todas"), ("naolida", NOVIDADES[0].chave), ("salvar", NOVIDADES[0].chave), ("salvar", "nao-existe")):
-        monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": o, "v": v, "k": ""}))
+        monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": o, "v": v, "k": "tabela"}))
         tela["anotar"]([1])
     marcas = g.marcas(notificacoes.LOCAL)
     assert set(marcas.lidos) == {n.chave for n in NOVIDADES[1:]} and marcas.salvos == (NOVIDADES[0].chave,)
@@ -352,6 +293,104 @@ def test_o_sino_nao_troca_a_visao_do_menu() -> None:
     from painel.componentes.menu import caminhos_por_visao
 
     assert all("/notificacoes" not in caminhos for caminhos in caminhos_por_visao().values())
+
+
+# ── A página Todas as novidades: a tabela completa ──────────────────────────
+
+
+def test_a_tabela_tem_todas_as_novidades_com_as_colunas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """14/12, como a tela Atendimentos da MarIA: busca e mês em cima, situação e tipo à esquerda, a tabela."""
+    monkeypatch.setattr(notificacoes, "guarda", lambda: Guarda())
+    pagina = next(p for p in dash.page_registry.values() if p["path"] == "/notificacoes/todas")
+    assert pagina["name"] == "Todas as novidades"
+    montado = pagina["layout"]()
+    textos = list(_textos(montado))
+    assert "Todas as novidades" in textos and "Lista de todas as novidades do Visor, desde novembro de 2026." in textos
+    voltar = _com_classe(montado, "hpub-voltar")[0]
+    assert _props(voltar)["href"] == "/notificacoes"
+    cabeca = list(_textos(next(c for c in _componentes(montado) if isinstance(c, dash.html.Thead))))
+    assert [x for x in cabeca if x in ("Novidade", "Tipo", "Situação", "Data")] == ["Novidade", "Tipo", "Situação", "Data"]
+    linhas = _com_classe(montado, "nvt-linha")
+    assert len(linhas) == len(NOVIDADES) and all("nao-lida" in _props(x)["className"] for x in linhas)
+    titulos = [c for c in _componentes(montado) if "nvt-titulo" in str(_props(c).get("className", "")).split()]
+    assert [_props(x)["href"] for x in titulos] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES]
+    lado = list(_textos(_com_classe(montado, "nvt-lado")[0]))
+    assert lado[lado.index("SITUAÇÃO") + 1] == "Todas" and lado.index("SITUAÇÃO") < lado.index("TIPO") and "Não lidas" in lado and "Salvas" in lado
+    assert (
+        f"{len(NOVIDADES)} novidades" in textos
+        and "Buscar por título ou palavra" == _props(next(c for c in _componentes(montado) if _props(c).get("id") == "nvt-busca"))["placeholder"]
+    )
+    assert "Grupo do Telegram: Monitoramento Maria CRC" not in textos
+
+
+def test_os_filtros_da_tabela_e_as_contagens() -> None:
+    tela = _tela()
+    Filtro, linhas, contagens = tela["Filtro"], tela["linhas_da_tabela"], tela["contagens"]
+    lidas = Marcas(tuple(n.chave for n in NOVIDADES[:3]), (NOVIDADES[1].chave,))
+    assert linhas(Filtro(situacao="lidas"), lidas) == list(NOVIDADES[:3])
+    assert linhas(Filtro(situacao="salvas"), lidas) == [NOVIDADES[1]]
+    assert len(linhas(Filtro(situacao="naolidas"), lidas)) == len(NOVIDADES) - 3
+    assert all(n.tipo == "tela" for n in linhas(Filtro(tipo="tela"), lidas)) and linhas(Filtro(tipo="tela"), lidas)
+    assert {n.quando.month for n in linhas(Filtro(mes="2026-11"), lidas)} == {11}
+    historico = next(n for n in NOVIDADES if n.chave == "historico-de-publicacoes")
+    assert historico in linhas(Filtro(), lidas, "HISTORICO publicacoes")  # sem acento nem maiúscula
+    assert not linhas(Filtro(), lidas, "palavra que não existe")
+    # Cada número diz o que aparece ao clicar: a situação dentro do tipo, o tipo dentro da situação.
+    por_situacao, por_tipo = contagens(Filtro(), lidas)
+    assert por_situacao == {"": len(NOVIDADES), "naolidas": len(NOVIDADES) - 3, "lidas": 3, "salvas": 1}
+    assert por_tipo[""] == len(NOVIDADES) == sum(v for k, v in por_tipo.items() if k)
+    por_situacao, por_tipo = contagens(Filtro(situacao="lidas", tipo="tela"), lidas)
+    assert por_tipo[""] == 3 and por_situacao[""] == sum(1 for n in NOVIDADES if n.tipo == "tela")
+
+
+def test_ordenar_e_filtrar_mudam_o_filtro_e_limpar_volta_ao_comeco() -> None:
+    tela = _tela()
+    proximo, Filtro, linhas = tela["proximo_filtro"], tela["Filtro"], tela["linhas_da_tabela"]
+    assert proximo({}, {"o": "ordem", "v": "data"})["ordem"] == "data-asc"  # a padrão é a mais nova primeiro
+    assert proximo({"ordem": "data-asc"}, {"o": "ordem", "v": "data"})["ordem"] == "data-desc"
+    assert proximo({}, {"o": "ordem", "v": "titulo"})["ordem"] == "titulo-asc"
+    assert proximo({"ordem": "titulo-asc"}, {"o": "ordem", "v": "titulo"})["ordem"] == "titulo-desc"
+    assert proximo({}, {"o": "mes", "v": "2026-13"}) == Filtro()._asdict()
+    escolhido = proximo(proximo({}, {"o": "tipo", "v": "botao"}), {"o": "situacao", "v": "salvas"})
+    assert (escolhido["tipo"], escolhido["situacao"]) == ("botao", "salvas")
+    assert proximo({**escolhido, "ordem": "titulo-desc"}, {"o": "limpar", "v": "tudo"}) == Filtro(ordem="titulo-desc")._asdict()
+    titulos = [n.titulo for n in linhas(Filtro(ordem="titulo-asc"), Marcas())]
+    assert titulos == sorted(titulos, key=tela["_sem_acento"])
+    datas = [n.quando for n in linhas(Filtro(ordem="data-asc"), Marcas())]
+    assert datas == sorted(datas)
+
+
+def test_a_linha_tem_as_acoes_e_mostra_lida_e_salva(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    custos = next(n for n in NOVIDADES if n.tela == "/custos")
+    linha = tela["_linha"](custos, Marcas(), DEZ_14)
+    textos = list(_textos(linha))
+    assert "Não lida" in textos and "Abrir" in textos and "Marcar como lida" in textos and "Salvar para ler depois" in textos
+    assert "Ir para Custos" in textos and f"{custos.quando.day:02d}/{custos.quando.month:02d}/2026" in textos
+    botoes = [_props(c)["id"] for c in _componentes(linha) if isinstance(c, dash.html.Button)]
+    assert {"tipo": tela["NOTA"], "o": "lida", "v": custos.chave, "k": "tabela"} in botoes
+    textos = list(_textos(tela["_linha"](custos, Marcas((custos.chave,), (custos.chave,)), DEZ_14)))
+    assert "Lida" in textos and "★ Salva" in textos and "Marcar como não lida" in textos and "Tirar dos salvos" in textos
+    assert [tela["ha_quanto"](date(2026, 12, d), DEZ_14) for d in (14, 13, 4)] == ["hoje", "ontem", "há 10 dias"]
+    assert tela["ha_quanto"](date(2026, 11, 10), DEZ_14) == "há 1 mês" and tela["ha_quanto"](date(2026, 9, 1), DEZ_14) == "há 3 meses"
+
+
+def test_a_tabela_reage_ao_filtro_a_busca_e_as_marcas(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    lado, tabela, rotulo, _ = tela["atualizar_tabela"]({"mes": "2026-11"}, 0, "")
+    assert rotulo == "Novembro de 2026"
+    assert len(_com_classe(tabela, "nvt-linha")) == sum(1 for n in NOVIDADES if n.quando.month == 11)
+    notificacoes.marcar_lidos(g, notificacoes.LOCAL, [NOVIDADES[0].chave], [n.chave for n in NOVIDADES])
+    lado, tabela, rotulo, _ = tela["atualizar_tabela"]({"situacao": "lidas"}, 1, "")
+    assert rotulo == "Todos os meses" and len(_com_classe(tabela, "nvt-linha")) == 1 and f"1 de {len(NOVIDADES)} novidades" in list(_textos(tabela))
+    _, tabela, _, _ = tela["atualizar_tabela"]({}, 1, "zzz")
+    assert "Nenhuma novidade com esses filtros." in list(_textos(tabela)) and "Limpar busca e filtros" in list(_textos(tabela))
+    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "limpar", "v": "tudo", "k": ""}))
+    assert tela["escolher_na_tabela"]([1], {"tipo": "tela"}) == (tela["Filtro"]()._asdict(), "")
+    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "tipo", "v": "tela", "k": ""}))
+    assert tela["escolher_na_tabela"]([1], {})[1] is dash.no_update
 
 
 # ── O sino do menu ──────────────────────────────────────────────────────────
@@ -384,79 +423,6 @@ def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) 
     assert not [x for x in lista if "nao-lida" in str(_props(x)["className"])]
 
 
-def _store(montado: Any, id_: Any) -> Any:
-    return next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == id_)
-
-
-def test_a_novidade_do_sino_abre_na_tela_e_fica_lida(monkeypatch: pytest.MonkeyPatch) -> None:
-    tela = _tela()
-    g = Guarda()
-    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    recente = NOVIDADES[2]
-    montado = tela["layout"](n=recente.chave)
-    escolha = _store(montado, "notif-escolha")
-    assert escolha["aberta"] == recente.chave and escolha["modo"] == "ultimas"
-    assert recente.chave in g.marcas(notificacoes.LOCAL).lidos and _store(montado, tela["LIDO"])  # o sino conta de novo
-    assert recente.titulo in list(_textos(montado))
-    # Aberta de novo, já lida: não marca nada; chave que não existe abre a tela como sempre.
-    assert tela["abrir_pelo_endereco"](recente.chave)[1] is False
-    assert tela["abrir_pelo_endereco"]("nao-existe") == (tela["Escolha"](), False)
-    assert tela["abrir_pelo_endereco"](None) == (tela["Escolha"](), False)
-    # A antiga, fora das últimas, não é marcada pela tela das últimas; na página Todas as novidades, abre no mês dela.
-    antiga = next(n for n in NOVIDADES if n.quando.month == 11)
-    tela["layout"](n=antiga.chave)
-    assert antiga.chave not in g.marcas(notificacoes.LOCAL).lidos
-    montado = tela["layout_todas"](n=antiga.chave)
-    escolha = _store(montado, "notif-escolha")
-    assert escolha["aberta"] == antiga.chave and escolha["mes"] == "2026-11" and escolha["modo"] == ""
-    assert antiga.chave in g.marcas(notificacoes.LOCAL).lidos and antiga.titulo in list(_textos(montado))
-
-
-def test_a_tela_mostra_as_ultimas_e_ver_todas_leva_a_pagina_inteira(monkeypatch: pytest.MonkeyPatch) -> None:
-    """14/12, como Acessos e mudanças: as 8 mais novas e, no fim da lista, "Ver todas as novidades"."""
-    tela = _tela()
-    monkeypatch.setattr(notificacoes, "guarda", lambda: Guarda())
-    montado = tela["layout"]()
-    textos = list(_textos(montado))
-    assert "Novidades do Visor" in textos and "Últimas novidades" in textos and f"{len(NOVIDADES)} não lidas" in textos
-    itens = [c for c in _componentes(montado) if "alr-item" in str(_props(c).get("className", "")).split()]
-    assert len(itens) == tela["ULTIMAS_NA_TELA"] == 8
-    assert [_props(i)["id"]["v"] for i in itens] == [n.chave for n in NOVIDADES[:8]]
-    link = next(c for c in _componentes(montado) if "nov-ver-todas" in str(_props(c).get("className", "")).split())
-    assert _props(link)["href"] == "/notificacoes/todas" and "ver-historico" in _props(link)["className"]
-    assert "Ver todas as novidades" in list(_textos(link))
-    # Sem abas, sem busca nem filtros à vista (existem escondidos, para os callbacks), e com o quadro do Telegram.
-    assert not [c for c in _componentes(montado) if "alr-aba" in str(_props(c).get("className", "")).split()]
-    busca = next(c for c in _componentes(montado) if _props(c).get("className") == "nov-busca")
-    assert _props(busca).get("hidden") is True
-    filtros = next(c for c in _componentes(montado) if isinstance(c, dash.html.Div) and _props(c).get("hidden") is True)
-    assert "notif-mes-caixa" in [_props(c).get("id") for c in _componentes(filtros)]
-    assert "Grupo do Telegram: Monitoramento Maria CRC" in textos
-    # A página Todas as novidades: a volta, o nome, os filtros e as abas; sem o Telegram.
-    pagina = next(p for p in dash.page_registry.values() if p["path"] == "/notificacoes/todas")
-    assert pagina["name"] == "Todas as novidades"
-    todas = pagina["layout"]()
-    textos = list(_textos(todas))
-    voltar = next(c for c in _componentes(todas) if _props(c).get("className") == "hpub-voltar")
-    assert _props(voltar)["href"] == "/notificacoes" and "Todas as novidades" in textos and "MÊS" in textos
-    assert [c for c in _componentes(todas) if "alr-aba" in str(_props(c).get("className", "")).split()]
-    assert "Grupo do Telegram: Monitoramento Maria CRC" not in textos
-
-
-def test_o_clique_nas_ultimas_marca_como_lida(monkeypatch: pytest.MonkeyPatch) -> None:
-    tela = _tela()
-    g = Guarda()
-    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    monkeypatch.setattr(dash, "ctx", _Ctx("notif-escolha"))
-    n = NOVIDADES[3]
-    saida = tela["atualizar"]({"modo": "ultimas", "aberta": n.chave}, 0, "")
-    assert saida[-1] is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos
-    lista = saida[0]
-    assert len([c for c in _componentes(lista) if "alr-item" in str(_props(c).get("className", "")).split()]) == 8
-    # A escolha guarda o modo: trocar de novidade não leva para a página inteira.
-    assert tela["proxima"]({"modo": "ultimas"}, {"o": "abrir", "v": n.chave})["modo"] == "ultimas"
-
-
 def test_o_menu_tem_o_quadro_do_sino_com_ver_todas() -> None:
     from painel.componentes.menu import sino
 
@@ -485,10 +451,9 @@ def test_nenhum_id_repetido_nas_duas_paginas(monkeypatch: pytest.MonkeyPatch) ->
     montados = [
         tela["layout"](),
         tela["layout_todas"](),
-        tela["corpo"]({"modo": "ultimas"}, lida),
-        tela["corpo"](TODOS, lida),
-        tela["corpo"]({}, Marcas(), "palavra que não existe", DEZ_14),  # o vazio com "Buscar em todos os meses"
-        dash.html.Div([tela["filtros_do_topo"](tela["Escolha"]()), tela["corpo"]({"tipo": "tela", "mes": "2027-01"}, Marcas())]),
+        tela["corpo"]({}, lida),
+        dash.html.Div(tela["montar_tabela"](tela["Filtro"](), lida)),
+        dash.html.Div(tela["montar_tabela"](tela["Filtro"](), lida, "palavra que não existe")),
     ]
     for montado in montados:
         ids = _ids(montado)

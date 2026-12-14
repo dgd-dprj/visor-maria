@@ -3721,3 +3721,71 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .nov-ver-todas-linha { display: flex; justify-content: flex-end; margin-top: 8px; padding: 12px 6px 4px; border-top: 1px solid #e6e9e2; }
 .menu .menu-sino-painel a.menu-sino-tela { color: #114e2f; text-decoration: none; }
 .menu .menu-sino-painel a.menu-sino-tela:hover, .menu .menu-sino-painel a.menu-sino-tela:focus-visible { text-decoration: underline; }
+
+/* Todas as novidades (14/12): a tabela completa, no modelo da tela Atendimentos da MarIA (referência do Ícaro).
+   Em cima, a busca e o filtro de mês; à esquerda, situação e tipo com as contagens; a tabela com o menu ⋯. */
+.nvt-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 16px; }
+.nvt-busca { flex: 0 1 360px; margin: 0; }
+.nvt-barra .regua-caixa .intervalo-painel { left: 0; right: auto; }
+.nvt-corpo { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+.nvt-lado { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 14px; }
+.nvt-lado-titulo { margin: 4px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
+.nvt-lado-titulo:not(:first-child) { margin-top: 16px; }
+.nvt-lado-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; color: #1d2a24; text-align: left; cursor: pointer; }
+.nvt-lado-item:hover { background: #f5f4e9; }
+.nvt-lado-item.ativo { background: #e7eee9; color: #114e2f; font-weight: 600; }
+.nvt-n { font-size: 12px; color: #55605a; font-variant-numeric: tabular-nums; }
+.nvt-lado-item.ativo .nvt-n { color: #114e2f; }
+.nvt-tabela-quadro { min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 14px; }
+.nvt-resumo-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-bottom: 1px solid #e6e9e2; }
+.nvt-conta { font-size: 12px; color: #55605a; }
+.nvt-resumo-linha .alr-todas-lidas { padding: 4px 0; }
+.nvt-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.nvt-tabela th { padding: 12px 14px; border-bottom: 1px solid #e6e9e2; text-align: left; font-weight: 600; color: #1d2a24; white-space: nowrap; }
+.nvt-tabela td { padding: 12px 14px; border-bottom: 1px solid #eef0eb; vertical-align: middle; }
+.nvt-tabela tbody tr:last-child td { border-bottom: 0; }
+.nvt-tabela tbody tr.nvt-linha:hover { background: #fafaf6; }
+.nvt-ordenar { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.nvt-seta { font-size: 12px; color: #9aa29d; }
+.nvt-seta.ativa { color: #114e2f; }
+.nvt-col-novidade { min-width: 240px; }
+.nvt-titulo-linha { display: flex; align-items: center; gap: 8px; }
+.nvt-tabela a.nvt-titulo { color: #1d2a24; font-weight: 500; text-decoration: none; }
+.nvt-linha.nao-lida a.nvt-titulo { font-weight: 700; }
+.nvt-tabela a.nvt-titulo:hover, .nvt-tabela a.nvt-titulo:focus-visible { color: #114e2f; text-decoration: underline; }
+.nvt-resumo { display: -webkit-box; margin-top: 3px; overflow: hidden; -webkit-line-clamp: 1; -webkit-box-orient: vertical; font-size: 12px; color: #55605a; }
+.nvt-situacao { display: flex; flex-wrap: wrap; gap: 6px; }
+.nvt-tipo { color: #114e2f; background: #e7eee9; }
+.nvt-col-data { white-space: nowrap; }
+.nvt-ha { display: block; margin-top: 2px; font-size: 11px; color: #55605a; }
+.nvt-col-acoes { width: 44px; text-align: right; }
+.nvt-acoes { position: relative; display: inline-block; }
+.nvt-acoes > summary { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; font-size: 18px; line-height: 1; color: #1d2a24; list-style: none; cursor: pointer; }
+.nvt-acoes > summary::-webkit-details-marker { display: none; }
+.nvt-acoes > summary:hover, .nvt-acoes[open] > summary { background: #f1f3ee; }
+.nvt-acoes-painel { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 210px; padding: 6px; background: #ffffff; border: 1px solid #e3e6de; border-radius: 12px; box-shadow: 0 18px 40px -18px rgb(17 78 47 / 45%); text-align: left; }
+.nvt-acoes-painel .nvt-acao { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: #1d2a24; text-align: left; text-decoration: none; cursor: pointer; }
+.nvt-acoes-painel .nvt-acao:hover, .nvt-acoes-painel .nvt-acao:focus-visible { background: #f5f4e9; }
+.nvt-vazio td { padding: 28px 14px; text-align: center; }
+.nvt-vazio .nov-vazio-botao { margin-top: 8px; }
+@media (max-width: 1099px) {
+  .nvt-corpo { grid-template-columns: minmax(0, 1fr); }
+  .nvt-lado { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 12px; }
+  .nvt-lado-titulo, .nvt-lado-titulo:not(:first-child) { width: 100%; margin: 4px 2px 0; }
+  .nvt-lado-item { width: auto; padding: 6px 12px; border: 1px solid #e6e9e2; border-radius: 999px; }
+}
+/* No celular cada linha vira um cartão: o título e o resumo em cima, tipo, situação e data embaixo, e o ⋯ no canto. */
+@media (max-width: 760px) {
+  .nvt-busca { flex: 1 1 100%; }
+  .nvt-tabela thead { display: none; }
+  .nvt-tabela, .nvt-tabela tbody, .nvt-tabela tr, .nvt-tabela td { display: block; width: 100%; box-sizing: border-box; }
+  .nvt-tabela tr.nvt-linha { position: relative; padding: 12px 52px 12px 14px; border-bottom: 1px solid #eef0eb; }
+  .nvt-tabela tbody tr.nvt-linha:last-child { border-bottom: 0; }
+  .nvt-tabela td { padding: 0; border: 0; }
+  .nvt-tabela td.nvt-col-novidade { min-width: 0; margin-bottom: 8px; }
+  .nvt-tabela td.nvt-col-tipo, .nvt-tabela td.nvt-col-situacao, .nvt-tabela td.nvt-col-data { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0 8px 4px 0; vertical-align: middle; }
+  .nvt-tabela td.nvt-col-data { font-size: 12px; color: #55605a; }
+  .nvt-tabela td.nvt-col-data .nvt-ha { display: inline; margin: 0; }
+  .nvt-tabela td.nvt-col-acoes { position: absolute; top: 8px; right: 8px; width: auto; }
+  .nvt-resumo { -webkit-line-clamp: 2; }
+}

@@ -2,21 +2,22 @@
 
 Decisão de 14/12: as Notificações falam só do Visor (tela nova, botão novo, mudança no jeito de
 usar), cada uma com o passo a passo e a foto. Os alertas das aplicações (credencial, banco,
-alarmes) chegam pelo grupo da equipe no Telegram, cujo link fica embaixo da lista; o cálculo deles
+alarmes) chegam pelo grupo da equipe no Telegram, explicado embaixo da lista; o cálculo deles
 mora em painel/alertas.py, para o conector de IA.
 
-Duas páginas, como Acessos e mudanças (14/12): a tela Notificações mostra as 8 novidades mais novas e,
-no fim da lista, "Ver todas as novidades", que abre a página Todas as novidades (/notificacoes/todas).
-Ela abre no mês atual, com os filtros MÊS (um mês ou todos) e TIPO no topo; no cartão da lista, a
-busca, que não depende de acento nem de maiúscula. As abas Não lidas, Lidas e Salvas contam o que
-os filtros deixam ver; o sino do menu conta todas as não lidas. As duas páginas usam os mesmos ids
-e callbacks: o campo `modo` da escolha diz qual é ("ultimas" ou vazio), e na tela das últimas a busca
-e os filtros existem escondidos.
+Três lugares, como pediu o Ícaro (14/12, no modelo da tela Atendimentos da MarIA):
+- o sino do menu abre as 5 últimas e, no fim, "Ver todas" (componentes/menu.py; a lista vem de
+  `contar_no_menu`, no fim deste arquivo);
+- a tela Notificações (/notificacoes) mostra as 8 mais novas, a novidade aberta ao lado (foto e passo
+  a passo) e, no fim da lista, "Ver todas as novidades". É onde abre a novidade escolhida no sino ou
+  na tabela (`?n=<chave>`), mesmo uma antiga;
+- a página Todas as novidades (/notificacoes/todas) é a tabela completa: a busca e o filtro de mês em
+  cima, situação e tipo à esquerda com as contagens, colunas que ordenam e as ações de cada linha.
+  Usa ids e callbacks próprios (nvt-*); só o salvar e o marcar (`anotar`) são os mesmos.
 
 Lido e salvo ficam guardados por pessoa e valem em qualquer computador (painel/notificacoes.py).
-Só o clique numa novidade a marca como lida: trocar de aba ou de filtro não marca nada. A novidade
-que aparece sem clique (a primeira da lista) tem o botão "Marcar como lida".
-O endereço antigo, /alertas, abre esta tela.
+Só abrir uma novidade a marca como lida; filtrar e ordenar não marcam nada.
+O endereço antigo, /alertas, abre a tela Notificações.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from painel import notificacoes
 from painel.componentes.blocos import aria, icone
 from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
-from painel.novidades import MESES, NOVIDADES, TIPOS, Novidade
+from painel.novidades import MESES, NOVIDADES, Novidade
 
 dash.register_page(
     __name__,
@@ -46,28 +47,18 @@ dash.register_page(
     redirect_from=["/alertas"],
 )
 
-CLIQUE = "notif-clique"  # aba, novidade aberta, filtros
-NOTA = "notif-nota"  # salvar, lida, não lida e todas lidas
+CLIQUE = "notif-clique"  # a novidade aberta na tela Notificações
+NOTA = "notif-nota"  # salvar, lida, não lida e todas lidas, nas duas páginas
 VERSAO = "notificacoes-versao"  # no menu: muda a cada marca, e o sino conta de novo
 # A tela avisa o sino por um id com padrão: fora desta tela ele não existe, e o ALL do sino aceita a falta.
 LIDO = {"tipo": "notif-lido", "k": "tela"}
-BUSCA = "notif-busca"
-ID_DO_MES, ID_DO_TIPO = "notif-mes", "notif-tipo"
 
-PERGUNTA = (
-    "Todas as novidades do Visor desde novembro: telas novas, botões novos e mudanças. "
-    "A página abre no mês atual; o filtro MÊS mostra os outros meses ou todos. Ao clicar numa novidade, ela fica como lida."
-)
 PERGUNTA_DAS_ULTIMAS = (
     "O que mudou no Visor: as últimas telas novas, botões novos e mudanças, cada uma com o passo a passo e a foto. "
-    "Ao clicar numa novidade, ela fica como lida. As mais antigas ficam em Ver todas as novidades."
+    "Ao clicar numa novidade, ela fica como lida. As outras ficam em Ver todas as novidades."
 )
-ULTIMAS = "ultimas"  # o modo da tela Notificações; vazio: a página Todas as novidades
 ULTIMAS_NA_TELA = 8  # como as 8 mudanças mais recentes de Acessos e mudanças
 TODAS_AS_NOVIDADES = "/notificacoes/todas"
-ABAS = (("naolidas", "Não lidas"), ("lidas", "Lidas"), ("salvas", "Salvas"))
-TODOS = "todos"
-TIPOS_DO_FILTRO = (("", "Todos os tipos"), ("tela", "Telas novas"), ("botao", "Botões novos"), ("mudanca", "Mudanças"))
 NOMES_DOS_MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 _MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 # A tela da aplicação (/gestao/<app>) não tem nome próprio no registro do Dash.
@@ -88,50 +79,9 @@ def nome_do_mes(chave: str) -> str:
     return f"{MESES[int(mes) - 1]} de {ano}"
 
 
-def meses_do_filtro(agora: date | None = None, todas: tuple[Novidade, ...] = NOVIDADES) -> list[str]:
-    """Os meses que têm novidade e o mês atual, mesmo vazio; o mais novo primeiro."""
-    return sorted({chave_do_mes(n.quando) for n in todas} | {chave_do_mes(agora or hoje())}, reverse=True)
-
-
-class Escolha(NamedTuple):
-    aba: str = ""  # vazio: Não lidas se houver alguma, senão Lidas
-    aberta: str | None = None  # só o clique numa novidade preenche
-    mes: str = ""  # vazio: o mês atual; "todos" ou "AAAA-MM"
-    tipo: str = ""  # vazio: todos; senão uma chave de TIPOS
-    modo: str = ""  # ULTIMAS: a tela Notificações (as 8 mais novas); vazio: a página Todas as novidades
-
-    def mes_escolhido(self, agora: date | None = None) -> str:
-        return self.mes or chave_do_mes(agora or hoje())
-
-
-def de(guardado: Any) -> Escolha:
-    if not isinstance(guardado, dict):
-        return Escolha()
-    aba, aberta, mes, tipo, modo = (guardado.get(k) for k in ("aba", "aberta", "mes", "tipo", "modo"))
-    return Escolha(
-        aba if aba in dict(ABAS) else "",
-        aberta if isinstance(aberta, str) and aberta else None,
-        mes if isinstance(mes, str) and (mes == TODOS or _MES.match(mes)) else "",
-        tipo if tipo in TIPOS else "",
-        ULTIMAS if modo == ULTIMAS else "",
-    )
-
-
-def proxima(guardado: Any, gatilho: Any) -> dict[str, Any]:
-    atual = de(guardado)
-    if isinstance(gatilho, dict):
-        o, v = gatilho.get("o"), str(gatilho.get("v", ""))
-        if o == "aba" and v in dict(ABAS):
-            atual = atual._replace(aba=v, aberta=None)
-        elif o == "abrir" and v:
-            atual = atual._replace(aberta=v)
-        elif o == "mes" and (v == TODOS or _MES.match(v)):
-            atual = atual._replace(mes=v, aberta=None)
-        elif o == "tipo" and (v in TIPOS or v == ""):
-            atual = atual._replace(tipo=v, aberta=None)
-        elif o == "limpar":
-            atual = atual._replace(mes="", tipo="", aberta=None)
-    return atual._asdict()
+def meses_do_filtro(todas: tuple[Novidade, ...] = NOVIDADES) -> list[str]:
+    """Os meses que têm novidade, o mais novo primeiro."""
+    return sorted({chave_do_mes(n.quando) for n in todas}, reverse=True)
 
 
 def _sem_acento(texto: str) -> str:
@@ -147,49 +97,12 @@ def bate_com_a_busca(n: Novidade, busca: str) -> bool:
     return all(p in texto for p in palavras)
 
 
-def filtradas(esc: Escolha, busca: str = "", agora: date | None = None, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Novidade]:
-    mes = esc.mes_escolhido(agora)
-    return [n for n in todas if (mes == TODOS or chave_do_mes(n.quando) == mes) and (not esc.tipo or n.tipo == esc.tipo) and bate_com_a_busca(n, busca)]
-
-
 def nao_lidas(marcas: Marcas, todas: tuple[Novidade, ...] | list[Novidade] = NOVIDADES) -> list[Novidade]:
     return [n for n in todas if n.chave not in marcas.lidos]
 
 
-def da_aba(n: Novidade, aba: str, marcas: Marcas) -> bool:
-    if aba == "naolidas":
-        return n.chave not in marcas.lidos
-    if aba == "salvas":
-        return n.chave in marcas.salvos
-    return n.chave in marcas.lidos
-
-
-def lista_e_aberta(
-    esc: Escolha, marcas: Marcas, busca: str = "", agora: date | None = None, todas: tuple[Novidade, ...] = NOVIDADES
-) -> tuple[list[Novidade], Novidade | None, str]:
-    """A lista da aba e a novidade aberta. A aberta pelo clique continua na aba Não lidas depois de
-    lida; os filtros de mês e tipo e a busca valem para ela também. Na tela das últimas, as 8 mais novas."""
-    if esc.modo == ULTIMAS:
-        ultimas = list(todas[:ULTIMAS_NA_TELA])
-        return ultimas, next((n for n in ultimas if n.chave == esc.aberta), ultimas[0] if ultimas else None), ""
-    base = filtradas(esc, busca, agora, todas)
-    aba = esc.aba or ("naolidas" if nao_lidas(marcas, base) else "lidas")
-    visiveis = [n for n in base if da_aba(n, aba, marcas) or n.chave == esc.aberta]
-    aberta = next((n for n in visiveis if n.chave == esc.aberta), visiveis[0] if visiveis else None)
-    return visiveis, aberta, aba
-
-
-def proxima_nao_lida(visiveis: list[Novidade], aberta: Novidade, marcas: Marcas) -> Novidade | None:
-    """A próxima não lida depois da aberta, na lista que está na tela; se acabar, volta ao começo."""
-    i = visiveis.index(aberta) if aberta in visiveis else -1
-    for n in visiveis[i + 1 :] + visiveis[: max(i, 0)]:
-        if n.chave not in marcas.lidos and n.chave != aberta.chave:
-            return n
-    return None
-
-
 def destino(n: Novidade, nomes: Callable[[str], str | None] | None = None) -> str | None:
-    """O texto do botão que leva à tela da novidade, ou nada quando ela é esta mesma tela."""
+    """O texto do botão que leva à tela da novidade, ou nada quando ela é a própria Notificações."""
     caminho = n.tela.split("?")[0]
     if caminho.startswith("/notificacoes"):
         return None
@@ -205,85 +118,66 @@ def _data(n: Novidade) -> str:
     return f"{n.quando.day} {NOMES_DOS_MESES[n.quando.month - 1]} {n.quando.year}"
 
 
+def ha_quanto(d: date, agora: date | None = None) -> str:
+    """Como a coluna de entrada da MarIA: "hoje", "ontem", "há 3 dias", "há 1 mês"."""
+    dias = ((agora or hoje()) - d).days
+    if dias <= 0:
+        return "hoje"
+    if dias == 1:
+        return "ontem"
+    if dias < 30:
+        return f"há {dias} dias"
+    if dias < 365:
+        meses = dias // 30
+        return "há 1 mês" if meses == 1 else f"há {meses} meses"
+    anos = dias // 365
+    return "há 1 ano" if anos == 1 else f"há {anos} anos"
+
+
 def _botao(tipo: str, o: str, v: str, filhos: Any, classe: str, k: str = "", **extra: Any) -> html.Button:
-    """`k` separa dois botões que fazem a mesma coisa na mesma tela (o item da lista e "Próxima não lida", o filtro de
-    mês e "Ver todos os meses"): com o id repetido, o Dash não dispara o clique de nenhum dos dois."""
+    """`k` separa dois botões que fazem a mesma coisa na mesma tela (o item da lista e "Próxima não lida", o
+    marcar do detalhe e o da tabela): com o id repetido, o Dash não dispara o clique de nenhum dos dois."""
     return html.Button(filhos, id={"tipo": tipo, "o": o, "v": v, "k": k}, n_clicks=0, type="button", className=classe, **extra)
 
 
-# ── Filtros do topo ──────────────────────────────────────────────────────────
+def _link_da_novidade(n: Novidade) -> str:
+    return f"/notificacoes?n={n.chave}"
 
 
-def rotulo_do_mes(esc: Escolha, agora: date | None = None) -> str:
-    mes = esc.mes_escolhido(agora)
-    return "Todos os meses" if mes == TODOS else nome_do_mes(mes)
+# ── A tela Notificações: as últimas e a aberta ──────────────────────────────
 
 
-def rotulo_do_tipo(esc: Escolha) -> str:
-    return dict(TIPOS_DO_FILTRO)[esc.tipo]
+class Escolha(NamedTuple):
+    aberta: str | None = None  # a novidade aberta; vazio: a primeira da lista
 
 
-def opcoes_do_mes(esc: Escolha, agora: date | None = None) -> list[Any]:
-    escolhido = esc.mes_escolhido(agora)
-    valores = [*meses_do_filtro(agora), TODOS]
-    botoes = [
-        _botao(
-            CLIQUE,
-            "mes",
-            v,
-            "Todos os meses" if v == TODOS else nome_do_mes(v),
-            "regua-atalho" + (" ativo" if v == escolhido else ""),
-            **aria(pressed="true" if v == escolhido else "false"),
-        )
-        for v in valores
-    ]
-    return [html.Div(botoes, className="regua-atalhos"), html.P("A tela abre sempre no mês atual.", className="regua-dica")]
+def de(guardado: Any) -> Escolha:
+    aberta = guardado.get("aberta") if isinstance(guardado, dict) else None
+    return Escolha(aberta if isinstance(aberta, str) and aberta else None)
 
 
-def opcoes_do_tipo(esc: Escolha) -> list[Any]:
-    botoes = [
-        _botao(CLIQUE, "tipo", v, nome, "regua-atalho" + (" ativo" if v == esc.tipo else ""), **aria(pressed="true" if v == esc.tipo else "false"))
-        for v, nome in TIPOS_DO_FILTRO
-    ]
-    return [html.Div(botoes, className="regua-atalhos")]
+def proxima(guardado: Any, gatilho: Any) -> dict[str, Any]:
+    atual = de(guardado)
+    if isinstance(gatilho, dict) and gatilho.get("o") == "abrir" and gatilho.get("v"):
+        atual = atual._replace(aberta=str(gatilho["v"]))
+    return atual._asdict()
 
 
-def _filtro(id_: str, simbolo: str, rotulo: str, miolo: list[Any], dica: str) -> html.Details:
-    return html.Details(
-        [
-            html.Summary([icone(simbolo), html.Span(rotulo, id=f"{id_}-rotulo"), icone("abaixo")], className="intervalo-botao regua-botao", title=dica),
-            html.Div(
-                html.Div(miolo, id=f"{id_}-miolo", className="regua-miolo nov-filtro-miolo"),
-                className="intervalo-painel regua-painel",
-                role="dialog",
-                **aria(label=dica),
-            ),
-        ],
-        id=f"{id_}-caixa",
-        className="regua-caixa nov-filtro-caixa",
-    )
+def lista_e_aberta(esc: Escolha, todas: tuple[Novidade, ...] = NOVIDADES) -> tuple[list[Novidade], Novidade | None]:
+    """As 8 mais novas e a aberta: a escolhida (no sino, na tabela ou na lista), mesmo que seja mais antiga;
+    sem escolha, a primeira da lista."""
+    ultimas = list(todas[:ULTIMAS_NA_TELA])
+    escolhida = next((n for n in todas if n.chave == esc.aberta), None)
+    return ultimas, escolhida or (ultimas[0] if ultimas else None)
 
 
-def filtros_do_topo(esc: Escolha, agora: date | None = None) -> html.Div:
-    return html.Div(
-        [
-            html.Div(
-                [
-                    html.P("MÊS", className="tela-filtro-rotulo"),
-                    _filtro(ID_DO_MES, "calendario", rotulo_do_mes(esc, agora), opcoes_do_mes(esc, agora), "Escolher o mês"),
-                ],
-                className="tela-filtro",
-            ),
-            html.Div(
-                [html.P("TIPO", className="tela-filtro-rotulo"), _filtro(ID_DO_TIPO, "camadas", rotulo_do_tipo(esc), opcoes_do_tipo(esc), "Escolher o tipo")],
-                className="tela-filtro",
-            ),
-        ],
-        className="nov-filtros-topo",
-    )
-
-
-# ── Lista e detalhe ──────────────────────────────────────────────────────────
+def proxima_nao_lida(visiveis: list[Novidade], aberta: Novidade, marcas: Marcas) -> Novidade | None:
+    """A próxima não lida depois da aberta, na lista que está na tela; se acabar, volta ao começo."""
+    i = visiveis.index(aberta) if aberta in visiveis else -1
+    for n in visiveis[i + 1 :] + visiveis[: max(i, 0)]:
+        if n.chave not in marcas.lidos and n.chave != aberta.chave:
+            return n
+    return None
 
 
 def _item(n: Novidade, aberta: bool, marcas: Marcas) -> html.Button:
@@ -374,36 +268,10 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None) -> l
     ]
 
 
-def _vazio_dos_filtros(esc: Escolha, busca: str, agora: date | None) -> list[Any]:
-    """Nada passou pelos filtros: diz o porquê e oferece o caminho de volta."""
-    mes = esc.mes_escolhido(agora)
-    em = "" if mes == TODOS else f" em {nome_do_mes(mes)}"
-    botoes: list[Any] = []
-    if busca.strip():
-        texto = f"Nenhuma novidade com “{busca.strip()}”{em}."
-        if mes != TODOS:
-            botoes.append(_botao(CLIQUE, "mes", TODOS, "Buscar em todos os meses", "nov-vazio-botao", k="vazio"))
-        botoes.append(_botao(CLIQUE, "limpar", "tudo", "Limpar busca e filtros", "nov-vazio-botao", k="vazio"))
-    elif esc.tipo:
-        texto = f"Nenhuma novidade do tipo {TIPOS[esc.tipo].lower()}{em}."
-        if mes != TODOS:
-            botoes.append(_botao(CLIQUE, "mes", TODOS, "Ver todos os meses", "nov-vazio-botao", k="vazio"))
-        botoes.append(_botao(CLIQUE, "limpar", "tudo", "Limpar busca e filtros", "nov-vazio-botao", k="vazio"))
-    else:
-        texto = f"Nenhuma novidade{em} ainda."
-        botoes.append(_botao(CLIQUE, "mes", TODOS, "Ver todos os meses", "nov-vazio-botao", k="vazio"))
-    return [html.P(texto, className="alr-nenhum texto-vazio"), html.Div(botoes, className="nov-vazio-botoes")]
-
-
-def _classe_do_par(esc: Escolha, aberta: Novidade | None) -> str:
-    # No celular a lista e o detalhe ficam um embaixo do outro: a novidade aberta pelo clique vem antes da lista.
-    return "quadro alr-solto alr-par nov-par" + (" com-aberta" if esc.aberta and aberta is not None and aberta.chave == esc.aberta else "")
-
-
-def montar_ultimas(esc: Escolha, marcas: Marcas) -> tuple[list[Any], list[Any], str]:
-    """A tela Notificações: as 8 mais novas, sem abas nem filtros, e no fim o link para Todas as novidades,
-    como "Todas as mudanças" em Acessos e mudanças."""
-    visiveis, aberta, _ = lista_e_aberta(esc, marcas)
+def montar(esc: Escolha, marcas: Marcas) -> tuple[list[Any], list[Any], str]:
+    """A lista das últimas (com "Ver todas as novidades" no fim, como "Todas as mudanças" em Acessos e mudanças),
+    o detalhe da aberta e a classe do par lista e detalhe."""
+    visiveis, aberta = lista_e_aberta(esc)
     itens: list[Any] = [html.Div([html.H2("Últimas novidades"), html.Span(resumo_do_sino(marcas), className="gov-sub")], className="nov-ultimas-topo")]
     if nao_lidas(marcas):
         itens.append(_botao(NOTA, "todaslidas", "todas", "Marcar todas como lidas", "alr-todas-lidas"))
@@ -416,7 +284,7 @@ def montar_ultimas(esc: Escolha, marcas: Marcas) -> tuple[list[Any], list[Any], 
                 ["Ver todas as novidades", icone("seguir")],
                 href=TODAS_AS_NOVIDADES,
                 className="ver-historico nov-ver-todas",
-                title="Todas as novidades, com filtro de mês e de tipo, busca e as abas",
+                title="A tabela com todas as novidades, com busca e filtros",
             ),
             className="nov-ver-todas-linha",
         )
@@ -426,54 +294,9 @@ def montar_ultimas(esc: Escolha, marcas: Marcas) -> tuple[list[Any], list[Any], 
         if aberta is not None
         else [html.P("Ainda não há novidades.", className="texto-vazio")]
     )
-    return itens, detalhe, _classe_do_par(esc, aberta)
-
-
-def montar(esc: Escolha, marcas: Marcas, busca: str = "", agora: date | None = None) -> tuple[list[Any], list[Any], str]:
-    """A parte da lista que muda (abas e itens), o detalhe e a classe do par lista e detalhe."""
-    if esc.modo == ULTIMAS:
-        return montar_ultimas(esc, marcas)
-    base = filtradas(esc, busca, agora)
-    visiveis, aberta, aba = lista_e_aberta(esc, marcas, busca, agora)
-    contas = {chave: sum(da_aba(n, chave, marcas) for n in base) for chave, _ in ABAS}
-    abas = html.Div(
-        [
-            _botao(
-                CLIQUE,
-                "aba",
-                chave,
-                f"{nome} {contas[chave]}",
-                "alr-aba" + (" ativa" if chave == aba else ""),
-                role="tab",
-                **aria(selected="true" if chave == aba else "false"),
-            )
-            for chave, nome in ABAS
-        ],
-        className="alr-abas",
-        role="tablist",
-        **aria(label="Novidades"),
-    )
-    itens: list[Any] = []
-    if nao_lidas(marcas):
-        itens.append(_botao(NOTA, "todaslidas", "todas", "Marcar todas como lidas", "alr-todas-lidas"))
-    if not base:
-        itens.extend(_vazio_dos_filtros(esc, busca, agora))
-    elif not visiveis:
-        vazio = {"naolidas": "Tudo lido.", "lidas": "Nenhuma novidade lida ainda.", "salvas": "Nenhuma novidade salva. Abra uma e use ☆ para salvar."}
-        itens.append(html.P(vazio.get(aba, "Ainda não há novidades."), className="alr-nenhum texto-vazio"))
-    # Separada por mês (14/12): o que entrou no Visor em cada mês, útil em "Todos os meses".
-    mes = ""
-    for n in visiveis:
-        if n.mes != mes:
-            mes = n.mes
-            itens.append(html.H3(mes, className="nov-mes"))
-        itens.append(_item(n, n is aberta, marcas))
-    detalhe = (
-        _detalhe(aberta, marcas, proxima_nao_lida(visiveis, aberta, marcas))
-        if aberta is not None
-        else [html.P("Escolha uma novidade na lista.", className="texto-vazio")]
-    )
-    return [abas, *itens], detalhe, _classe_do_par(esc, aberta)
+    # No celular a lista e o detalhe ficam um embaixo do outro: a novidade aberta pelo clique vem antes da lista.
+    classe = "quadro alr-solto alr-par nov-par" + (" com-aberta" if esc.aberta and aberta is not None and aberta.chave == esc.aberta else "")
+    return itens, detalhe, classe
 
 
 # ── O grupo do Telegram ──────────────────────────────────────────────────────
@@ -548,150 +371,100 @@ def _marcas(fresco: bool = False) -> Marcas:
     return notificacoes.guarda().marcas(notificacoes.quem(), fresco=fresco)
 
 
-def abrir_pelo_endereco(n: str | None, mostradas: tuple[Novidade, ...] = NOVIDADES) -> tuple[Escolha, bool]:
-    """`/notificacoes?n=<chave>` (a lista do sino, 14/12): abre a novidade no mês dela e a marca como lida.
-    Só vale para as que a página mostra (`mostradas`). Devolve a escolha e se marcou algo agora."""
-    novidade = next((x for x in mostradas if x.chave == n), None)
+def abrir_pelo_endereco(n: str | None) -> tuple[Escolha, bool]:
+    """`/notificacoes?n=<chave>` (o sino e a tabela, 14/12): abre a novidade, mesmo antiga, e a marca como lida.
+    Devolve a escolha e se marcou algo agora."""
+    novidade = next((x for x in NOVIDADES if x.chave == n), None)
     if novidade is None:
         return Escolha(), False
     pessoa, g = notificacoes.quem(), notificacoes.guarda()
     marcou = novidade.chave not in g.marcas(pessoa, fresco=True).lidos
     if marcou:
         notificacoes.marcar_lidos(g, pessoa, [novidade.chave], [x.chave for x in NOVIDADES])
-    return Escolha(aberta=novidade.chave, mes=chave_do_mes(novidade.quando)), marcou
+    return Escolha(aberta=novidade.chave), marcou
 
 
-def corpo(guardado: Any, marcas: Marcas | None = None, busca: str = "", agora: date | None = None) -> list[Any]:
-    """O par lista e detalhe (com a busca, que não é redesenhada) e, na tela das últimas, o quadro do Telegram.
-    Nas últimas a busca existe escondida: o callback da lista lê o campo nas duas páginas."""
-    esc = de(guardado)
-    ultimas = esc.modo == ULTIMAS
-    lista, detalhe, classe = montar(esc, marcas or Marcas(), busca, agora)
-    campo = html.Label(
-        [
-            icone("busca"),
-            html.Span("Buscar nas novidades", className="visualmente-oculto"),
-            dcc.Input(
-                id=BUSCA,
-                type="search",
-                value=busca,
-                placeholder="Buscar nas novidades",
-                debounce=0.3,
-                autoComplete="off",
-                className="nov-busca-campo",
-            ),
-        ],
-        className="nov-busca",
-        hidden=ultimas,
-    )
+def corpo(guardado: Any, marcas: Marcas | None = None) -> list[Any]:
+    """O par lista e detalhe e o quadro do Telegram."""
+    lista, detalhe, classe = montar(de(guardado), marcas or Marcas())
     return [
         html.Section(
             [
-                html.Div([campo, html.Div(lista, id="notif-lista", className="nov-lista-miolo")], className="alr-lista"),
+                html.Div(html.Div(lista, id="notif-lista", className="nov-lista-miolo"), className="alr-lista"),
                 html.Article(detalhe, id="notif-detalhe", className="alr-detalhe", **aria(label="Detalhe da novidade")),
             ],
             id="notif-par",
             className=classe,
         ),
-        _telegram() if ultimas else None,
+        _telegram(),
     ]
 
 
 def layout(n: str | None = None, **_: str) -> html.Div:
     """A tela Notificações: as 8 mais novas e "Ver todas as novidades" no fim da lista."""
-    esc, marcou = abrir_pelo_endereco(n, NOVIDADES[:ULTIMAS_NA_TELA])
-    return montar_pagina(esc._replace(modo=ULTIMAS), marcou)
-
-
-def layout_todas(n: str | None = None, **_: str) -> html.Div:
-    """A página Todas as novidades: MÊS, TIPO, busca e abas, com a volta para as Notificações no alto."""
     esc, marcou = abrir_pelo_endereco(n)
-    return montar_pagina(esc, marcou)
-
-
-def montar_pagina(esc: Escolha, marcou: bool) -> html.Div:
-    ultimas = esc.modo == ULTIMAS
-    nome = "Novidades do Visor" if ultimas else "Todas as novidades"
     return html.Div(
         [
-            # Como Todas as mudanças: a volta para a tela de cima.
-            None if ultimas else dcc.Link([icone("voltar"), "Novidades do Visor"], href="/notificacoes", className="hpub-voltar"),
-            # Como Custos: o sobretítulo e o nome à esquerda, os filtros à direita (nas últimas, escondidos).
             html.Header(
-                [
-                    html.Div(
-                        html.Div([html.P("VISOR · O QUE MUDOU", className="app-sobretitulo"), html.H1(nome, className="tela-nome")]),
-                        className="app-titulo",
-                    ),
-                    html.Div(filtros_do_topo(esc), hidden=True) if ultimas else filtros_do_topo(esc),
-                ],
+                html.Div(
+                    html.Div([html.P("VISOR · O QUE MUDOU", className="app-sobretitulo"), html.H1("Novidades do Visor", className="tela-nome")]),
+                    className="app-titulo",
+                ),
                 className="tela-cabecalho app-cabecalho",
             ),
-            html.P(PERGUNTA_DAS_ULTIMAS if ultimas else PERGUNTA, className="tela-pergunta"),
+            html.P(PERGUNTA_DAS_ULTIMAS, className="tela-pergunta"),
             dcc.Store(id="notif-escolha", data=esc._asdict()),
             dcc.Store(id="notif-marcou", data=0),  # muda a cada salvar, lida, não lida ou todas lidas
             # Muda quando o clique marca uma novidade como lida; aberta pelo sino, já nasce marcada, e o sino conta de novo.
             dcc.Store(id=LIDO, data=time.time() if marcou else 0),
             html.Div(corpo(esc._asdict(), _marcas()), id="notif-corpo", className="tela-corpo flx-corpo alr-corpo"),
         ],
-        className="tela tela-larga tela-porapp alr-tela nov-tela" + (" nov-ultimas" if ultimas else " nov-todas"),
+        className="tela tela-larga tela-porapp alr-tela nov-tela nov-ultimas",
     )
-
-
-dash.register_page(
-    "painel.pages.notificacoes_todas",
-    path=TODAS_AS_NOVIDADES,
-    name="Todas as novidades",
-    title="Todas as novidades · Visor Maria",
-    layout=layout_todas,
-)
 
 
 @callback(
     Output("notif-lista", "children"),
     Output("notif-detalhe", "children"),
     Output("notif-par", "className"),
-    Output(f"{ID_DO_MES}-rotulo", "children"),
-    Output(f"{ID_DO_MES}-miolo", "children"),
-    Output(f"{ID_DO_TIPO}-rotulo", "children"),
-    Output(f"{ID_DO_TIPO}-miolo", "children"),
     Output(LIDO, "data"),
     Input("notif-escolha", "data"),
     Input("notif-marcou", "data"),
-    Input(BUSCA, "value"),
     prevent_initial_call=True,
 )
-def atualizar(guardado: Any, _marcou: Any, busca: Any = "") -> tuple[Any, ...]:
+def atualizar(guardado: Any, _marcou: Any) -> tuple[Any, ...]:
     pessoa, g = notificacoes.quem(), notificacoes.guarda()
-    esc, texto = de(guardado), busca if isinstance(busca, str) else ""
+    esc = de(guardado)
     lido: Any = dash.no_update
     # Fresco: a marca pode ter sido gravada pelo outro processo da produção (painel/notificacoes.py).
     g.marcas(pessoa, fresco=True)
-    # Só o clique numa novidade marca como lida; aba, filtro e busca não marcam nada.
+    # Só o clique numa novidade a marca como lida.
     if dash.ctx.triggered_id == "notif-escolha" and esc.aberta:
-        aberta = lista_e_aberta(esc, g.marcas(pessoa), texto)[1]
+        aberta = lista_e_aberta(esc)[1]
         if aberta is not None and aberta.chave == esc.aberta and aberta.chave not in g.marcas(pessoa).lidos:
             notificacoes.marcar_lidos(g, pessoa, [aberta.chave], [n.chave for n in NOVIDADES])
             lido = time.time()
-    lista, detalhe, classe = montar(esc, g.marcas(pessoa), texto)
-    return lista, detalhe, classe, rotulo_do_mes(esc), opcoes_do_mes(esc), rotulo_do_tipo(esc), opcoes_do_tipo(esc), lido
+    lista, detalhe, classe = montar(esc, g.marcas(pessoa))
+    return lista, detalhe, classe, lido
+
+
+def _clicou() -> dict[str, Any]:
+    """O id do botão clicado. Um botão que acabou de nascer na tela redesenhada também dispara, sem clique."""
+    gatilho = dash.ctx.triggered_id
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    return dict(gatilho)
 
 
 @callback(
     Output("notif-escolha", "data"),
-    Output(BUSCA, "value"),
     Input({"tipo": CLIQUE, "o": ALL, "v": ALL, "k": ALL}, "n_clicks"),
     State("notif-escolha", "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], guardado: Any) -> tuple[Any, Any]:
-    gatilho = dash.ctx.triggered_id
-    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
-    # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
-    if not isinstance(gatilho, dict) or not valor:
-        raise PreventUpdate
-    # "Limpar busca e filtros" também esvazia a busca.
-    return proxima(guardado, gatilho), "" if gatilho.get("o") == "limpar" else dash.no_update
+def escolher(_cliques: list[Any], guardado: Any) -> dict[str, Any]:
+    return proxima(guardado, _clicou())
 
 
 def aplicar_nota(o: str, v: str) -> None:
@@ -714,45 +487,394 @@ def aplicar_nota(o: str, v: str) -> None:
     prevent_initial_call=True,
 )
 def anotar(_cliques: list[Any]) -> tuple[float, float]:
-    """Salvar, marcar como lida ou não lida e marcar todas como lidas: grava por pessoa, e o sino conta de novo."""
-    gatilho = dash.ctx.triggered_id
-    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
-    if not isinstance(gatilho, dict) or not valor:
-        raise PreventUpdate
+    """Salvar, marcar como lida ou não lida e marcar todas como lidas, na tela e na tabela: grava por pessoa, e o
+    sino conta de novo."""
+    gatilho = _clicou()
     aplicar_nota(str(gatilho.get("o")), str(gatilho.get("v", "")))
     agora = time.time()
     return agora, agora
 
 
-# Fecha os quadros de MÊS e TIPO depois da escolha, e com clique fora ou Esc (o <details> é do navegador).
+# ── A página Todas as novidades: a tabela completa ──────────────────────────
+# Como a tela Atendimentos da MarIA (referência do Ícaro, 14/12): a busca e o filtro de mês em cima; à esquerda,
+# situação e tipo com as contagens; a tabela com colunas que ordenam e, em cada linha, o menu ⋯ das ações.
+
+CLIQUE_DA_TABELA = "nvt-clique"
+BUSCA = "nvt-busca"
+ID_DO_MES = "nvt-mes"
+SITUACOES = (("", "Todas"), ("naolidas", "Não lidas"), ("lidas", "Lidas"), ("salvas", "Salvas"))
+TIPOS_DO_FILTRO = (("", "Todos os tipos"), ("tela", "Telas novas"), ("botao", "Botões novos"), ("mudanca", "Mudanças"))
+ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc"}  # o primeiro clique numa coluna
+ORDENS = ("data-desc", "data-asc", "titulo-asc", "titulo-desc")
+COLUNAS = 5
+
+
+class Filtro(NamedTuple):
+    situacao: str = ""  # vazio: todas
+    tipo: str = ""  # vazio: todos
+    mes: str = ""  # vazio: todos os meses (a tabela completa); senão "AAAA-MM"
+    ordem: str = "data-desc"
+
+
+def de_filtro(guardado: Any) -> Filtro:
+    if not isinstance(guardado, dict):
+        return Filtro()
+    situacao, tipo, mes, ordem = (guardado.get(k) for k in ("situacao", "tipo", "mes", "ordem"))
+    return Filtro(
+        situacao if situacao in dict(SITUACOES) else "",
+        tipo if tipo in dict(TIPOS_DO_FILTRO) else "",
+        mes if isinstance(mes, str) and _MES.match(mes) else "",
+        ordem if ordem in ORDENS else "data-desc",
+    )
+
+
+def proximo_filtro(guardado: Any, gatilho: Any) -> dict[str, Any]:
+    f = de_filtro(guardado)
+    if isinstance(gatilho, dict):
+        o, v = gatilho.get("o"), str(gatilho.get("v", ""))
+        if o == "situacao" and v in dict(SITUACOES):
+            f = f._replace(situacao=v)
+        elif o == "tipo" and v in dict(TIPOS_DO_FILTRO):
+            f = f._replace(tipo=v)
+        elif o == "mes" and (v == "" or _MES.match(v)):
+            f = f._replace(mes=v)
+        elif o == "ordem" and v in ORDEM_PADRAO:
+            campo, sentido = f.ordem.split("-")
+            f = f._replace(ordem=f"{v}-{'asc' if sentido == 'desc' else 'desc'}" if campo == v else ORDEM_PADRAO[v])
+        elif o == "limpar":
+            f = Filtro(ordem=f.ordem)
+    return f._asdict()
+
+
+def da_situacao(n: Novidade, situacao: str, marcas: Marcas) -> bool:
+    if situacao == "naolidas":
+        return n.chave not in marcas.lidos
+    if situacao == "lidas":
+        return n.chave in marcas.lidos
+    if situacao == "salvas":
+        return n.chave in marcas.salvos
+    return True
+
+
+def _do_mes_e_da_busca(f: Filtro, busca: str, todas: tuple[Novidade, ...]) -> list[Novidade]:
+    return [n for n in todas if (not f.mes or chave_do_mes(n.quando) == f.mes) and bate_com_a_busca(n, busca)]
+
+
+def linhas_da_tabela(f: Filtro, marcas: Marcas, busca: str = "", todas: tuple[Novidade, ...] = NOVIDADES) -> list[Novidade]:
+    linhas = [n for n in _do_mes_e_da_busca(f, busca, todas) if (not f.tipo or n.tipo == f.tipo) and da_situacao(n, f.situacao, marcas)]
+    campo, sentido = f.ordem.split("-")
+    # A lista já vem da mais nova para a mais antiga: a ordenação estável mantém a ordem dentro do mesmo dia.
+    if campo == "titulo":
+        linhas.sort(key=lambda n: _sem_acento(n.titulo), reverse=sentido == "desc")
+    else:
+        linhas.sort(key=lambda n: n.quando, reverse=sentido == "desc")
+    return linhas
+
+
+def contagens(f: Filtro, marcas: Marcas, busca: str = "", todas: tuple[Novidade, ...] = NOVIDADES) -> tuple[dict[str, int], dict[str, int]]:
+    """Quantas há em cada situação (dentro do tipo escolhido) e em cada tipo (dentro da situação escolhida),
+    sempre no mês e na busca: o número diz o que aparece ao clicar."""
+    base = _do_mes_e_da_busca(f, busca, todas)
+    do_tipo = [n for n in base if not f.tipo or n.tipo == f.tipo]
+    da_escolhida = [n for n in base if da_situacao(n, f.situacao, marcas)]
+    por_situacao = {v: sum(da_situacao(n, v, marcas) for n in do_tipo) for v, _ in SITUACOES}
+    por_tipo = {v: sum(1 for n in da_escolhida if not v or n.tipo == v) for v, _ in TIPOS_DO_FILTRO}
+    return por_situacao, por_tipo
+
+
+def rotulo_do_mes(f: Filtro) -> str:
+    return nome_do_mes(f.mes).capitalize() if f.mes else "Todos os meses"
+
+
+def opcoes_do_mes(f: Filtro, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Any]:
+    botoes = [
+        _botao(
+            CLIQUE_DA_TABELA,
+            "mes",
+            v,
+            nome_do_mes(v).capitalize() if v else "Todos os meses",
+            "regua-atalho" + (" ativo" if v == f.mes else ""),
+            **aria(pressed="true" if v == f.mes else "false"),
+        )
+        for v in ("", *meses_do_filtro(todas))
+    ]
+    return [html.Div(botoes, className="regua-atalhos")]
+
+
+def _filtro_do_mes(f: Filtro) -> html.Details:
+    return html.Details(
+        [
+            html.Summary(
+                [icone("calendario"), html.Span(rotulo_do_mes(f), id=f"{ID_DO_MES}-rotulo"), icone("abaixo")],
+                className="intervalo-botao regua-botao",
+                title="Filtrar por mês",
+            ),
+            html.Div(
+                html.Div(opcoes_do_mes(f), id=f"{ID_DO_MES}-miolo", className="regua-miolo nov-filtro-miolo"),
+                className="intervalo-painel regua-painel",
+                role="dialog",
+                **aria(label="Filtrar por mês"),
+            ),
+        ],
+        id=f"{ID_DO_MES}-caixa",
+        className="regua-caixa nov-filtro-caixa nvt-mes-caixa",
+    )
+
+
+def lado(f: Filtro, por_situacao: dict[str, int], por_tipo: dict[str, int]) -> list[Any]:
+    """À esquerda, como FLUXO e ETAPAS na MarIA: situação e tipo, cada um com quantas novidades tem."""
+
+    def item(o: str, v: str, nome: str, n: int, ativo: bool) -> html.Button:
+        return _botao(
+            CLIQUE_DA_TABELA,
+            o,
+            v,
+            [html.Span(nome, className="nvt-lado-nome"), html.Span(str(n), className="nvt-n")],
+            "nvt-lado-item" + (" ativo" if ativo else ""),
+            **aria(pressed="true" if ativo else "false"),
+        )
+
+    return [
+        html.P("SITUAÇÃO", className="nvt-lado-titulo"),
+        *[item("situacao", v, nome, por_situacao[v], v == f.situacao) for v, nome in SITUACOES],
+        html.P("TIPO", className="nvt-lado-titulo"),
+        *[item("tipo", v, nome, por_tipo[v], v == f.tipo) for v, nome in TIPOS_DO_FILTRO],
+    ]
+
+
+def _ordenar(rotulo: str, campo: str, f: Filtro) -> html.Button:
+    atual, sentido = f.ordem.split("-")
+    ativo = atual == campo
+    seta = ("↓" if sentido == "desc" else "↑") if ativo else "↕"
+    return _botao(
+        CLIQUE_DA_TABELA,
+        "ordem",
+        campo,
+        [rotulo, html.Span(seta, className="nvt-seta" + (" ativa" if ativo else ""), **aria(hidden="true"))],
+        "nvt-ordenar",
+        title=f"Ordenar por {rotulo.lower()}",
+    )
+
+
+def _ordem_aria(campo: str, f: Filtro) -> str:
+    atual, sentido = f.ordem.split("-")
+    return ("descending" if sentido == "desc" else "ascending") if atual == campo else "none"
+
+
+def cabeca(f: Filtro) -> html.Thead:
+    return html.Thead(
+        html.Tr(
+            [
+                html.Th(_ordenar("Novidade", "titulo", f), scope="col", **aria(sort=_ordem_aria("titulo", f))),
+                html.Th("Tipo", scope="col"),
+                html.Th("Situação", scope="col"),
+                html.Th(_ordenar("Data", "data", f), scope="col", **aria(sort=_ordem_aria("data", f))),
+                html.Th(html.Span("Ações", className="visualmente-oculto"), scope="col"),
+            ]
+        )
+    )
+
+
+def _acoes(n: Novidade, marcas: Marcas) -> html.Details:
+    """O menu ⋯ da linha: abrir, marcar como lida ou não lida, salvar e ir para a tela de que ela fala."""
+    lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+    ir = destino(n)
+    return html.Details(
+        [
+            html.Summary("⋯", className="nvt-acoes-botao", title="Ações", **aria(label=f"Ações: {n.titulo}")),
+            html.Div(
+                [
+                    dcc.Link("Abrir", href=_link_da_novidade(n), className="nvt-acao"),
+                    _botao(NOTA, "naolida" if lida else "lida", n.chave, "Marcar como não lida" if lida else "Marcar como lida", "nvt-acao", k="tabela"),
+                    _botao(NOTA, "salvar", n.chave, "Tirar dos salvos" if salva else "Salvar para ler depois", "nvt-acao", k="tabela"),
+                    dcc.Link(ir, href=n.tela, className="nvt-acao") if ir else None,
+                ],
+                className="nvt-acoes-painel",
+            ),
+        ],
+        className="nvt-acoes",
+    )
+
+
+def _linha(n: Novidade, marcas: Marcas, agora: date | None = None) -> html.Tr:
+    lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+    return html.Tr(
+        [
+            html.Td(
+                [
+                    html.Div(
+                        [
+                            html.Span(className="alr-item-ponto", title="Não lida") if not lida else None,
+                            dcc.Link(n.titulo, href=_link_da_novidade(n), className="nvt-titulo"),
+                        ],
+                        className="nvt-titulo-linha",
+                    ),
+                    html.Span(n.resumo, className="nvt-resumo"),
+                ],
+                className="nvt-col-novidade",
+            ),
+            html.Td(html.Span(n.nome_do_tipo, className=f"alr-chip nvt-tipo nvt-tipo-{n.tipo}"), className="nvt-col-tipo"),
+            html.Td(
+                html.Span(
+                    [
+                        html.Span("Lida" if lida else "Não lida", className="alr-chip " + ("alr-chip-cinza" if lida else "alr-chip-verde")),
+                        html.Span("★ Salva", className="alr-chip alr-chip-ouro") if salva else None,
+                    ],
+                    className="nvt-situacao",
+                ),
+                className="nvt-col-situacao",
+            ),
+            html.Td(
+                [html.Span(f"{n.quando.day:02d}/{n.quando.month:02d}/{n.quando.year}"), html.Span(ha_quanto(n.quando, agora), className="nvt-ha")],
+                className="nvt-col-data",
+            ),
+            html.Td(_acoes(n, marcas), className="nvt-col-acoes"),
+        ],
+        className="nvt-linha" + ("" if lida else " nao-lida"),
+    )
+
+
+def montar_tabela(f: Filtro, marcas: Marcas, busca: str = "", agora: date | None = None) -> list[Any]:
+    linhas = linhas_da_tabela(f, marcas, busca)
+    total = len(NOVIDADES)
+    conta = f"{total} novidades" if len(linhas) == total else f"{len(linhas)} de {total} novidades"
+    resumo = html.Div(
+        [
+            html.Span(conta, className="nvt-conta"),
+            _botao(NOTA, "todaslidas", "todas", "Marcar todas como lidas", "alr-todas-lidas", k="tabela") if nao_lidas(marcas) else None,
+        ],
+        className="nvt-resumo-linha",
+    )
+    vazia = html.Tr(
+        html.Td(
+            [
+                html.P("Nenhuma novidade com esses filtros.", className="texto-vazio"),
+                _botao(CLIQUE_DA_TABELA, "limpar", "tudo", "Limpar busca e filtros", "nov-vazio-botao"),
+            ],
+            colSpan=COLUNAS,
+        ),
+        className="nvt-vazio",
+    )
+    return [resumo, html.Table([cabeca(f), html.Tbody([_linha(n, marcas, agora) for n in linhas] or [vazia])], className="nvt-tabela")]
+
+
+def layout_todas(**_: str) -> html.Div:
+    """A página Todas as novidades: a tabela completa, com a volta para as Notificações no alto."""
+    f, marcas = Filtro(), _marcas()
+    por_situacao, por_tipo = contagens(f, marcas)
+    desde = nome_do_mes(min(chave_do_mes(n.quando) for n in NOVIDADES)) if NOVIDADES else ""
+    busca = html.Label(
+        [
+            icone("busca"),
+            html.Span("Buscar nas novidades", className="visualmente-oculto"),
+            dcc.Input(
+                id=BUSCA, type="search", value="", placeholder="Buscar por título ou palavra", debounce=0.3, autoComplete="off", className="nov-busca-campo"
+            ),
+        ],
+        className="nov-busca nvt-busca",
+    )
+    return html.Div(
+        [
+            # Como Todas as mudanças: a volta para a tela de cima.
+            dcc.Link([icone("voltar"), "Novidades do Visor"], href="/notificacoes", className="hpub-voltar"),
+            html.Header(
+                html.Div(
+                    html.Div([html.P("VISOR · O QUE MUDOU", className="app-sobretitulo"), html.H1("Todas as novidades", className="tela-nome")]),
+                    className="app-titulo",
+                ),
+                className="tela-cabecalho app-cabecalho",
+            ),
+            html.P(f"Lista de todas as novidades do Visor, desde {desde}." if desde else "Lista de todas as novidades do Visor.", className="tela-pergunta"),
+            dcc.Store(id="nvt-filtro", data=f._asdict()),
+            dcc.Store(id="notif-marcou", data=0),  # o mesmo do salvar e marcar da tela Notificações (`anotar`)
+            html.Div([busca, _filtro_do_mes(f)], className="nvt-barra"),
+            html.Div(
+                [
+                    html.Aside(lado(f, por_situacao, por_tipo), id="nvt-lado", className="nvt-lado", **aria(label="Filtrar por situação e tipo")),
+                    html.Section(montar_tabela(f, marcas), id="nvt-tabela", className="nvt-tabela-quadro"),
+                ],
+                className="nvt-corpo",
+            ),
+        ],
+        className="tela tela-larga nov-tela nvt-tela",
+    )
+
+
+dash.register_page(
+    "painel.pages.notificacoes_todas",
+    path=TODAS_AS_NOVIDADES,
+    name="Todas as novidades",
+    title="Todas as novidades · Visor Maria",
+    layout=layout_todas,
+)
+
+
+@callback(
+    Output("nvt-lado", "children"),
+    Output("nvt-tabela", "children"),
+    Output(f"{ID_DO_MES}-rotulo", "children"),
+    Output(f"{ID_DO_MES}-miolo", "children"),
+    Input("nvt-filtro", "data"),
+    Input("notif-marcou", "data"),
+    Input(BUSCA, "value"),
+    prevent_initial_call=True,
+)
+def atualizar_tabela(guardado: Any, _marcou: Any, busca: Any = "") -> tuple[Any, ...]:
+    f, texto = de_filtro(guardado), busca if isinstance(busca, str) else ""
+    # Fresco: a marca pode ter sido gravada pelo outro processo da produção (painel/notificacoes.py).
+    marcas = _marcas(fresco=True)
+    por_situacao, por_tipo = contagens(f, marcas, texto)
+    return lado(f, por_situacao, por_tipo), montar_tabela(f, marcas, texto), rotulo_do_mes(f), opcoes_do_mes(f)
+
+
+@callback(
+    Output("nvt-filtro", "data"),
+    Output(BUSCA, "value"),
+    Input({"tipo": CLIQUE_DA_TABELA, "o": ALL, "v": ALL, "k": ALL}, "n_clicks"),
+    State("nvt-filtro", "data"),
+    prevent_initial_call=True,
+)
+def escolher_na_tabela(_cliques: list[Any], guardado: Any) -> tuple[Any, Any]:
+    gatilho = _clicou()
+    # "Limpar busca e filtros" também esvazia a busca.
+    return proximo_filtro(guardado, gatilho), "" if gatilho.get("o") == "limpar" else dash.no_update
+
+
+# Fecha o filtro de mês e os menus ⋯ ao clicar fora, com o Esc, depois de uma escolha e depois de marcar ou
+# salvar; abrir um menu ⋯ fecha o outro (o <details> é do navegador).
 dash.clientside_callback(
     """
-    function (_escolha) {
-      var ids = ["notif-mes-caixa", "notif-tipo-caixa"];
-      if (!window.visorNovidades) {
-        window.visorNovidades = true;
+    function (_filtro, _marcou) {
+      function abertos() { return Array.prototype.slice.call(document.querySelectorAll("#nvt-mes-caixa[open], .nvt-acoes[open]")); }
+      if (!window.visorTabelaDeNovidades) {
+        window.visorTabelaDeNovidades = true;
         document.addEventListener("click", function (ev) {
-          ids.forEach(function (id) {
-            var caixa = document.getElementById(id);
-            if (caixa && caixa.open && !caixa.contains(ev.target)) caixa.removeAttribute("open");
+          var alvo = ev.target instanceof Element ? ev.target : null;
+          abertos().forEach(function (d) {
+            if (!alvo || !d.contains(alvo) || alvo.closest(".nvt-acoes-painel a")) d.removeAttribute("open");
           });
         });
         document.addEventListener("keydown", function (ev) {
           if (ev.key !== "Escape") return;
-          ids.forEach(function (id) {
-            var caixa = document.getElementById(id);
-            if (caixa && caixa.open) { caixa.removeAttribute("open"); var b = caixa.querySelector("summary"); if (b) b.focus(); }
-          });
+          abertos().forEach(function (d) { d.removeAttribute("open"); var s = d.querySelector("summary"); if (s) s.focus(); });
         });
+        document.addEventListener("toggle", function (ev) {
+          var d = ev.target;
+          if (!(d instanceof Element) || !d.classList.contains("nvt-acoes") || !d.open) return;
+          document.querySelectorAll(".nvt-acoes[open]").forEach(function (o) { if (o !== d) o.removeAttribute("open"); });
+        }, true);
       }
-      ids.forEach(function (id) { var caixa = document.getElementById(id); if (caixa) caixa.removeAttribute("open"); });
+      abertos().forEach(function (d) { d.removeAttribute("open"); });
       return window.dash_clientside.no_update;
     }
     """,
     Output(f"{ID_DO_MES}-caixa", "className"),
-    Input("notif-escolha", "data"),
+    Input("nvt-filtro", "data"),
+    Input("notif-marcou", "data"),
 )
 
+
+# ── O sino do menu ──────────────────────────────────────────────────────────
 
 ULTIMAS_NO_SINO = 5
 
@@ -775,7 +897,7 @@ def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> li
                         className="menu-sino-texto",
                     ),
                 ],
-                href=f"/notificacoes?n={n.chave}",
+                href=_link_da_novidade(n),
                 className="menu-sino-item" + ("" if lida else " nao-lida"),
                 title=n.titulo if lida else f"Não lida: {n.titulo}",
             )
