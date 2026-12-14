@@ -184,6 +184,7 @@ def registrar_a_tela(caminho: str | None) -> str | None:
 @callback(
     Output("topo-perfil-nome", "children"),
     Output("topo-perfil-email", "children"),
+    Output("topo-perfil-email", "title"),
     Output("topo-perfil-inicial", "children"),
     Output("topo-perfil-foto", "children"),
     Output("menu-app-usuario", "children"),
@@ -200,7 +201,8 @@ def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
         nome if isinstance(nome, str) else "",
         foto if isinstance(foto, str) else "",
     )
-    return quem, endereco, circulo, circulo_grande, lateral, endereco or lateral
+    # O e-mail fica numa linha só e, se não couber, aparece inteiro ao passar o mouse (title).
+    return quem, endereco, endereco, circulo, circulo_grande, lateral, endereco or lateral
 
 
 clientside_callback(

@@ -173,11 +173,23 @@ def _quadro_de_notificacoes(prefixo: str) -> html.Div:
     )
 
 
+PARTICULAS_DO_NOME = frozenset({"da", "das", "de", "do", "dos", "e"})
+
+
+def nome_sem_caixa_alta(nome: str) -> str:
+    """Conta Google com o nome todo em maiúsculas (ou todo em minúsculas) vira "Nicole Pereira Pessoa", com "da", "de",
+    "dos" e "e" em minúscula. Nome já escrito com maiúsculas e minúsculas fica como está."""
+    if not (nome.isupper() or nome.islower()):
+        return nome
+    palavras = nome.lower().split()
+    return " ".join(p if i and p in PARTICULAS_DO_NOME else p[:1].upper() + p[1:] for i, p in enumerate(palavras))
+
+
 def nome_de_quem_entrou(email: str, nome: str = "") -> str:
     """O nome e o sobrenome: o da conta Google; sem ele, os do e-mail de trabalho ("nicole.silva@" vira "Nicole Silva").
     Sem nome no e-mail, o próprio e-mail."""
     if nome:
-        return nome
+        return nome_sem_caixa_alta(nome)
     partes = [p for p in re.split(r"[._+-]", email.split("@")[0]) if p and not p.isdigit()]
     if len(partes) < 2:
         return email

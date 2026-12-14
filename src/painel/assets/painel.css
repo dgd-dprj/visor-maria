@@ -3811,11 +3811,12 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .topo-painel a.menu-sino-tela:hover { text-decoration: underline; }
 .topo-painel a.menu-sino-todas { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
 .topo-painel a.menu-sino-todas:hover { text-decoration: underline; }
-.topo-perfil-painel { width: 300px; }
+.topo-perfil-painel { width: 340px; }
 .topo-perfil-quem { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.topo-perfil-texto { min-width: 0; }
+.topo-perfil-texto { flex: 1; min-width: 0; }
 .topo-perfil-nome { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.topo-perfil-email { margin: 2px 0 0; font-size: 0.82rem; color: #55605a; overflow-wrap: anywhere; }
+/* 14/12: o e-mail numa linha só; se não couber, termina em reticências (o inteiro fica no title). */
+.topo-perfil-email { margin: 2px 0 0; font-size: 0.82rem; color: #55605a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topo-perfil-email:empty { display: none; }
 .topo-avatar-grande { width: 44px; height: 44px; flex: none; font-size: 18px; }
 .topo-avatar-grande .icone { width: 22px; height: 22px; }
