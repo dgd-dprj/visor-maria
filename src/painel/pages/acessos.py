@@ -15,13 +15,19 @@ segredo, parâmetro e login na conta (CloudTrail, nunca o valor) e as renovaçõ
 CloudTrail mostra feitas pelo papel do GitHub Actions.
 
 O que se clica (`Escolha`): um papel (na tabela ou na lista dos papéis) e uma aplicação (na tabela das
-mudanças). Clicar de novo, ou no x do filtro, tira. Trocar o mês tira a aplicação, como no desenho.
+mudanças). Clicar de novo, ou no x do filtro, tira. Trocar o período tira a aplicação, como no desenho.
+
+11/12: o calendário de dois meses e a régua de horas no lugar do calendário do mês, os mesmos das outras
+telas. A tela abre no mês corrente, como antes. O período vale para as recusas, as publicações e o que
+mudou; o horário, para o que tem hora (as publicações, o que mudou e a tabela das recusas). O que é o
+estado de agora (quem entrou hoje, quem tem acesso, como o Visor está, quem entrou e os papéis) não segue
+o período. O endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -32,9 +38,10 @@ import flask
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
-from painel import conector_ia, login
+from painel import conector_ia, login, periodo
+from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
-from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
+from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES, data_curta, data_e_hora_curta, dinheiro, hora_curta, lista, numero
 from painel.componentes.mudancas import Mudanca, mudancas_de
 from painel.dados import fontes, obter_fonte
@@ -50,13 +57,19 @@ from painel.dados.modelo import (
     MudancaNaConta,
     OrcamentoDoVisor,
     PublicacoesDoVisor,
+    RecusaDeQuem,
 )
 from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path="/acessos", name="Acessos e mudanças", order=13, title="Acessos e mudanças · Visor Maria")
 
-ID_DO_MES = "gov-mes"
-registrar_calendario(ID_DO_MES)
+# 11/12: o período e o horário, os mesmos das outras telas. A tela abre no mês corrente, como abria.
+TELA = "acessos"
+ID_DO_PERIODO = "gov-periodo"
+PADRAO = periodo.Escolha.MES
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+ID_DAS_HORAS = "gov-horas"
+regua.registrar(ID_DAS_HORAS)
 CLIQUE = "gov-clique"
 
 APRESENTACAO = "Quem entrou no Visor, quem tentou e não conseguiu, o que mudou nas aplicações e como o próprio Visor está · login do Visor, CloudTrail e GitHub"
@@ -79,8 +92,6 @@ MOTIVOS = {
     "sem_email_confirmado": ("email sem confirmação no Google", "email"),
     "sessao_expirada": ("sessão expirada", "sessao"),
 }
-DIAS_DAS_RECUSAS = 7
-DIAS_DAS_PUBLICACOES = 7
 MUDANCAS_NA_TABELA = 8
 RECUSAS_NA_TABELA = 30
 # O token do GitHub perto de vencer pede atenção.
@@ -116,7 +127,10 @@ def proxima(atual: Escolha, gatilho: Any) -> Escolha:
     if o == "app" and v in APLICACOES:
         return atual._replace(app=None if atual.app == v else v)
     if o == "tirar":
-        return atual._replace(**{v: None}) if v in Escolha._fields else Escolha()
+        if v in Escolha._fields:
+            return atual._replace(**{v: None})
+        # O x do período e o do horário não mexem no papel nem na aplicação (escolher cuida deles).
+        return Escolha() if v == "tudo" else atual
     return atual
 
 
@@ -142,13 +156,13 @@ def quem_ve() -> QuemVe:
 
 class Leituras(NamedTuple):
     agora: datetime
-    mes: date
+    p: periodo.Periodo
+    faixa: tuple[int, int] | None  # o horário da régua; None é o dia todo
     ve: QuemVe
     acessos: Leitura[list[AcessoNoDia]]
     com_quem: Leitura[AcessosComQuem] | None  # só para a administração
     pessoas: Leitura[int]
-    publicadas: Leitura[list[MudancaNaAplicacao]]
-    pedidos: Leitura[list[MudancaNaAplicacao]]
+    pedidos: Leitura[list[MudancaNaAplicacao]]  # os dias do período, de todos os meses que ele toca
     conta: Leitura[list[MudancaNaConta]]
     maquina: Leitura[MaquinaDoVisor]
     publicacoes: Leitura[PublicacoesDoVisor]
@@ -160,7 +174,6 @@ class Leituras(NamedTuple):
         leituras: list[Leitura[Any]] = [
             self.acessos,
             self.pessoas,
-            self.publicadas,
             self.pedidos,
             self.conta,
             self.maquina,
@@ -176,39 +189,58 @@ class Leituras(NamedTuple):
         return self.agora.astimezone(FUSO).date()
 
 
-def mes_de(texto: Any, agora: datetime) -> date:
-    """O mês do calendário ("2026-11"); sem ele, ou fora do formato, o mês corrente."""
-    hoje = agora.astimezone(FUSO).date()
-    if isinstance(texto, str):
-        try:
-            escolhido = date.fromisoformat(f"{texto[:7]}-01")
-        except ValueError:
-            escolhido = None
-        if escolhido is not None and escolhido <= hoje:
-            return escolhido
-    return hoje.replace(day=1)
+def meses_do_periodo(p: periodo.Periodo) -> list[date]:
+    """O dia 1 de cada mês que o período toca: as mudanças são lidas por mês, com o cache de cada um."""
+    meses, mes = [], p.primeiro_dia.replace(day=1)
+    while mes <= p.ultimo_dia:
+        meses.append(mes)
+        mes = (mes.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return meses
 
 
-def ler(mes: Any, ve: QuemVe) -> Leituras:
+def no_periodo(quando: datetime, p: periodo.Periodo) -> bool:
+    return p.primeiro_dia <= quando.astimezone(FUSO).date() <= p.ultimo_dia
+
+
+def nas_horas(quando: datetime, faixa: tuple[int, int] | None) -> bool:
+    """A faixa vale para todos os dias: das 14h às 16h é das 14h às 16h de cada dia, em Brasília."""
+    return faixa is None or faixa[0] <= quando.astimezone(FUSO).hour < faixa[1]
+
+
+def juntar[T](leituras: Sequence[Leitura[list[T]]], p: periodo.Periodo, quando: Callable[[T], datetime]) -> Leitura[list[T]]:
+    """As leituras de cada mês numa só, só com os dias do período, da mais nova para a mais velha. Um mês
+    que não respondeu faz a leitura toda não responder: a tela avisa, em vez de mostrar só uma parte."""
+    falha = next((x for x in leituras if x.estado is Estado.INDISPONIVEL), None)
+    if falha is not None:
+        return falha
+    valores = sorted((v for x in leituras for v in x.valor or [] if no_periodo(quando(v), p)), key=quando, reverse=True)
+    # A leitura mais antiga diz a hora: "lido às" nunca promete mais novidade do que tem.
+    return Leitura(valores or None, Estado.OK if valores else Estado.VAZIO, leituras[0].fonte, min(x.lido_em for x in leituras))
+
+
+def ler(escolhido: Any, ve: QuemVe, horas: Any = None) -> Leituras:
+    """`escolhido` é o valor do calendário (intervalo.valor); None é o padrão, o mês corrente."""
     agora = datetime.now(FUSO)
-    escolhido = mes_de(mes, agora)
+    p = intervalo.montar(escolhido, agora, PADRAO)
+    meses = meses_do_periodo(p)
     fonte = obter_fonte()
     pedidos: list[Future[Any]] = [
         ler_ja(fonte.acessos),
         ler_ja(fonte.pessoas_com_acesso),
-        ler_ja(fonte.mudancas_nas_aplicacoes),
-        ler_ja(partial(fonte.pedidos_do_mes, escolhido)),
-        ler_ja(partial(fonte.mudancas_na_conta, escolhido)),
         ler_ja(fonte.maquina_do_visor),
         ler_ja(fonte.publicacoes_do_visor),
         ler_ja(fonte.leituras_com_falha),
         ler_ja(fonte.orcamento_do_visor),
         ler_ja(fonte.custos_da_conta),
     ]
+    dos_pedidos = [ler_ja(partial(fonte.pedidos_do_mes, m)) for m in meses]
+    da_conta = [ler_ja(partial(fonte.mudancas_na_conta, m)) for m in meses]
     # Quem entrou, com o email, só é lido para a administração.
     com_quem = ler_ja(fonte.acessos_com_quem).result() if ve.administracao else None
-    acessos, pessoas, publicadas, do_mes, conta, maquina, publicacoes, falhas, orcamento, custos = (f.result() for f in pedidos)
-    return Leituras(agora, escolhido, ve, acessos, com_quem, pessoas, publicadas, do_mes, conta, maquina, publicacoes, falhas, orcamento, custos)
+    acessos, pessoas, maquina, publicacoes, falhas, orcamento, custos = (f.result() for f in pedidos)
+    do_periodo = juntar([f.result() for f in dos_pedidos], p, lambda m: m.quando)
+    conta = juntar([f.result() for f in da_conta], p, lambda m: m.quando)
+    return Leituras(agora, p, faixa_de_horas(horas), ve, acessos, com_quem, pessoas, do_periodo, conta, maquina, publicacoes, falhas, orcamento, custos)
 
 
 def _ok[T](leitura: Leitura[T] | None) -> T | None:
@@ -223,22 +255,40 @@ def _lida[T](leitura: Leitura[T] | None) -> bool:
 # ── As contas ────────────────────────────────────────────────────────────────
 
 
-def _desde(dados: Leituras, dias: int) -> date:
-    return dados.hoje - timedelta(days=dias - 1)
+def no_padrao(p: periodo.Periodo) -> bool:
+    """O mês corrente, o período com que a tela abre (também pelo atalho Este mês)."""
+    return p.escolha is PADRAO and p.primeiro_dia == p.agora.astimezone(FUSO).date().replace(day=1)
+
+
+def filtrada(dados: Leituras) -> bool:
+    return not no_padrao(dados.p) or dados.faixa is not None
+
+
+def antes_dos_logs(dados: Leituras) -> bool:
+    """O período começa antes do que o log do Visor guarda (30 dias): as recusas de antes não aparecem."""
+    return dados.p.primeiro_dia < fontes.primeiro_dia_nos_logs(dados.agora)
 
 
 def recusas_por_motivo(dados: Leituras) -> Counter[str] | None:
-    """As recusas dos últimos 7 dias, pela linha anônima: o motivo da recusa, ou a sessão expirada."""
+    """As recusas dos dias do período, pela linha anônima: o motivo da recusa, ou a sessão expirada. A linha
+    anônima conta por dia: o horário não vale aqui."""
     if not _lida(dados.acessos):
         return None
-    desde = _desde(dados, DIAS_DAS_RECUSAS)
     motivos: Counter[str] = Counter()
     for a in dados.acessos.valor or []:
-        if a.dia >= desde and a.evento == "entrada_recusada":
+        if not dados.p.primeiro_dia <= a.dia <= dados.p.ultimo_dia:
+            continue
+        if a.evento == "entrada_recusada":
             motivos[a.detalhe] += a.vezes
-        elif a.dia >= desde and a.evento == "sessao_expirada":
+        elif a.evento == "sessao_expirada":
             motivos["sessao_expirada"] += a.vezes
     return motivos
+
+
+def recusas_com_email(dados: Leituras) -> list[RecusaDeQuem]:
+    """As recusas com email (administração), no período e no horário."""
+    com_quem = _ok(dados.com_quem)
+    return [r for r in (com_quem.recusas if com_quem else ()) if no_periodo(r.quando, dados.p) and nas_horas(r.quando, dados.faixa)]
 
 
 def entraram_hoje(dados: Leituras) -> int | None:
@@ -259,15 +309,31 @@ def telas_abertas_hoje(dados: Leituras) -> int | None:
 
 
 def publicadas_na_maria(dados: Leituras) -> list[MudancaNaAplicacao] | None:
-    if not _lida(dados.publicadas):
+    """Os pedidos que entraram na main da Maria no período e no horário."""
+    if not _lida(dados.pedidos):
         return None
-    desde = _desde(dados, DIAS_DAS_PUBLICACOES)
-    return [m for m in dados.publicadas.valor or [] if m.aplicacao == "Maria" and m.quando.astimezone(FUSO).date() >= desde]
+    return [m for m in dados.pedidos.valor or [] if m.aplicacao == "Maria" and nas_horas(m.quando, dados.faixa)]
 
 
 def mudancas(dados: Leituras) -> list[Mudanca]:
-    """As do mês, das duas fontes, da mais nova para a mais velha (componentes/mudancas.py)."""
-    return mudancas_de(dados.pedidos, dados.conta)
+    """As do período e do horário, das duas fontes, da mais nova para a mais velha (componentes/mudancas.py)."""
+    return [m for m in mudancas_de(dados.pedidos, dados.conta) if nas_horas(m.quando, dados.faixa)]
+
+
+def por_hora(dados: Leituras) -> list[int]:
+    """Para as barras da régua: as mudanças e, para a administração, as recusas com email de cada hora, nos
+    dias do período (o dia todo)."""
+    horas = [0] * 24
+    quandos = [m.quando for m in mudancas_de(dados.pedidos, dados.conta)]
+    com_quem = _ok(dados.com_quem)
+    quandos += [r.quando for r in (com_quem.recusas if com_quem else ()) if no_periodo(r.quando, dados.p)]
+    for quando in quandos:
+        horas[quando.astimezone(FUSO).hour] += 1
+    return horas
+
+
+def nomes_da_regua(ve: QuemVe) -> tuple[str, str]:
+    return ("mudança ou recusa", "mudanças e recusas") if ve.administracao else ("mudança", "mudanças")
 
 
 class Pessoa(NamedTuple):
@@ -336,8 +402,14 @@ def _n(valor: int | None) -> html.Span:
 # ── O filtro da tela ─────────────────────────────────────────────────────────
 
 
-def _filtro(escolha: Escolha) -> html.Section:
+def _filtro(dados: Leituras, escolha: Escolha) -> html.Section:
+    """11/12: como nas outras telas, o período e o horário escolhidos no alto, com x, junto com o papel e a
+    aplicação; Limpar tira tudo; Copiar link manda a mesma vista."""
     tirar: list[tuple[str, str, str]] = []
+    if not no_padrao(dados.p):
+        tirar.append(("periodo", f"Período {periodo.curto(dados.p)}", "Tirar o filtro do período"))
+    if dados.faixa is not None:
+        tirar.append(("horas", f"Horário {regua.rotulo(dados.faixa)}", "Tirar o filtro do horário"))
     if escolha.papel:
         tirar.append(("papel", f"Papel: {NOME_DO_PAPEL[escolha.papel]}", "Tirar o filtro do papel"))
     if escolha.app:
@@ -354,11 +426,22 @@ def _filtro(escolha: Escolha) -> html.Section:
     ]
     if tirar:
         chips.append(html.Button("Limpar", id={"tipo": CLIQUE, "o": "tirar", "v": "tudo", "k": ""}, n_clicks=0, className="flx-limpar"))
-    dica = "Clique de novo no mesmo item, ou no x, para tirar." if tirar else "Clique num papel ou numa aplicação para filtrar a tela."
+    if filtrada(dados):
+        dica = "Período e horário valem para as recusas, as publicações e o que mudou; o resto é o estado de agora."
+    elif tirar:
+        dica = "Clique de novo no mesmo item, ou no x, para tirar."
+    else:
+        dica = "Escolha o período e o horário no alto, ou clique num papel ou numa aplicação."
     return html.Section(
-        [html.Span("FILTRO DA TELA", className="flx-filtro-rotulo"), *chips, html.Span(dica, className="flx-filtro-dica")],
+        [
+            html.Span("FILTRO DA TELA", className="flx-filtro-rotulo"),
+            html.Strong(periodo.curto(dados.p), className="flx-filtro-periodo") if no_padrao(dados.p) else None,
+            *chips,
+            html.Span(dica, className="flx-filtro-dica"),
+            html.Span(intervalo.botao_copiar(ID_DO_PERIODO), className="result-filtros-acoes"),
+        ],
         className="flx-filtro",
-        **aria(label="Filtro dos gráficos"),
+        **aria(label="Filtro da tela"),
     )
 
 
@@ -378,8 +461,9 @@ def _cartoes(dados: Leituras) -> html.Section:
     cartoes = [
         ("Entraram hoje", entraram_hoje(dados), None),
         ("Com acesso", _ok(dados.pessoas), None),
-        (f"Tentativas recusadas, {DIAS_DAS_RECUSAS} dias", None if recusas is None else sum(recusas.values()), None),
-        (f"Publicações em produção, {DIAS_DAS_PUBLICACOES} dias", None if maria is None else len(maria), sub_maria),
+        # A linha anônima conta por dia: com o horário, o cartão diz que é o dia todo.
+        ("Tentativas recusadas no período", None if recusas is None else sum(recusas.values()), "o dia todo" if dados.faixa else None),
+        ("Publicações em produção no período", None if maria is None else len(maria), sub_maria),
     ]
     return html.Section(
         [
@@ -515,6 +599,9 @@ def _quem_entrou(dados: Leituras, escolha: Escolha) -> html.Section:
         pecas.append(html.Span("Ninguém entrou desde que o registro com quem foi começou. Ele vale a partir das próximas entradas.", className="gov-vazio"))
     elif not linhas:
         pecas.append(html.Span("Ninguém com esse papel entrou.", className="gov-vazio"))
+    if filtrada(dados):
+        # O log junta as vezes de cada pessoa nos 30 dias: não dá para recortar pelo período sem inventar.
+        pecas.append(html.Span(f"Esta tabela não segue o período nem o horário: mostra os últimos {fontes.DIAS_DO_REGISTRO} dias.", className="gov-nota"))
     return _secao(dados, [leitura], pecas, "gov-quadro-quem", "Quem entrou")
 
 
@@ -538,12 +625,17 @@ def _so_administracao(dados: Leituras) -> html.Section:
 # ── O que mudou ──────────────────────────────────────────────────────────────
 
 
+def nome_do_periodo(p: periodo.Periodo, faixa: tuple[int, int] | None) -> str:
+    """ "dezembro de 2026", "7 dias · 05/12 a 11/12, das 14h às 16h"."""
+    texto = f"{MESES[p.primeiro_dia.month - 1]} de {p.primeiro_dia.year}" if p.escolha is periodo.Escolha.MES else periodo.curto(p)
+    return texto + (f", {escrever_faixa(faixa)}" if faixa else "")
+
+
 def resumo_das_mudancas(dados: Leituras) -> str:
     todas = mudancas(dados)
     quem = [q for q, _ in Counter(m.quem for m in todas).most_common()]
-    nome_do_mes = f"{MESES[dados.mes.month - 1]} de {dados.mes.year}"
     total = f"{numero(len(todas))} {'mudança' if len(todas) == 1 else 'mudanças'}"
-    return f"{nome_do_mes}: {total}" + (f", por {lista(quem)}" if quem else "") + " · nunca mostra valores de segredos"
+    return f"{nome_do_periodo(dados.p, dados.faixa)}: {total}" + (f", por {lista(quem)}" if quem else "") + " · nunca mostra valores de segredos"
 
 
 def _mudancas(dados: Leituras, escolha: Escolha) -> list[Any]:
@@ -567,16 +659,16 @@ def _mudancas(dados: Leituras, escolha: Escolha) -> list[Any]:
     cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Quando", "Aplicação", "O que mudou", "Quem fez", "Onde")]))
     pecas: list[Any] = [html.Div(html.Table([cabeca, html.Tbody(linhas)], className="gov-tabela gov-tabela-mudancas"), className="gov-rolagem")]
     if not filtradas:
-        vazio = "Nenhuma mudança dessa aplicação no mês." if todas else "Nenhuma mudança lida no mês."
+        vazio = "Nenhuma mudança dessa aplicação no período." if todas else "Nenhuma mudança lida no período."
         pecas.append(html.Span(vazio, className="gov-vazio"))
     falhas = [leitura for leitura in (dados.pedidos, dados.conta) if leitura.estado is Estado.INDISPONIVEL]
     pecas += [texto_de_falha(leitura) for leitura in falhas]
     if len(filtradas) > MUDANCAS_NA_TABELA:
-        nota = f"As {MUDANCAS_NA_TABELA} mais recentes do mês, de {numero(len(filtradas))}."
+        nota = f"As {MUDANCAS_NA_TABELA} mais recentes do período, de {numero(len(filtradas))}."
     else:
         nota = "Fontes: GitHub, CloudTrail e GitHub Actions."
     limite = dados.hoje - timedelta(days=fontes.DIAS_DO_CLOUDTRAIL)
-    if dados.mes <= limite:
+    if dados.p.primeiro_dia <= limite:
         nota += f" O CloudTrail guarda {fontes.DIAS_DO_CLOUDTRAIL} dias: o que mudou na conta antes de {limite:%d/%m} não aparece."
     pecas.append(html.Span(nota, className="gov-nota"))
     pecas.append(html.Footer(nota_de_fonte([dados.pedidos, dados.conta], dados.agora), className="quadro-pe"))
@@ -604,14 +696,22 @@ def _recusadas(dados: Leituras) -> html.Section:
         className="gov-contagens",
     )
     topo = html.Div([html.H2("Entradas recusadas"), chips], className="gov-quadro-topo")
+    # O log do Visor guarda 30 dias; a contagem por motivo é por dia, sem o horário.
+    limites: list[Any] = []
+    if antes_dos_logs(dados):
+        inicio = fontes.primeiro_dia_nos_logs(dados.agora)
+        limites.append(
+            html.Span(f"O log do Visor guarda {fontes.DIAS_DO_REGISTRO} dias: antes de {inicio:%d/%m}, as recusas não aparecem.", className="gov-nota")
+        )
+    if dados.faixa is not None:
+        limites.append(html.Span("A contagem por motivo é do dia todo: o log conta as recusas por dia.", className="gov-nota"))
     if not dados.ve.administracao:
         aviso = html.P("Os emails das entradas recusadas aparecem só para a administração.", className="gov-vazio")
-        return _secao(dados, [dados.acessos], [topo, aviso], "gov-quadro-recusadas", "Entradas recusadas")
+        return _secao(dados, [dados.acessos], [topo, aviso, *limites], "gov-quadro-recusadas", "Entradas recusadas")
     leitura = dados.com_quem
     if leitura is not None and leitura.estado is Estado.INDISPONIVEL:
-        return _secao(dados, [dados.acessos, leitura], [topo, texto_de_falha(leitura)], "gov-quadro-recusadas", "Entradas recusadas")
-    desde = _desde(dados, DIAS_DAS_RECUSAS)
-    recusas = [r for r in (leitura.valor.recusas if leitura is not None and leitura.valor else ()) if r.quando.astimezone(FUSO).date() >= desde]
+        return _secao(dados, [dados.acessos, leitura], [topo, texto_de_falha(leitura), *limites], "gov-quadro-recusadas", "Entradas recusadas")
+    recusas = recusas_com_email(dados)
     cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Email", "Dia", "Hora", "Por que foi recusada")]))
     corpo = html.Tbody(
         [
@@ -628,7 +728,8 @@ def _recusadas(dados: Leituras) -> html.Section:
     )
     pecas: list[Any] = [topo, html.Div(html.Table([cabeca, corpo], className="gov-tabela gov-tabela-recusadas"), className="gov-rolagem")]
     if not recusas:
-        pecas.append(html.Span(f"Nenhuma entrada recusada com email nos últimos {DIAS_DAS_RECUSAS} dias.", className="gov-vazio"))
+        pecas.append(html.Span("Nenhuma entrada recusada com email no período" + (" e no horário." if dados.faixa else "."), className="gov-vazio"))
+    pecas += limites
     pecas.append(
         html.Span(
             "O email inteiro aparece só aqui, para a administração. Serve para liberar quem é da equipe ou ver tentativas de fora.",
@@ -648,7 +749,7 @@ def acima(dados: Leituras, escolha: Escolha) -> list[Any]:
         par = html.Div([_quem_entrou(dados, escolha), _papeis(dados, escolha)], className="gov-par")
     else:
         par = _so_administracao(dados)
-    return [_cartoes(dados), _filtro(escolha), _monitor(dados), par]
+    return [_cartoes(dados), _filtro(dados, escolha), _monitor(dados), par]
 
 
 def _selo(ve: QuemVe) -> html.Span:
@@ -656,21 +757,41 @@ def _selo(ve: QuemVe) -> html.Span:
     return html.Span([icone("cadeado"), texto], className="gov-selo")
 
 
-def layout(**_: str) -> html.Div:
+def _topo(filtros: Any) -> html.Div:
+    """A trilha e, à direita, o período e o horário, como nas outras telas."""
+    seta = html.Span("›", **aria(hidden="true"))
+    trilha = html.P(["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Acessos e mudanças"], className="flx-trilha")
+    grupo = html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo")
+    return html.Div([trilha, html.Div(grupo, className="flx-filtros")], className="flx-topo")
+
+
+def texto_do_periodo(dados: Leituras) -> str:
+    """Embaixo do botão do calendário: "dezembro de 2026, hoje até 15:40, das 14h às 16h · horário de brasília"."""
+    return f"{periodo.descrever(dados.p)}{', ' + escrever_faixa(dados.faixa) if dados.faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}"
+
+
+def layout(
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """O endereço guarda o filtro, como nas outras telas: ?periodo=, ?de=&ate=, ?mes= (também os links antigos)
+    e ?horas=14-16."""
     ve = quem_ve()
-    dados = ler(None, ve)
+    agora = datetime.now(FUSO)
+    inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    dados = ler(inicial, ve, horas)
     escolha = Escolha()
-    partes: list[Any] = [
-        "Maria",
-        " ",
-        html.Span("›", **aria(hidden="true")),
-        " ",
-        "Técnica",
-        " ",
-        html.Span("›", **aria(hidden="true")),
-        " ",
-        "Acessos e mudanças",
-    ]
+    filtros = html.Div(
+        [
+            intervalo.filtro_de_intervalo(ID_DO_PERIODO, agora, inicial),
+            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(dados.faixa), por_hora(dados), nomes_da_regua(ve)),
+        ],
+        className="filtros-lado",
+    )
     mudancas_topo = html.Div(
         [
             html.Div(
@@ -679,7 +800,6 @@ def layout(**_: str) -> html.Div:
             ),
             html.Div(
                 [
-                    html.Div([html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, dados.mes)], className="gov-mes"),
                     # A tabela inteira (MudancasHistorico.dc.html, 07/12), só para a administração.
                     *(
                         [
@@ -701,7 +821,7 @@ def layout(**_: str) -> html.Div:
     )
     return html.Div(
         [
-            html.Div(html.P(partes, className="flx-trilha"), className="flx-topo"),
+            _topo(filtros),
             html.Header(
                 [
                     html.Div(
@@ -712,6 +832,8 @@ def layout(**_: str) -> html.Div:
                 className="gov-cabecalho",
             ),
             dcc.Store(id="gov-escolha", data=escolha.guardar()),
+            # O calendário lê e grava o dia escolhido da tela; esta tela não tem filtro de dia, e ele fica vazio.
+            filtro_de_dia.armazem(TELA, None),
             html.Div(acima(dados, escolha), id="gov-acima", className="gov-corpo"),
             html.Section(
                 [mudancas_topo, html.Div(_mudancas(dados, escolha), id="gov-mudancas", className="gov-mudancas")],
@@ -731,33 +853,63 @@ def layout(**_: str) -> html.Div:
     Output("gov-mudancas", "children"),
     Output("gov-abaixo", "children"),
     Output("gov-fontes", "children"),
+    Output(f"{ID_DO_PERIODO}-texto", "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
-    Input(f"{ID_DO_MES}-mes", "value"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
     Input("gov-escolha", "data"),
 )
-def atualizar(_: int | None, mes: str | None, da_tela: Any) -> tuple[Any, ...]:
-    dados = ler(mes, quem_ve())
+def atualizar(_: int | None, escolhido: Any, horas: Any, da_tela: Any) -> tuple[Any, ...]:
+    ve = quem_ve()
+    dados = ler(escolhido, ve, horas)
     escolha = Escolha.de(da_tela)
-    return acima(dados, escolha), resumo_das_mudancas(dados), _mudancas(dados, escolha), _recusadas(dados), lista_de_fontes(dados.todas(), dados.agora)
+    return (
+        acima(dados, escolha),
+        resumo_das_mudancas(dados),
+        _mudancas(dados, escolha),
+        _recusadas(dados),
+        lista_de_fontes(dados.todas(), dados.agora),
+        texto_do_periodo(dados),
+        regua.miolo(ID_DAS_HORAS, dados.faixa, por_hora(dados), nomes_da_regua(ve)),
+        regua.rotulo(dados.faixa),
+    )
 
 
 @callback(
     Output("gov-escolha", "data"),
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
     Input({"tipo": CLIQUE, "o": ALL, "v": ALL, "k": ALL}, "n_clicks"),
-    Input(f"{ID_DO_MES}-mes", "value"),
     State("gov-escolha", "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], _mes: Any, guardado: Any) -> Any:
+def escolher(_cliques: list[Any], guardado: Any) -> tuple[Any, Any, Any]:
+    """Os cliques num papel ou numa aplicação, o x de cada filtro e o Limpar: o período volta ao mês
+    corrente, o horário ao dia todo."""
     gatilho = dash.ctx.triggered_id
-    atual = Escolha.de(guardado)
-    # Trocar o mês tira o filtro da aplicação, como no desenho.
-    if gatilho == f"{ID_DO_MES}-mes":
-        if atual.app is None:
-            raise PreventUpdate
-        return atual._replace(app=None).guardar()
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
     # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
     if not isinstance(gatilho, dict) or not valor:
         raise PreventUpdate
-    return proxima(atual, gatilho).guardar()
+    tirar = gatilho.get("v") if gatilho.get("o") == "tirar" else None
+    return (
+        proxima(Escolha.de(guardado), gatilho).guardar(),
+        intervalo.valor(PADRAO) if tirar in ("periodo", "tudo") else dash.no_update,
+        None if tirar in ("horas", "tudo") else dash.no_update,
+    )
+
+
+@callback(
+    Output("gov-escolha", "data", allow_duplicate=True),
+    Input(ID_DO_PERIODO, "data"),
+    State("gov-escolha", "data"),
+    prevent_initial_call=True,
+)
+def trocar_o_periodo(_escolhido: Any, guardado: Any) -> Any:
+    """Trocar o período tira o filtro da aplicação, como trocar o mês tirava (desenho)."""
+    atual = Escolha.de(guardado)
+    if atual.app is None:
+        raise PreventUpdate
+    return atual._replace(app=None).guardar()

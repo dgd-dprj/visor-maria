@@ -60,13 +60,24 @@ def _grupo(rotulo: str, filtro: Any) -> html.Div:
     return html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro flx-grupo")
 
 
-def topo(trilha: list[str], id_do_ambiente: str | None, id_do_periodo: str, agora: datetime, padrao: periodo.Escolha = periodo.Escolha.TRINTA_DIAS) -> html.Div:
+def topo(
+    trilha: list[str],
+    id_do_ambiente: str | None,
+    id_do_periodo: str,
+    agora: datetime,
+    padrao: periodo.Escolha = periodo.Escolha.TRINTA_DIAS,
+    periodo_e_horas: Any = None,
+) -> html.Div:
     """A trilha ("Maria › Técnica › Fluxos") e, à direita, o ambiente e o período. Sem `id_do_ambiente`,
-    só o período (Conectores de IA, como no desenho)."""
+    só o período (Conectores de IA, como no desenho). Com `periodo_e_horas` (o calendário novo e a
+    régua de horas, Fluxos 11/12), ele entra no lugar do período antigo."""
     partes: list[Any] = []
     for i, nome in enumerate(trilha):
         partes += ([" ", html.Span("›", **aria(hidden="true")), " "] if i else []) + [nome]
-    filtros = [_grupo("PERÍODO", filtro_de_periodo(id_do_periodo, agora, padrao))]
+    if periodo_e_horas is not None:
+        filtros = [_grupo("PERÍODO E HORÁRIO", periodo_e_horas)]
+    else:
+        filtros = [_grupo("PERÍODO", filtro_de_periodo(id_do_periodo, agora, padrao))]
     if id_do_ambiente is not None:
         filtros.insert(0, _grupo("AMBIENTE", filtro_de_ambiente(id_do_ambiente)))
     return html.Div([html.P(partes, className="flx-trilha"), html.Div(filtros, className="flx-filtros")], className="flx-topo")

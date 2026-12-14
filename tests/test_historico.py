@@ -167,3 +167,76 @@ def test_o_dia_escolhido_recorta_os_cartoes_e_a_tabela_marca_a_semana() -> None:
     assert len(marcadas) == 1
     escolhidas = [c for c in _componentes(montado) if {"hist-dia", "escolhido"} <= _classes(c)]
     assert len(escolhidas) == 1
+
+
+# ── O calendário novo e a régua de horas (11/12) ─────────────────────────────
+
+
+def test_tirar_o_periodo_ou_as_horas_nao_mexe_na_escolha() -> None:
+    tela = _tela()
+    Escolha, proxima, clique = tela["Escolha"], tela["proxima"], tela["CLIQUE"]
+    cheia = Escolha(dia="2026-11-19", fluxo=PESSOA_PRESA)
+    for campo in ("periodo", "horas"):
+        assert proxima(cheia, {"tipo": clique, "o": "tirar", "v": campo, "k": ""}) == cheia
+    assert proxima(cheia, {"tipo": clique, "o": "tirar", "v": "tudo", "k": ""}) == Escolha()
+
+
+@pytest.mark.parametrize("faixa", [None, (14, 16), (18, 24)], ids=["dia todo", "14-16", "noite"])
+@pytest.mark.parametrize("periodo", ["hoje", "7dias", "30dias"])
+def test_a_tela_com_horas_segue_as_regras(faixa: tuple[int, int] | None, periodo: str, cenario: str) -> None:
+    tela = _tela()
+    for escolha in ESCOLHAS:
+        montado = tela["corpo"](tela["ler"]("producao", periodo, None, None, faixa), tela["Escolha"].de(escolha))
+        textos = list(_textos(montado))
+        _sem_hifen(textos)
+        assert not [t for t in textos if "sem dados" in t.lower()]
+        texto = " ".join(textos)
+        assert ("Horário" in texto) is (faixa is not None)
+
+
+def test_as_partes_do_dia_somam_o_dia_todo() -> None:
+    """Madrugada, manhã, tarde e noite somam os cartões e as semanas do dia todo."""
+    tela = _tela()
+
+    def contas(faixa: tuple[int, int] | None) -> list[tuple[int, int, int]]:
+        r = tela["recortar"](tela["ler"]("producao", "30dias", None, None, faixa), tela["Escolha"]())
+        return [tuple(r.contas(s)) for s in tela["semanas"](r.dias)]
+
+    todo = contas(None)
+    assert any(sum(t) for t in todo)
+    partes = [contas(f) for f in ((0, 6), (6, 12), (12, 18), (18, 24))]
+    somadas = [tuple(sum(p[i][k] for p in partes) for k in range(3)) for i in range(len(todo))]
+    assert somadas == todo
+
+
+def test_a_faixa_do_verde_olha_o_dia_todo() -> None:
+    tela = _tela()
+    dados, dias = _dados_com_incidente()
+    # O Verde e as conversas do teste são às 10h: das 14h às 16h não há conversa, mas a faixa fica.
+    nas_horas = dados._replace(horas_do_dia=(14, 16))
+    r = tela["recortar"](nas_horas, tela["Escolha"]())
+    assert r.incidente == dias[6:9]
+    assert r.contas(r.dias).total == 0
+    texto = " ".join(_textos(tela["corpo"](nas_horas, tela["Escolha"]())))
+    assert "A faixa do Verde olha o dia todo." in texto and "das 14h às 16h" in texto
+
+
+def test_o_aviso_dos_logs_so_quando_o_periodo_passa_dos_30_dias() -> None:
+    tela = _tela()
+    hoje = datetime.now(FUSO).date()
+    aviso = "O período passa dos 30 dias que os logs guardam"
+    longe = f"{(hoje - timedelta(days=40)).isoformat()}/{hoje.isoformat()}"
+    assert aviso in " ".join(_textos(tela["corpo"](tela["ler"]("producao", "intervalo", longe, None), tela["Escolha"]())))
+    assert aviso not in " ".join(_textos(tela["corpo"](tela["ler"]("producao", "30dias", None, None), tela["Escolha"]())))
+    # Todo fora dos logs: os quadros já dizem, sem o aviso.
+    fora = f"{(hoje - timedelta(days=60)).isoformat()}/{(hoje - timedelta(days=50)).isoformat()}"
+    texto = " ".join(_textos(tela["corpo"](tela["ler"]("producao", "intervalo", fora, None), tela["Escolha"]())))
+    assert aviso not in texto and "O período fica fora dos dias que os logs guardam." in texto
+
+
+def test_o_endereco_abre_a_tela_filtrada(cenario: str) -> None:
+    layout = next(p for p in dash.page_registry.values() if p["path"] == abas_dos_fluxos.HISTORICO)["layout"]
+    texto = " ".join(_textos(layout(periodo="7dias", horas="14-16")))
+    assert "Horário 14h às 16h" in texto and "Período 7 dias" in texto and "PERÍODO E HORÁRIO" in texto
+    padrao = " ".join(_textos(layout()))
+    assert "Horário 14h" not in padrao and "Período 7 dias" not in padrao and "Dia todo" in padrao

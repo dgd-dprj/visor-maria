@@ -178,4 +178,4 @@ def test_sem_permissao_de_ler_o_orcamento_a_tela_segue_e_diz_por_que() -> None:
     assert motivo in texto and "SEM LEITURA" in texto
     assert "Ritmo do mês" in texto and "12 meses" in texto and "Bancos de dados" in texto
     assert "ritmo do orçamento" not in texto  # sem orçamento lido, sem a linha dele
-    assert t["_pergunta"](dados).endswith("no orçamento da conta.")
+    assert "Não há teto de gasto cadastrado" in t["_pergunta"](dados)

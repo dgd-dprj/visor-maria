@@ -11,10 +11,11 @@ from typing import Any
 import pytest
 from flask import Flask
 
-from painel import login
+from painel import login, periodo
+from painel.componentes import intervalo, regua
 from painel.componentes import mudancas as mudancas_comum
 from painel.dados import fontes, obter_fonte
-from painel.dados.modelo import FUSO, MudancaNaConta
+from painel.dados.modelo import FUSO, Estado, Leitura, MudancaNaConta
 from painel.pages import acessos
 from painel.pages.acessos import Escolha, QuemVe
 from tests.test_login import Falsos, _entrar
@@ -89,11 +90,104 @@ def test_o_filtro_do_papel_recorta_quem_entrou() -> None:
 
 
 @pytest.mark.parametrize(
-    ("texto", "mes"),
-    [(None, date(2026, 12, 1)), ("2026-11", date(2026, 11, 1)), ("2027-05", date(2026, 12, 1)), ("lixo", date(2026, 12, 1))],
+    ("texto", "primeiro", "ultimo"),
+    [
+        (None, date(2026, 12, 1), date(2026, 12, 4)),
+        ("2026-11", date(2026, 11, 1), date(2026, 11, 30)),
+        ("2027-05", date(2026, 12, 1), date(2026, 12, 4)),
+        ("lixo", date(2026, 12, 1), date(2026, 12, 4)),
+    ],
 )
-def test_o_mes_do_calendario(texto: str | None, mes: date) -> None:
-    assert acessos.mes_de(texto, AGORA) == mes
+def test_o_link_antigo_com_mes_ainda_abre(texto: str | None, primeiro: date, ultimo: date) -> None:
+    """11/12: o calendário novo abre no mês corrente, como antes, e o ?mes= dos links antigos continua valendo."""
+    p = intervalo.montar(intervalo.da_url(AGORA, acessos.PADRAO, mes=texto), AGORA, acessos.PADRAO)
+    assert (p.primeiro_dia, p.ultimo_dia) == (primeiro, ultimo)
+
+
+def test_o_padrao_fica_fora_do_endereco() -> None:
+    assert intervalo.para_a_url(intervalo.valor(acessos.PADRAO), None, AGORA, acessos.PADRAO) == ""
+    assert intervalo.para_a_url(intervalo.valor(acessos.PADRAO, mes="2026-11"), None, AGORA, acessos.PADRAO) == "?mes=2026-11"
+    assert intervalo.para_a_url(intervalo.valor("7dias"), None, AGORA, acessos.PADRAO) == "?periodo=7dias"
+    # As telas que abrem em 30 dias continuam pondo o mês no endereço.
+    assert intervalo.para_a_url(intervalo.valor(periodo.Escolha.MES), None, AGORA, periodo.Escolha.TRINTA_DIAS) == "?mes=2026-12"
+
+
+# ── O período e o horário (11/12) ────────────────────────────────────────────
+
+
+def _periodo(de: date, ate: date) -> periodo.Periodo:
+    return intervalo.montar(intervalo.intervalo(de, ate), AGORA, acessos.PADRAO)
+
+
+def test_o_periodo_le_cada_mes_que_toca() -> None:
+    assert acessos.meses_do_periodo(_periodo(date(2026, 11, 20), date(2026, 12, 3))) == [date(2026, 11, 1), date(2026, 12, 1)]
+    assert acessos.meses_do_periodo(_periodo(date(2026, 12, 2), date(2026, 12, 3))) == [date(2026, 12, 1)]
+
+
+def test_juntar_fica_so_com_os_dias_e_avisa_a_falha() -> None:
+    p = _periodo(date(2026, 11, 29), date(2026, 12, 2))
+    fonte = fontes.fonte_mudancas_na_conta()
+
+    def conta(*dias: int, mes: int = 12) -> Leitura[list[MudancaNaConta]]:
+        valor = [MudancaNaConta(datetime(2026, mes, d, 10, tzinfo=FUSO), "PutParameter", "x", "", "Ícaro", False) for d in dias]
+        return Leitura(valor, Estado.OK, fonte, AGORA)
+
+    junta = acessos.juntar([conta(28, 29, 30, mes=11), conta(1, 2, 3)], p, lambda m: m.quando)
+    assert junta.estado is Estado.OK and [m.quando.day for m in junta.valor or []] == [2, 1, 30, 29]
+    falha = Leitura[list[MudancaNaConta]](None, Estado.INDISPONIVEL, fonte, AGORA, "A fonte não respondeu.")
+    assert acessos.juntar([conta(1), falha], p, lambda m: m.quando) is falha
+    assert acessos.juntar([conta(3)], p, lambda m: m.quando).estado is Estado.VAZIO
+
+
+def test_o_horario_recorta_as_mudancas_as_publicacoes_e_as_recusas() -> None:
+    dados = acessos.ler(None, QuemVe(True, None))
+    todas = acessos.mudancas(dados)
+    assert todas, "o simulado tem mudanças no mês"
+    hora = todas[0].quando.astimezone(FUSO).hour
+    faixa = dados._replace(faixa=(hora, hora + 1))
+    recortadas = acessos.mudancas(faixa)
+    assert recortadas and all(m.quando.astimezone(FUSO).hour == hora for m in recortadas)
+    assert all(m.quando.astimezone(FUSO).hour == hora for m in acessos.publicadas_na_maria(faixa) or [])
+    assert all(r.quando.astimezone(FUSO).hour == hora for r in acessos.recusas_com_email(faixa))
+    # A régua conta o dia todo, para mostrar onde há movimento.
+    assert sum(acessos.por_hora(faixa)) == sum(acessos.por_hora(dados)) >= len(todas)
+
+
+def test_o_estado_de_agora_nao_segue_o_periodo_e_diz_isso() -> None:
+    dados = acessos.ler(intervalo.valor("7dias"), QuemVe(True, None), "14-16")
+    texto = " ".join(_textos(acessos.acima(dados, Escolha())))
+    assert "não segue o período" in texto
+    assert "Período 7 dias" in texto and "Horário 14h às 16h" in texto and "Limpar" in texto
+    assert "o resto é o estado de agora" in texto
+    # No padrão, o mês aparece sem x, e a nota some.
+    padrao = " ".join(_textos(acessos.acima(acessos.ler(None, QuemVe(True, None)), Escolha())))
+    assert "não segue o período" not in padrao and "Limpar" not in padrao
+
+
+def test_periodo_antes_do_log_avisa_nas_recusas() -> None:
+    hoje = datetime.now(FUSO).date()
+    antigo = intervalo.intervalo(hoje - timedelta(days=60), hoje - timedelta(days=40))
+    texto = " ".join(_textos(acessos._recusadas(acessos.ler(antigo, QuemVe(True, None)))))
+    assert f"O log do Visor guarda {fontes.DIAS_DO_REGISTRO} dias" in texto
+    assert "Nenhuma entrada recusada com email no período." in texto
+
+
+def test_tirar_o_periodo_ou_o_horario_nao_mexe_no_papel() -> None:
+    e = Escolha("tecnica", "Visor")
+    assert acessos.proxima(e, {"o": "tirar", "v": "periodo"}) == e
+    assert acessos.proxima(e, {"o": "tirar", "v": "horas"}) == e
+
+
+def test_a_regua_conta_mudancas_e_nao_conversas() -> None:
+    miolo = regua.miolo(acessos.ID_DAS_HORAS, None, [1] + [0] * 23, acessos.nomes_da_regua(QuemVe(False, None)))
+    titulos = [h.title for h in miolo[1].children[0].children]
+    assert titulos[0] == "Das 0h às 1h · 1 mudança" and titulos[1] == "Das 1h às 2h · 0 mudanças"
+
+
+def test_a_tela_abre_pelo_endereco_com_periodo_e_horario() -> None:
+    tela = acessos.layout(periodo="7dias", horas="14-16")
+    texto = " ".join(_textos(tela))
+    assert "PERÍODO E HORÁRIO" in texto and "14h às 16h" in texto and "Período 7 dias" in texto
 
 
 @pytest.mark.parametrize(
@@ -144,8 +238,8 @@ def test_os_quadros_de_como_o_visor_esta() -> None:
     assert custo[1] == "$6,42 de $20"
 
 
-def test_as_recusas_somam_os_motivos_dos_7_dias() -> None:
-    dados = acessos.ler(None, QuemVe(False, None))
+def test_as_recusas_somam_os_motivos_dos_dias_do_periodo() -> None:
+    dados = acessos.ler(intervalo.valor("7dias"), QuemVe(False, None))
     motivos = acessos.recusas_por_motivo(dados)
     assert motivos is not None
     esperado = sum(a.vezes for a in obter_fonte().acessos().valor or [] if a.evento == "entrada_recusada" and a.dia >= dados.hoje - timedelta(days=6))

@@ -33,7 +33,7 @@ from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hife
 # A tela financeira tem o filtro de período dela, que já filtra pelo clique.
 # A Custos do canvas (01/12) é por mês: o filtro dela é o mês, sem dia.
 # O Sistema do canvas (03/12) escolhe 1 h, 24 h, 7 ou 14 dias ou um mês, e o pedaço nos gráficos dele.
-# Os Alertas do canvas (03/12) filtram pelo período, pela aplicação e pelo ambiente, sem dia.
+# As Notificações (14/12) são as novidades do Visor: não leem dado nenhum, nem dia.
 # A Skills do canvas (03/12) filtra pelo período, pelo grupo, pelo tipo e pela situação, sem dia.
 # A Conectores de IA do canvas (03/12) só usa o período, na coluna das chamadas de cada ferramenta.
 # A Acessos e mudanças do canvas (04/12) só escolhe o mês das mudanças, o papel e a aplicação.
@@ -49,7 +49,7 @@ COM_FILTRO_DE_DIA = [
         "Custos",
         "Sistema",
         "Credencial do Verde",
-        "Alertas",
+        "Notificações",
         "Skills",
         "Conectores de IA",
         "Acessos e mudanças",

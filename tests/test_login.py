@@ -121,8 +121,51 @@ def test_login_vai_direto_ao_google_com_pkce(cliente: FlaskClient) -> None:
     assert parametros["client_id"] == ["cliente123"]
     assert parametros["redirect_uri"] == ["https://exemplo.cloudfront.net/auth/callback"]
     assert parametros["code_challenge_method"] == ["S256"]
-    assert parametros["scope"] == ["openid email"]
+    # Só openid (14/12): o Cognito devolve todos os atributos que o cliente lê, com o nome e a foto.
+    assert parametros["scope"] == ["openid"]
     assert len(parametros["state"][0]) >= 32
+
+
+def test_o_login_guarda_o_nome_e_a_foto_da_conta_google(cliente: FlaskClient, falsos: Falsos) -> None:
+    """14/12: o perfil do topo e o menu mostram o nome e a foto; só a foto do próprio Google é aceita."""
+    falsos.usuario = {**falsos.usuario, "name": "  Pessoa\n Um  ", "picture": "https://lh3.googleusercontent.com/a/x=s96-c"}
+    assert _entrar(cliente).status_code == 302
+    with cliente.session_transaction() as sessao:
+        assert sessao["email"] == "pessoa.um@gmail.com" and sessao["nome"] == "Pessoa Um"
+        assert sessao["foto"] == "https://lh3.googleusercontent.com/a/x=s96-c"
+
+
+@pytest.mark.parametrize(
+    "foto",
+    ["http://lh3.googleusercontent.com/a/x", "https://exemplo.org/foto.png", "https://googleusercontent.com.exemplo.org/x", "javascript:alert(1)", 3],
+)
+def test_foto_de_fora_do_google_fica_de_fora(foto: object) -> None:
+    assert login.foto_da_conta(foto) == ""
+
+
+def test_sem_nome_nem_foto_o_login_entra_igual(cliente: FlaskClient) -> None:
+    assert _entrar(cliente).status_code == 302
+    with cliente.session_transaction() as sessao:
+        assert sessao["nome"] == "" and sessao["foto"] == ""
+
+
+@pytest.mark.parametrize(
+    ("no_parametro", "pedidos"),
+    [
+        (None, "openid"),
+        (["openid", "email", "profile"], "openid email profile"),
+        ("openid email", "openid email"),
+        (["email"], "openid"),  # sem openid: o parâmetro está errado, fica o padrão
+        (["openid", "aws.cognito.signin.user.admin"], "openid"),  # um escopo que o Visor não conhece
+    ],
+)
+def test_os_escopos_podem_vir_do_parametro(falsos: Falsos, tmp_path: Path, no_parametro: object, pedidos: str) -> None:
+    """A saída de emergência: o campo "escopos" de /visor-maria/login troca o que o login pede ao Cognito."""
+    falsos.parametros[PARAMETRO_DA_CONFIGURACAO] = json.dumps({**CONFIG, **({"escopos": no_parametro} if no_parametro is not None else {})})
+    app = Flask(__name__)
+    assert login.instalar(app, modo="cognito", fontes=falsos.fontes(), pasta_da_chave=tmp_path)
+    destino = urllib.parse.urlparse(app.test_client().get("/login/google").headers["Location"])
+    assert urllib.parse.parse_qs(destino.query)["scope"] == [pedidos]
 
 
 def test_email_da_lista_entra_e_volta_para_a_tela_pedida(cliente: FlaskClient, falsos: Falsos) -> None:

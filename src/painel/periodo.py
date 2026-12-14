@@ -28,6 +28,7 @@ class Escolha(StrEnum):
     TRINTA_DIAS = "30dias"
     MES = "mes"
     DATA = "data"
+    INTERVALO = "intervalo"  # de um dia até outro, no calendário de dois meses (Visão geral, 11/12)
 
 
 ROTULOS = {
@@ -37,7 +38,11 @@ ROTULOS = {
     Escolha.TRINTA_DIAS: "30 dias",
     Escolha.MES: "Mês",
     Escolha.DATA: "Data específica",
+    Escolha.INTERVALO: "Intervalo",
 }
+# O que o filtro antigo (Hoje, 7, 15, 30 dias, mês, data) oferece: o intervalo só vem do calendário novo.
+ESCOLHAS_DO_FILTRO = tuple(e for e in ROTULOS if e is not Escolha.INTERVALO)
+SEPARADOR = "/"  # o intervalo vem em `data` como "2026-11-02/2026-11-15", como na ISO 8601
 
 
 @dataclass(frozen=True)
@@ -58,7 +63,8 @@ class Periodo:
 
 def montar(escolha: str | None, data: str | None, agora: datetime, mes: str | None = None) -> Periodo:
     """Escolha desconhecida vira Hoje; data inválida, futura ou fora do alcance vira
-    hoje. O mês ("2026-09") vai do dia 1 ao último dia, ou até hoje no mês corrente."""
+    hoje. O mês ("2026-09") vai do dia 1 ao último dia, ou até hoje no mês corrente. O
+    intervalo vem em `data` como "2026-11-02/2026-11-15"; fora de ordem, as pontas trocam."""
     hoje = agora.astimezone(FUSO).date()
     try:
         qual = Escolha(escolha or Escolha.HOJE)
@@ -70,6 +76,10 @@ def montar(escolha: str | None, data: str | None, agora: datetime, mes: str | No
         return Periodo(qual, hoje - timedelta(days=14), hoje, agora)
     if qual is Escolha.TRINTA_DIAS:
         return Periodo(qual, hoje - timedelta(days=29), hoje, agora)
+    if qual is Escolha.INTERVALO:
+        de, _, ate = (data or "").partition(SEPARADOR)
+        inicio, fim = sorted((_data(de, hoje), _data(ate or de, hoje)))
+        return Periodo(qual, inicio, fim, agora)
     if qual is Escolha.DATA:
         dia = _data(data, hoje)
         return Periodo(qual, dia, dia, agora)
@@ -102,6 +112,8 @@ def descrever(periodo: Periodo) -> str:
     if periodo.primeiro_dia == periodo.ultimo_dia:
         return f"{ultimo}, de 0h às {agora:%H:%M}" if periodo.termina_hoje else f"{ultimo}, dia inteiro"
     texto = f"{primeiro} a {ultimo}"
+    if periodo.escolha is Escolha.INTERVALO:
+        texto += f", {len(periodo.dias)} dias"
     return f"{texto}, hoje até {agora:%H:%M}" if periodo.termina_hoje else texto
 
 
@@ -114,6 +126,8 @@ def curto(periodo: Periodo) -> str:
         return f"{MESES[p.primeiro_dia.month - 1]} de {p.primeiro_dia.year} · {faixa}"
     if p.escolha in (Escolha.SETE_DIAS, Escolha.QUINZE_DIAS):
         return f"{ROTULOS[p.escolha]} · {faixa}"
+    if p.escolha is Escolha.INTERVALO and p.primeiro_dia != p.ultimo_dia:
+        return f"{len(p.dias)} dias · {faixa}"
     return faixa
 
 

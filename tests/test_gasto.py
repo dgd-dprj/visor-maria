@@ -211,7 +211,7 @@ def test_toda_tela_tem_a_coluna_da_direita(layout_da_tela: Callable[[str], Any])
             "Fluxos",
             "Sistema",
             "Credencial do Verde",
-            "Alertas",
+            "Notificações",
             "Skills",
             "Conectores de IA",
             "Acessos e mudanças",

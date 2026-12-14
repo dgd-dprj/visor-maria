@@ -1,4 +1,5 @@
-"""#78: o item "Guia de estudo" no pé do menu abre o guia publicado em outra aba, sempre na versão mais nova."""
+"""#78: o item "Guia do Visor" (até 14/12, "Guia de estudo") no pé do menu abre o guia publicado em outra aba, sempre
+na versão mais nova."""
 
 from __future__ import annotations
 
@@ -30,17 +31,25 @@ def test_o_guia_abre_em_outra_aba_com_seguranca() -> None:
     assert props["target"] == "_blank"
     assert set(props["rel"].split()) == {"noopener", "noreferrer"}
     assert "outra aba" in props["title"]
-    assert GUIA_DE_ESTUDO == "https://maria-langgraph-pp-docs-185327115563.s3.amazonaws.com/apostila-visor/index.html"
+    assert GUIA_DE_ESTUDO == "https://d29v3dwrs3ucgh.cloudfront.net/paginas/guia-visor/index.html"
+    assert "185327115563" not in GUIA_DE_ESTUDO, "o endereço do guia não mostra o número da conta"
 
 
-def test_o_guia_fica_antes_da_conta_e_tem_icone_e_aviso_para_leitor_de_tela() -> None:
+def test_o_guia_fica_no_pe_do_menu_e_tem_icone_e_aviso_para_leitor_de_tela() -> None:
     nav = menu()[-1]
     classes = [str(getattr(filho, "className", "")) for filho in nav.children]
-    assert classes[-2:] == ["menu-notificacoes menu-guia", "menu-conta"]
-    texto = str(nav.children[-2].to_plotly_json())
+    # 14/12: a conta saiu do pé do menu (fica no perfil da barra do topo); o guia é o último item.
+    assert classes[-1] == "menu-notificacoes menu-guia" and "menu-conta" not in classes
+    texto = str(nav.children[-1].to_plotly_json())
     assert "icone icone-livro" in texto and "(abre em outra aba)" in texto and "visualmente-oculto" in texto
 
 
 def test_o_icone_e_a_classe_oculta_existem_no_css() -> None:
     css = (Path(painel.app.__file__).parent / "assets" / "painel.css").read_text(encoding="utf-8")
     assert ".icone-livro {" in css and ".visualmente-oculto {" in css and ".menu-guia {" in css
+
+
+def test_o_botao_se_chama_guia_do_visor() -> None:
+    """14/12, pedido da Nicole: "Guia de estudo" virou "Guia do Visor"."""
+    texto = str(menu()[-1].children[-1].to_plotly_json())
+    assert "Guia do Visor" in texto and "Guia de estudo" not in texto

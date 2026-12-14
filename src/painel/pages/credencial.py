@@ -10,8 +10,8 @@ dela. As outras aplicações ficam como no desenho, marcadas em cinza onde não 
 O que vem dos dados, e não do texto do desenho (03/12): a próxima renovação (painel/renovacao.py),
 o recado sobre a Virgínia (pelos pedidos do CloudFront de cada serviço), a faixa do gráfico (os
 incidentes de recusa), o calendário e o histórico. Por onde avisa: o e-mail sai da própria
-rotina (#571) e o Telegram, do tópico de avisos da equipe (#577); desde 03/12 as Notificações do
-Visor (a tela Alertas) mostram todos os níveis de "Quando avisa".
+rotina (#571) e o Telegram, do tópico de avisos da equipe (#577). De 03/12 a 14/12 as
+Notificações do Visor também mostravam esses níveis; desde 14/12 falam só das novidades do Visor.
 
 Clicar num dia do gráfico, numa credencial da tabela ou num marcador do calendário filtra a
 tela; clicar de novo, ou no x, tira. Passar o mouse num dia mostra os números dele, sem ida ao
@@ -664,8 +664,7 @@ def _tabela(dados: Leituras, todas: list[Linha], esc: Escolha) -> html.Section:
 
 # ── Quando e por onde avisa ──────────────────────────────────────────────────
 
-# Os níveis do desenho. Desde 03/12 a tela Alertas mostra todos (pages/alertas.py, com as mesmas
-# regras); a rotina (scripts/avisar_token_verde.py) avisa por email e Telegram quando renovou ou
+# Os níveis do desenho (os mesmos de painel/alertas.py, que o conector de IA usa); a rotina (scripts/avisar_token_verde.py) avisa por email e Telegram quando renovou ou
 # quando a execução falhou. `False` marcaria um nível que ainda não avisa.
 NIVEIS = (
     ("INFORMATIVO", "#114e2f", "renovou, com o novo vencimento", True),
@@ -675,9 +674,9 @@ NIVEIS = (
     ("ATENÇÃO", "#7a4f00", "a rotina não rodou há mais de 30 horas", True),
 )
 # Por onde avisa, conferido em 03/12: o e-mail sai da rotina (segredos EMAIL_AVISO_*), o
-# Telegram, do tópico maria-langgraph-pp-avisos-sp; as Notificações do Visor são a tela Alertas.
+# Telegram, do tópico maria-langgraph-pp-avisos-sp. Desde 14/12 as Notificações do Visor falam só
+# das novidades do Visor (pages/notificacoes.py) e saíram desta lista.
 CANAIS = (
-    ("Notificações do Visor", "ligado", "#114e2f"),
     ("Email da equipe", "ligado", "#114e2f"),
     ("Grupo no Telegram", "ligado", "#114e2f"),
 )

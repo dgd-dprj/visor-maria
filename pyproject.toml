@@ -10,7 +10,7 @@ dependencies = [
     "gunicorn>=23",
     # America/Sao_Paulo no Windows e em imagens slim, que não trazem a base de fusos.
     "tzdata",
-    "boto3[crt]>=1.43.118",
+    "boto3[crt]>=1.44.22",
 ]
 
 [dependency-groups]

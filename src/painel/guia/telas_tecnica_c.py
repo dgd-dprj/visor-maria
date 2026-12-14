@@ -522,9 +522,29 @@ VERSOES = Tela(
     ),
     quadros=(
         Quadro(
-            nome="Filtro dos gráficos",
-            mostra="Aparece só com um dia escolhido no gráfico das publicações: o dia, com um x para tirar.",
-            como_ler="Com o dia escolhido, só a lista das publicações muda. Clicar de novo no mesmo dia, ou no x, volta ao mês.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=("No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, como antes."),
+            como_ler=(
+                "O período e o horário valem para as publicações em produção: o gráfico, a lista e o resumo. Das 14h às 16h mostra as "
+                "publicações que entraram na main nessa faixa, em qualquer dia do período, no horário de Brasília. As barras da régua contam "
+                "as publicações de cada hora. Os cartões, onde está cada versão e os pedidos abertos mostram o agora e não mudam."
+            ),
+            de_onde="Das mesmas leituras do GitHub, mês a mês: o período que pega dois meses lê os dois, e a régua não faz consulta nova.",
+            por_dentro=(
+                "pages/versoes.py, ler(), meses_do_periodo(), no_periodo(), nas_horas() e por_hora(); PADRAO = Escolha.MES. O endereço "
+                "guarda ?periodo=, ?de=&ate=, ?mes= (o link antigo do mês continua abrindo) e ?horas=14-16."
+            ),
+        ),
+        Quadro(
+            nome="Filtro das publicações",
+            mostra=(
+                "Embaixo do cabeçalho: o mês corrente em negrito quando nada foi escolhido; o período, o horário e o dia do gráfico escolhidos, "
+                "cada um com um x; Limpar e Copiar link."
+            ),
+            como_ler=(
+                "O x tira só aquele filtro; Limpar volta ao mês corrente, ao dia todo e tira o dia. Copiar link manda a mesma vista para "
+                "alguém da equipe. Clicar de novo no mesmo dia do gráfico também tira o dia."
+            ),
         ),
         Quadro(
             nome="Cartões: Última publicação em produção, Esperando para ir à QA, Esperando para ir à produção e Publicações em 30 dias",
@@ -544,7 +564,7 @@ VERSOES = Tela(
             por_dentro=(
                 "real.versoes: compare/staging...develop e compare/main...staging, ahead_by (conta commits, não pedidos). "
                 "real.publicacoes_da_maria(mês) para o mês corrente e o anterior, recortados nos últimos 30 dias; deu_certo é a conclusão "
-                "de deploy-prod.yml no merge_commit_sha do pedido. Os cartões não mudam com o dia escolhido."
+                "de deploy-prod.yml no merge_commit_sha do pedido. Os cartões não mudam com o período, o horário nem o dia escolhido."
             ),
         ),
         Quadro(
@@ -566,21 +586,22 @@ VERSOES = Tela(
         Quadro(
             nome="Publicações em produção",
             mostra=(
-                "O mês escolhido no calendário: uma coluna por dia, com quantas publicações deram certo e quantas falharam, os dias com erro "
-                "em produção marcados, e a lista das 5 mais recentes, com o dia, a hora, o título, se deu certo, o número do pedido e quem fez."
+                "O período escolhido no calendário, nas horas da régua: uma coluna por dia, com quantas publicações deram certo e quantas "
+                "falharam, os dias com erro em produção marcados, e a lista das 5 mais recentes, com o dia, a hora, o título, se deu certo, "
+                "o número do pedido e quem fez."
             ),
             como_ler=(
                 "Clique numa coluna para ver só aquele dia. Erro em produção é quando o Verde recusou a credencial da Maria: aparece em rosa "
-                "nos dias e numa caixa com o período. Trocar o mês tira o dia escolhido."
+                "nos dias e numa caixa com o período; ele marca o dia inteiro, mesmo com um horário escolhido. Trocar o período tira o dia escolhido."
             ),
             de_onde=(
-                "Do GitHub: os pedidos que entraram na main da Maria no mês e a rotina de deploy da produção de cada um. O erro em produção "
-                "vem dos logs da Maria, pelos blocos de recusa da credencial."
+                "Do GitHub: os pedidos que entraram na main da Maria no período e a rotina de deploy da produção de cada um. O erro em produção "
+                "vem dos logs da Maria, pelos blocos de recusa da credencial, e só nos últimos 30 dias: com um período mais antigo, o quadro avisa."
             ),
             por_dentro=(
-                "real.publicacoes_da_maria(mês) pagina pulls fechados na main pela atualização e para antes do mês; execuções de "
-                "deploy-prod.yml desde o dia 1. incidentes_de_credencial só da produção. NA_LISTA = 5. O link Histórico completo do "
-                "desenho ficou de fora: a tela dele não foi desenhada."
+                "real.publicacoes_da_maria(mês) para cada mês que o período toca, recortado nos dias dele; pagina pulls fechados na main pela "
+                "atualização e para antes do mês; execuções de deploy-prod.yml desde o dia 1. incidentes_de_credencial só da produção. "
+                "NA_LISTA = 5. Com mais de 31 dias, só os marcos do gráfico têm número."
             ),
         ),
         Quadro(
@@ -608,7 +629,7 @@ VERSOES = Tela(
             titulo="Saber se uma correção já está em produção",
             passos=(
                 "Abra Versões e publicações, na visão Técnica do menu.",
-                "Procure o título ou o número do pedido na lista Publicações em produção; troque o mês no calendário se precisar.",
+                "Procure o título ou o número do pedido na lista Publicações em produção; troque o período no calendário, no alto, se precisar.",
                 "Se não estiver lá, veja em Abertos, ainda fora da develop, ou a seta em Onde está cada versão.",
             ),
         ),
@@ -616,8 +637,16 @@ VERSOES = Tela(
             titulo="Ver o que foi publicado num dia",
             passos=(
                 "No gráfico de Publicações em produção, clique na coluna do dia.",
-                "A lista mostra só aquele dia, e a faixa Filtro dos gráficos aparece no topo.",
-                "Para voltar ao mês, clique de novo na mesma coluna ou no x do filtro.",
+                "A lista mostra só aquele dia, e o dia aparece no Filtro das publicações, com um x.",
+                "Para voltar ao período, clique de novo na mesma coluna ou no x do filtro.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver as publicações de uma tarde",
+            passos=(
+                "No alto, escolha o período no calendário: um atalho, como 7 dias, ou o primeiro e o último dia.",
+                "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.",
+                "O gráfico e a lista mostram só as publicações dessa faixa; Limpar volta ao mês corrente e ao dia todo.",
             ),
         ),
         Tarefa(
@@ -694,13 +723,15 @@ VERSOES = Tela(
         "Selo em cinza quer dizer que a rotina daquele commit não foi encontrada, não que algo deu errado.",
         "Quando o GitHub não responde, os quadros avisam que não deu para ler agora; não há número estimado.",
         "O erro em produção só aparece nos 30 dias que os logs guardam.",
+        "A tela continua abrindo no mês corrente; o período e o horário só mudam as publicações em produção, não os cartões nem as versões.",
     ),
     codigo=(
         "src/painel/pages/versoes.py (ler, _cartoes, _trilha, publicacoes, direita, Escolha). Leituras: fonte.versoes(), "
-        "fonte.publicacoes_da_maria(mês) para o mês escolhido, o corrente e o anterior, e fonte.incidentes_de_credencial(); "
-        "API do GitHub em dgd-dprj/maria-langgraph-pp, com cache em disco. O mês vem do calendário (cabecalho.filtro_de_mes)."
+        "fonte.publicacoes_da_maria(mês) para os meses do período, o corrente e o anterior (cada mês lido uma vez), e "
+        "fonte.incidentes_de_credencial(); API do GitHub em dgd-dprj/maria-langgraph-pp, com cache em disco. O período vem do "
+        "calendário (componentes/intervalo.py) e o horário da régua (componentes/regua.py)."
     ),
-    apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos"),
+    apelidos=("publicações", "versões da Maria", "pedidos abertos", "promoção para produção", "versões dos fluxos", "publicações por horário"),
 )
 
 # ── Acessos e mudanças ───────────────────────────────────────────────────────
@@ -709,7 +740,7 @@ ACESSOS = Tela(
     chave="/acessos",
     nome="Acessos e mudanças",
     onde_fica="No menu, na visão Técnica, o item Acessos e mudanças. No celular, o menu abre pelo botão Menu.",
-    em_uma_frase="Mostra quem entrou no Visor, quem tentou e não conseguiu, o que mudou nas aplicações no mês e como o próprio Visor está.",
+    em_uma_frase="Mostra quem entrou no Visor, quem tentou e não conseguiu, o que mudou nas aplicações no período e como o próprio Visor está.",
     para_quem=(
         "Para a administração do Visor, que libera quem é da equipe e acompanha as mudanças de permissão e de segredo. "
         "Quem não é da administração vê a tela sem as pessoas e sem os emails."
@@ -720,14 +751,33 @@ ACESSOS = Tela(
     ),
     quadros=(
         Quadro(
-            nome="Cartões: Entraram hoje, Com acesso, Tentativas recusadas em 7 dias e Publicações em produção em 7 dias",
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, "
+                "como abria com o calendário do mês."
+            ),
+            como_ler=(
+                "O período vale para as recusas, as publicações e o que mudou. O horário vale para o que tem hora: das 14h às 16h mostra "
+                "as publicações, as mudanças e as recusas com email dessa faixa, em qualquer dia do período. As barras da régua contam as "
+                "mudanças (e, para a administração, as recusas) de cada hora. Quem entrou hoje, quem tem acesso, Como o Visor está, Quem "
+                "entrou e os papéis são o estado de agora e não seguem o período; a tela diz isso quando há filtro."
+            ),
+            de_onde="Das mesmas leituras da tela: as mudanças são lidas mês a mês, para cada mês que o período toca.",
+            por_dentro=(
+                "pages/acessos.py, ler(), juntar() e por_hora(); componentes/intervalo e componentes/regua. O endereço guarda ?periodo=, "
+                "?de=&ate=, ?mes= (também os links antigos) e ?horas=14-16."
+            ),
+        ),
+        Quadro(
+            nome="Cartões: Entraram hoje, Com acesso, Tentativas recusadas no período e Publicações em produção no período",
             mostra=(
                 "Quatro números: quem entrou hoje, quantos emails estão na lista de acesso, quantas entradas foram recusadas "
-                "nos últimos 7 dias e quantas publicações a Maria teve na produção nos últimos 7 dias."
+                "no período e quantas publicações a Maria teve na produção no período."
             ),
             como_ler=(
                 "Recusas que crescem de repente pedem atenção: pode ser alguém da equipe fora da lista ou alguém de fora tentando. "
-                "Um número em cinza quer dizer que a leitura não respondeu."
+                "Um número em cinza quer dizer que a leitura não respondeu. As recusas são contadas por dia: com o horário escolhido, "
+                "o cartão diz que é o dia todo."
             ),
             de_onde=(
                 "Entraram hoje e as recusas vêm do log do próprio Visor; Com acesso, da lista de acesso no Parameter Store; "
@@ -735,13 +785,20 @@ ACESSOS = Tela(
             ),
             por_dentro=(
                 "Para a administração, Entraram hoje conta emails diferentes nas linhas visor_quem de hoje; para os outros, as entradas aceitas "
-                "na linha anônima visor_acesso. As recusas somam entrada_recusada e sessao_expirada. Com acesso só conta: os emails não saem da leitura."
+                "na linha anônima visor_acesso. As recusas somam entrada_recusada e sessao_expirada. Com acesso só conta: os emails não saem da leitura. "
+                "As publicações são os pedidos que entraram na main da Maria, os mesmos de O que mudou."
             ),
         ),
         Quadro(
             nome="Filtro da tela",
-            mostra="A faixa com o papel e a aplicação escolhidos, cada um com um x para tirar, e o botão Limpar.",
-            como_ler="Sem nada escolhido, a tela mostra tudo. O filtro vale para Quem entrou e para O que mudou.",
+            mostra=(
+                "A faixa com o período, o horário, o papel e a aplicação escolhidos, cada um com um x para tirar, o botão Limpar e "
+                "Copiar link. No mês corrente, o período aparece sem x."
+            ),
+            como_ler=(
+                "Sem nada escolhido, a tela mostra o mês corrente, o dia todo. O papel vale para Quem entrou; a aplicação, para O que mudou. "
+                "Limpar volta ao mês corrente e ao dia todo. Copiar link manda a mesma vista para alguém."
+            ),
         ),
         Quadro(
             nome="Como o Visor está",
@@ -767,7 +824,10 @@ ACESSOS = Tela(
         Quadro(
             nome="Quem entrou e onde foi",
             mostra="Para a administração: cada pessoa que entrou, o papel dela, as telas que abriu e a última vez, nos últimos 30 dias.",
-            como_ler=("Clicar no papel filtra a tabela. Quem não é da administração vê no lugar um aviso de que essa parte é só da administração."),
+            como_ler=(
+                "Clicar no papel filtra a tabela. Ela não segue o período nem o horário: o log junta as vezes de cada pessoa nos 30 dias. "
+                "Quem não é da administração vê no lugar um aviso de que essa parte é só da administração."
+            ),
             de_onde="Do log do Visor, na linha que guarda o email, gravada a cada entrada e a cada tela aberta desde 04/12.",
             por_dentro=(
                 "login.registrar_quem e app.registrar_a_tela gravam visor_quem evento detalhe papel email; real.acessos_com_quem agrupa por email, "
@@ -782,8 +842,8 @@ ACESSOS = Tela(
         Quadro(
             nome="O que mudou, em todas as aplicações",
             mostra=(
-                "As 8 mudanças mais recentes do mês escolhido: quando, a aplicação, o que mudou, quem fez e onde ficou registrado. "
-                "Em cima, o total do mês e quem fez."
+                "As 8 mudanças mais recentes do período e do horário escolhidos: quando, a aplicação, o que mudou, quem fez e onde ficou "
+                "registrado. Em cima, o total do período e quem fez."
             ),
             como_ler=(
                 "Mudança de permissão ou de segredo que ninguém da equipe reconhece pede atenção. A tela nunca mostra o valor de um segredo. "
@@ -794,7 +854,8 @@ ACESSOS = Tela(
                 "na conta da AWS (CloudTrail). As renovações feitas pelas rotinas aparecem com Onde igual a GitHub Actions."
             ),
             por_dentro=(
-                "real.pedidos_do_mes e real.mudancas_na_conta, com o mês do calendário. O CloudTrail é lido por LookupEvents, uma chamada por tipo "
+                "real.pedidos_do_mes e real.mudancas_na_conta, uma vez para cada mês que o período toca, juntas e recortadas pelos dias "
+                "(acessos.juntar). O CloudTrail é lido por LookupEvents, uma chamada por tipo "
                 "de evento (fontes.MUDANCAS_NO_CLOUDTRAIL), em us-east-1 e sa-east-1, só as que deram certo. Quem fez é o primeiro nome; o email "
                 "do usuário do IAM nunca sai da leitura. O CloudTrail guarda 90 dias."
             ),
@@ -802,10 +863,14 @@ ACESSOS = Tela(
         Quadro(
             nome="Entradas recusadas",
             mostra=(
-                "A contagem dos últimos 7 dias por motivo: fora da lista, email sem confirmação no Google e sessão expirada. "
-                "Para a administração, também a tabela com o email inteiro, o dia, a hora e o motivo."
+                "A contagem do período por motivo: fora da lista, email sem confirmação no Google e sessão expirada. "
+                "Para a administração, também a tabela com o email inteiro, o dia, a hora e o motivo, no período e no horário."
             ),
-            como_ler=("Fora da lista com email da equipe é alguém para incluir na lista de acesso. Sessão expirada é normal: o login vale 8 horas."),
+            como_ler=(
+                "Fora da lista com email da equipe é alguém para incluir na lista de acesso. Sessão expirada é normal: o login vale 8 horas. "
+                "A contagem por motivo é do dia todo, mesmo com o horário escolhido. O log do Visor guarda 30 dias: num período mais antigo, "
+                "a tela avisa que as recusas de antes não aparecem."
+            ),
             de_onde="Do log do Visor: a contagem pela linha sem identificação, e os emails pela linha que só a administração lê.",
         ),
     ),
@@ -816,7 +881,18 @@ ACESSOS = Tela(
         ),
         Tarefa(
             "Ver as mudanças de outro mês",
-            ("Em O que mudou, abra o calendário do mês.", "Escolha o ano e o mês. O filtro da aplicação sai ao trocar o mês."),
+            (
+                "No alto, abra o calendário e clique em Mês passado, ou no primeiro e no último dia do mês.",
+                "O filtro da aplicação sai ao trocar o período. Para voltar ao mês corrente, clique no x do período ou em Limpar.",
+            ),
+        ),
+        Tarefa(
+            "Ver o que mudou numa tarde",
+            (
+                "No alto, escolha os dias no calendário.",
+                "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.",
+                "O que mudou, as publicações e a tabela das recusas mostram só essa faixa.",
+            ),
         ),
         Tarefa(
             "Liberar alguém que foi recusado",
@@ -840,7 +916,7 @@ ACESSOS = Tela(
             "O login do Visor vale 8 horas contadas da entrada. Depois disso a pessoa entra de novo, e a tela conta isso como sessão expirada.",
         ),
         Pergunta(
-            "Por que o mês antigo mostra poucas mudanças da conta?",
+            "Por que um período antigo mostra poucas mudanças da conta?",
             "O CloudTrail guarda só os últimos 90 dias. Mudanças de antes disso não aparecem; os pedidos do GitHub continuam aparecendo.",
         ),
     ),
@@ -850,10 +926,12 @@ ACESSOS = Tela(
         "Sem a lista da administração, ninguém vê as pessoas nem os emails, só as contagens.",
         "A coluna Quem fez mostra o primeiro nome tirado do usuário da AWS ou do GitHub; um nome que o Visor não conhece aparece como está lá.",
         "Ligar e desligar uma ferramenta do conector de IA aparece como mudança feita pelo Visor, sem dizer quem clicou.",
+        "Desde 11/12, os cartões das recusas e das publicações e a tabela das recusas seguem o período, que abre no mês corrente: "
+        "antes eles mostravam sempre os últimos 7 dias. Para ver a semana, escolha 7 dias no calendário.",
     ),
     codigo=(
-        "src/painel/pages/acessos.py (ler, quem_ve, monitor, mudancas, pessoas, recusas_por_motivo). Leituras: fonte.acessos, acessos_com_quem, "
-        "pessoas_com_acesso, mudancas_nas_aplicacoes, pedidos_do_mes, mudancas_na_conta, maquina_do_visor, publicacoes_do_visor, "
+        "src/painel/pages/acessos.py (ler, juntar, quem_ve, monitor, mudancas, pessoas, recusas_por_motivo, por_hora). Leituras: fonte.acessos, "
+        "acessos_com_quem, pessoas_com_acesso, pedidos_do_mes e mudancas_na_conta (um por mês do período), maquina_do_visor, publicacoes_do_visor, "
         "leituras_com_falha, orcamento_do_visor e custos_da_conta. A lista da administração é conector_ia.lista_da_administracao "
         "(/visor-maria/emails-administracao); a permissão de ler o CloudTrail e o EC2 está em infra/painel/governanca.tf."
     ),
@@ -865,41 +943,68 @@ ACESSOS = Tela(
 HISTORICO_DE_PUBLICACOES = Tela(
     chave="/versoes/historico",
     nome="Histórico de publicações",
-    onde_fica="No menu da Técnica, logo abaixo de Versões e publicações; ou pelo botão Histórico completo, ao lado do mês das publicações.",
+    onde_fica="No menu da Técnica, logo abaixo de Versões e publicações; ou pelo botão Histórico completo, em Versões e publicações, ao lado do título Publicações em produção.",
     em_uma_frase="Mostra todas as publicações da Maria em produção, mês a mês, com quem publicou, se deu certo e os dias com erro em produção.",
     para_quem="Para a equipe técnica e para quem precisa saber quando uma mudança chegou à produção, num mês que já passou.",
     quando_usar="Quando a publicação procurada é mais antiga que as 5 da tela de Versões, ou para ver um mês inteiro com os erros em produção.",
     quadros=(
         Quadro(
-            nome="Meses",
-            mostra="Os quatro últimos meses em cartões, com quantas publicações houve, quantas falharam e quantos dias tiveram erro em produção.",
-            como_ler="Clicar num mês escolhe aquele mês na tela, como o calendário do alto. O mês escolhido fica em verde.",
-            de_onde="Do GitHub: os pedidos que entraram na main da Maria em cada mês e a rotina de deploy da produção de cada um.",
-            por_dentro="historico_publicacoes.ler(): publicacoes_da_maria(mês) para os 4 meses e o escolhido; o mês que já passou fica guardado sem prazo.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=("No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, como antes."),
+            como_ler=(
+                "O período e o horário filtram o calendário e a tabela: das 14h às 16h mostra as publicações feitas nessa faixa, em qualquer "
+                "dia do período, e os erros em produção que estavam acontecendo nela. As barras da régua contam as publicações de cada hora. "
+                "O filtro das publicações mostra o que está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista."
+            ),
+            de_onde="Das mesmas publicações e dos mesmos erros: filtrar não faz consulta nova, só lê os meses que o período toca.",
+            por_dentro=(
+                "pages/historico_publicacoes.py, publicacoes(), na_faixa() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e "
+                "?horas=, e os links antigos com ?mes= abrem aquele mês."
+            ),
         ),
         Quadro(
-            nome="Calendário do mês",
-            mostra="Os dias do mês, de segunda a domingo, cada um com as publicações que deram certo, em verde, e os erros, em vermelho.",
+            nome="Meses",
+            mostra="Os quatro últimos meses em cartões, com quantas publicações houve, quantas falharam e quantos dias tiveram erro em produção.",
+            como_ler=(
+                "Clicar num mês põe aquele mês no período do alto. O mês escolhido fica em verde. Os cartões contam sempre o mês inteiro, "
+                "o dia todo: o período e o horário não mudam os cartões."
+            ),
+            de_onde="Do GitHub: os pedidos que entraram na main da Maria em cada mês e a rotina de deploy da produção de cada um.",
+            por_dentro=(
+                "historico_publicacoes.ler(): publicacoes_da_maria(mês) para os 4 meses e os meses que o período toca, cada um uma vez; o mês "
+                "que já passou fica guardado sem prazo."
+            ),
+        ),
+        Quadro(
+            nome="Calendário do período",
+            mostra=(
+                "Os dias do período, de segunda a domingo, mês a mês, cada um com as publicações que deram certo, em verde, e os erros, em "
+                "vermelho. Com o horário escolhido, conta só o que houve nas horas dele."
+            ),
             como_ler=(
                 "Erro é uma publicação que falhou ou um dia com erro em produção (o Verde recusando a credencial). "
-                "Clicar num dia mostra só ele na tabela; clicar de novo volta ao mês."
+                "Clicar num dia mostra só ele na tabela; clicar de novo volta ao período."
             ),
             de_onde="Das mesmas publicações do mês e dos blocos de recusa da credencial nos logs da Maria, só da produção.",
         ),
         Quadro(
-            nome="Publicações do mês",
+            nome="Publicações do período",
             mostra="A tabela: dia, hora, pedido, o que mudou, quem publicou e o resultado. Os erros em produção entram como linha sem pedido.",
             como_ler="Os botões Todas, Deram certo e Com erro filtram a tabela. O pé escreve, com setas, de onde vêm os dados.",
             de_onde="Do GitHub e dos logs da Maria. A hora é a de Brasília.",
-            por_dentro="linhas(): PublicacaoNoMes do mês e Incidente da produção, um por período; Escolha guarda o dia e o resultado.",
+            por_dentro="linhas(): PublicacaoNoMes do período e Incidente da produção, um por bloco de recusa; Escolha guarda o dia e o resultado.",
         ),
     ),
     tarefas=(
         Tarefa(
             "Achar quando uma mudança foi publicada",
-            ("Escolha o mês num dos cartões ou no calendário do alto.", "Procure o título ou o número do pedido na tabela."),
+            ("Escolha o mês num dos cartões, ou o período no calendário do alto.", "Procure o título ou o número do pedido na tabela."),
         ),
         Tarefa("Ver só o que deu errado", ("Clique em Com erro, acima da tabela.", "Para voltar, clique em Todas.")),
+        Tarefa(
+            "Ver as publicações feitas à tarde",
+            ("No alto, escolha o período no calendário.", "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.", "Para voltar, clique em Limpar."),
+        ),
     ),
     perguntas=(
         Pergunta("O que é erro em produção?", "É um período em que o Verde recusou a credencial da Maria na produção. Não veio de uma publicação."),
@@ -912,12 +1017,13 @@ HISTORICO_DE_PUBLICACOES = Tela(
     termos=("publicacao", "pull_request", "main", "producao", "github_actions", "incidente_do_verde", "cinza_sem_leitura"),
     cuidados=(
         "A tela é só da Maria.",
-        "Os erros em produção só aparecem nos 30 dias que os logs guardam.",
+        "Os erros em produção só aparecem nos 30 dias que os logs guardam; com um período mais antigo, a tabela avisa.",
+        "A tela abre no mês corrente, como antes de 11/12; os cartões dos meses não seguem o período nem o horário.",
         "Quando o GitHub não responde ou limita os pedidos da hora, a tabela diz isso e quando a leitura volta.",
     ),
     codigo=(
-        "src/painel/pages/historico_publicacoes.py (ler, linhas, incidentes, _calendario, _tabela, Escolha). Leituras: "
-        "fonte.publicacoes_da_maria(mês) e fonte.incidentes_de_credencial()."
+        "src/painel/pages/historico_publicacoes.py (ler, publicacoes, linhas, incidentes, na_faixa, por_hora, _calendario, _tabela, _filtro, "
+        "Escolha, atualizar, tirar). Leituras: fonte.publicacoes_da_maria(mês), um por mês do período, e fonte.incidentes_de_credencial()."
     ),
     apelidos=("histórico completo", "histórico das publicações", "publicações antigas"),
 )
@@ -933,11 +1039,25 @@ CONVERSAS = Tela(
     quando_usar="Para entender um caso antes de assumir no atendimento humano, conferir um teste no release ou ver como a Maria leu o tom.",
     quadros=(
         Quadro(
-            nome="Conversas recentes",
-            mostra="As conversas do release dos últimos 7 dias, separadas por dia (Hoje, Ontem, a data): a hora, quanto durou, o fluxo e o chatId.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A lista abre nos últimos 30 dias, "
+                "que é tudo o que os logs guardam."
+            ),
             como_ler=(
-                "Clicar numa conversa abre ao lado. Os botões do alto filtram por fluxo, com quantas conversas cada um tem; clicar de novo volta a "
-                "Todos. O campo abre pelo chatId colado. A lista não tem texto."
+                "O período e o horário filtram a lista pela última linha de cada conversa: das 14h às 16h mostra as conversas que terminaram "
+                "nessa faixa, em qualquer dia do período. As barras da régua contam as conversas de cada hora. O filtro da lista mostra o que "
+                "está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da administração."
+            ),
+            de_onde="Da mesma lista das conversas: filtrar não faz consulta nova.",
+            por_dentro="dados/conversas.py, no_periodo() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=.",
+        ),
+        Quadro(
+            nome="Conversas recentes",
+            mostra=("As conversas do release ou da produção no período, separadas por dia (Hoje, Ontem, a data): a hora, quanto durou, o fluxo e o chatId."),
+            como_ler=(
+                "Clicar numa conversa abre ao lado. Os botões do alto escolhem o ambiente e filtram por fluxo, com quantas conversas cada um tem; "
+                "clicar de novo volta a Todos. O campo abre pelo chatId colado. A lista não tem texto."
             ),
             de_onde="Dos logs do release: as linhas que têm chatId, juntas por conversa.",
             por_dentro="dados/conversas.py, ler_conversas_recentes(): Logs Insights no grupo do release, stats por chatId, as 30 mais recentes; 1 minuto na memória.",
@@ -947,7 +1067,8 @@ CONVERSAS = Tela(
             mostra=(
                 "No alto, quando começou, quanto durou, quantas rodadas, quantas mensagens de cada um e os fluxos por onde passou. Embaixo, as "
                 "mensagens em dois modos: Conversa, em balões separados por rodada (a pessoa atendida em branco, à esquerda; a Maria em verde e "
-                "o atendimento humano em dourado, à direita), ou Tabela, uma linha por mensagem."
+                "o atendimento humano em dourado, à direita), Tabela, uma linha por mensagem, ou Linha do tempo, o caso passo a passo. "
+                "Nas fichas do alto, o código do caso: cinco letras e números para citar a conversa sem o chatId."
             ),
             como_ler=(
                 "Cada mensagem da pessoa mostra o tom gravado pela Maria e, se rodou, o do classificador: a emoção, o tom de 1 a 5 e, em "
@@ -957,6 +1078,25 @@ CONVERSAS = Tela(
             por_dentro=(
                 "dados/conversas.py, fora do cache em disco: GET /conversas/:chatId com a chave do segredo visor-maria/api-do-release. "
                 "Cada abertura grava visor_quem evento=conversa_aberta com o email e o chatId; trocar de modo não grava de novo."
+            ),
+        ),
+        Quadro(
+            nome="Linha do tempo do caso",
+            mostra=(
+                "O caso passo a passo, com hora, minuto e segundo: a triagem que achou o fluxo, a entrada no fluxo, a conversa (perguntas e "
+                "respostas seguidas juntas num trecho), as consultas ao Verde, os avisos (como o RG que parecia CPF), os erros, o "
+                "encaminhamento ao atendimento humano com o motivo e o fim. Com mais de um assunto, cada assunto tem o seu trecho."
+            ),
+            como_ler=(
+                "O ponto verde é entrada e fluxo; o dourado claro, a conversa; o dourado, o Verde; o laranja, aviso; o vermelho, erro (inclusive "
+                "o Verde que passou do prazo); o contorno verde, o encaminhamento. Num dia diferente do primeiro, a hora vem com a data. Na "
+                "produção, que não grava o texto, a linha do tempo aparece direto."
+            ),
+            de_onde="Dos logs da Maria no release ou na produção, só os eventos, sem texto, na janela da conversa (com 5 minutos de folga).",
+            por_dentro=(
+                "dados/conversas.py, ler_linha_do_tempo() e passos_das_linhas(): Logs Insights com o chatId da conversa e dos próximos "
+                "assuntos, linhas com evento ou com level 50 ou mais; 1 minuto na memória. O código do caso é codigo_do_caso(): HMAC com a "
+                "chave do segredo da API do release, então não volta ao chatId."
             ),
         ),
         Quadro(
@@ -985,6 +1125,15 @@ CONVERSAS = Tela(
             ("Abra a conversa.", "Clique em Rodar o classificador.", "Compare o rótulo de cada mensagem com o gravado e com o que você leria."),
         ),
         Tarefa("Fechar a conversa", ("Clique em Fechar conversa, no alto da conversa.",)),
+        Tarefa(
+            "Ver as conversas de uma tarde",
+            ("No alto, escolha o dia no calendário.", "Na régua de horas, escolha Tarde ou arraste das 12h às 18h.", "A lista mostra só essas conversas."),
+        ),
+        Tarefa(
+            "Ver um caso passo a passo",
+            ("Abra a conversa.", "Clique em Linha do tempo, acima das mensagens.", "Leia de cima para baixo: cada linha é um passo, com a hora exata."),
+        ),
+        Tarefa("Citar uma conversa sem o chatId", ("Abra a conversa.", "Use o código do caso, nas fichas do alto, numa reunião ou numa issue.")),
     ),
     perguntas=(
         Pergunta("Por que só o release?", "A produção não grava a conversa até as decisões de proteção de dados da gravação na Maria (#649)."),
@@ -1000,19 +1149,29 @@ CONVERSAS = Tela(
             "Quem vê que eu abri uma conversa?", "A administração, pelo log do Visor: cada abertura e cada vez que o classificador roda ficam registradas."
         ),
         Pergunta("A mensagem do atendimento humano aparece?", "Quando a Maria passar a gravar. Hoje ela grava a pessoa atendida e a Maria."),
+        Pergunta(
+            "O código do caso identifica a pessoa?",
+            "Não sozinho: sem a chave do segredo, não dá para voltar ao chatId nem gerar o código de um telefone. Só a administração vê o código ao lado do chatId.",
+        ),
+        Pergunta(
+            "Por que a linha do tempo junta as perguntas e respostas?",
+            "Para não repetir cada mensagem: o trecho diz quantas perguntas e respostas teve e de que hora a que hora. As mensagens estão nos modos Conversa e Tabela.",
+        ),
     ),
     termos=("conversa", "release", "atendimento_humano", "tom_da_ia", "modelo_de_ia", "bedrock", "log", "segredo", "papel"),
     cuidados=(
         "O texto é dado sensível: não copie conversas para issue, pedido, chat ou documento.",
         "O classificador manda o texto ao modelo sem email e sem números longos, mas com os nomes, como a Maria faz.",
         "Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",
-        "Sem o segredo da API do release, a lista aparece e a conversa diz o que falta.",
+        "Sem o segredo da API do release, a lista aparece e a conversa diz o que falta; o código do caso também não aparece.",
+        "A lista abre nos últimos 30 dias, como antes de 11/12; o período e o horário só filtram o que já está na lista.",
     ),
     codigo=(
-        "src/painel/pages/conversas.py (quem_ve, abrir, rodar_o_classificador, _lista, _conversa, _baloes, _tabela, agir, mostrar), "
-        "src/painel/dados/conversas.py (LeitorDeConversas, ler_conversa, ler_conversas_recentes) e src/painel/dados/classificador.py."
+        "src/painel/pages/conversas.py (quem_ve, abrir, rodar_o_classificador, _lista, no_periodo, _filtro, _conversa, _baloes, _tabela, "
+        "_trilho, agir, mostrar, atualizar_a_lista, tirar), src/painel/dados/conversas.py (LeitorDeConversas, ler_conversa, "
+        "ler_historico_de_conversas, ler_linha_do_tempo, passos_das_linhas, codigo_do_caso) e src/painel/dados/classificador.py."
     ),
-    apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento"),
+    apelidos=("chat", "histórico da conversa", "mensagens", "tom", "sentimento", "linha do tempo do caso", "código do caso"),
 )
 
 # ── Análise do tom ───────────────────────────────────────────────────────────
@@ -1029,22 +1188,46 @@ ANALISE_DO_TOM = Tela(
     ),
     quadros=(
         Quadro(
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre nos últimos 7 dias; "
+                "os logs guardam 30."
+            ),
+            como_ler=(
+                "O período e o horário escolhem as conversas da rodada pela última linha de cada uma: das 14h às 16h pega as conversas que "
+                "terminaram nessa faixa, em qualquer dia do período. As barras da régua contam as conversas do release de cada hora. O filtro "
+                "da rodada mostra o que está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da administração."
+            ),
+            de_onde="Da mesma lista das conversas de Conversas: filtrar não faz consulta nova.",
+            por_dentro=(
+                "pages/analise_do_tom.py, conversas_do_periodo() e _filtro(); dados/conversas.py, no_periodo() e por_hora(). O endereço guarda "
+                "?periodo=, ?de=&ate=, ?mes= e ?horas=."
+            ),
+        ),
+        Quadro(
             nome="O que a Maria já fez",
-            mostra="Quantas mensagens lidas têm tom gravado pela Maria e quantas vezes o classificador dela falhou ou respondeu fora do formato.",
+            mostra=(
+                "Quantas mensagens lidas têm tom gravado pela Maria e quantas vezes o classificador dela falhou ou respondeu fora do formato, "
+                "no período e no horário escolhidos."
+            ),
             como_ler="Sem tom gravado, a classificação da Maria está desligada no release (CLASSIFICAR_TOM); a tela avisa.",
             de_onde="Da API do release (o tom gravado em cada mensagem) e dos logs do release (as falhas).",
-            por_dentro="dados/conversas.py, ler_eventos_do_tom(): eventos sentimento_nao_classificou e sentimento_saida_invalida, 7 dias.",
+            por_dentro=(
+                "dados/conversas.py, ler_eventos_do_tom(início, fim, faixa): eventos sentimento_nao_classificou e sentimento_saida_invalida; "
+                "a contagem de cada período fica 1 minuto na memória."
+            ),
         ),
         Quadro(
             nome="Rodar nas conversas do release",
             mostra=(
-                "O classificador passa por cada conversa recente e a tela cresce enquanto ele lê: a barra de progresso, os números, o "
-                "gráfico da emoção, o do risco agora, a tabela por fluxo e a tabela por conversa, com o rótulo de cada mensagem em ordem."
+                "O classificador passa por cada conversa do release no período, até 30, das mais recentes, e a tela cresce enquanto ele lê: "
+                "a barra de progresso, os números, o gráfico da emoção, o do risco agora, a tabela por fluxo e a tabela por conversa, com o "
+                "rótulo de cada mensagem em ordem. O botão diz quantas conversas vai ler; a análise diz de que período foi a rodada."
             ),
             como_ler=(
                 "Na tabela por conversa, cada rótulo é a resposta do modelo: a emoção (medo, culpa, tristeza, angústia, raiva, confusão, "
                 "neutra, alívio ou alegria), o tom de 1 (muito mal) a 5 (muito bem) e o risco agora (0 ou 1). ? é saída fora do formato; x, "
-                "sem resposta."
+                "sem resposta. A coluna Caso traz o código do caso, o mesmo das fichas de Conversas, para citar a conversa sem o chatId."
             ),
             de_onde="Da API do release (as conversas) e do Bedrock em São Paulo (o classificador). Nada é gravado; o resultado fica na aba.",
             por_dentro="pages/analise_do_tom.py: ler_uma() por conversa, 3 por volta de 2,5 s; o navegador guarda só os rótulos.",
@@ -1057,7 +1240,10 @@ ANALISE_DO_TOM = Tela(
         ),
     ),
     tarefas=(
-        Tarefa("Ver como o classificador lê as conversas", ("Clique em Rodar nas conversas recentes.", "Acompanhe os gráficos e as tabelas crescendo.")),
+        Tarefa(
+            "Ver como o classificador lê as conversas",
+            ("No alto, escolha o período e, se quiser, o horário.", "Clique em Rodar.", "Acompanhe os gráficos e as tabelas crescendo."),
+        ),
         Tarefa("Testar uma frase", ("Escreva a frase no chat de teste, ou clique num exemplo.", "Clique em Enviar e veja o rótulo.")),
         Tarefa("Parar a leitura", ("Clique em Parar. O que já foi lido continua na tela.",)),
     ),
@@ -1065,6 +1251,14 @@ ANALISE_DO_TOM = Tela(
         Pergunta("Quanto custa rodar?", "Cerca de 230 tokens por mensagem no Bedrock: centavos de dólar por mil mensagens."),
         Pergunta("O resultado fica guardado?", "Só na aba do navegador, até fechar a aba. O Visor não grava; o log guarda quem rodou e em qual conversa."),
         Pergunta("Por que é igual ao que a Maria faria?", "É o mesmo prompt, o mesmo modelo e os mesmos cuidados do classificador da Maria (#649)."),
+        Pergunta(
+            "Por que o período tem mais conversas do que a rodada lê?",
+            "A rodada lê no máximo 30, das mais recentes, para o custo e o tempo ficarem pequenos. Para ler outras, escolha um período menor.",
+        ),
+        Pergunta(
+            "Por que um período antigo aparece vazio?",
+            "As conversas e as falhas vêm dos logs, que guardam 30 dias. O filtro da rodada avisa quando o período começa antes disso.",
+        ),
     ),
     termos=("tom_da_ia", "modelo_de_ia", "bedrock", "release", "conversa", "log"),
     cuidados=(
@@ -1073,9 +1267,9 @@ ANALISE_DO_TOM = Tela(
     ),
     codigo=(
         "src/painel/pages/analise_do_tom.py (ler_uma, totais, por_fluxo, analise, chat_de_teste, grafico_de_barras, comecar_ou_parar, "
-        "ler_a_proxima, simular) e src/painel/dados/classificador.py."
+        "ler_a_proxima, simular, conversas_do_periodo, texto_do_botao, _filtro, tirar, atualizar_o_periodo) e src/painel/dados/classificador.py."
     ),
-    apelidos=("análise de sentimento", "sentimento", "simulador", "chat de teste", "classificador"),
+    apelidos=("análise de sentimento", "sentimento", "simulador", "chat de teste", "classificador", "rodada", "código do caso"),
 )
 
 # ── Todas as mudanças ────────────────────────────────────────────────────────
@@ -1084,36 +1278,67 @@ TODAS_AS_MUDANCAS = Tela(
     chave="/acessos/mudancas",
     nome="Todas as mudanças",
     onde_fica="Em Acessos e mudanças, o botão Todas as mudanças, ao lado do mês de O que mudou. A volta é o link Acessos e mudanças, no alto.",
-    em_uma_frase="Mostra tudo o que mudou em cada aplicação no mês, com quem fez e onde ficou registrado.",
+    em_uma_frase="Mostra tudo o que mudou em cada aplicação no período, com quem fez e onde ficou registrado.",
     para_quem="Só para a administração, como diz o alto da tela.",
-    quando_usar="Quando a mudança procurada não está entre as 8 mais recentes de Acessos e mudanças, ou para ver um mês inteiro.",
+    quando_usar="Quando a mudança procurada não está entre as 8 mais recentes de Acessos e mudanças, ou para ver um mês inteiro ou alguns dias.",
     quadros=(
         Quadro(
+            nome="PERÍODO E HORÁRIO",
+            mostra=("No alto da tela, o calendário de dois meses e a régua de horas, os mesmos das outras telas. A tela abre no mês corrente, como antes."),
+            como_ler=(
+                "O período escolhe os dias da tabela, mesmo entre dois meses. O horário vale para todos os dias do período, pela hora de cada "
+                "mudança (Brasília): das 14h às 16h mostra só o que mudou nessa faixa. As barras da régua contam as mudanças de cada hora. "
+                "O filtro da tabela mostra o que está escolhido, com x para tirar e Limpar; Copiar link manda a mesma vista para alguém da "
+                "administração."
+            ),
+            de_onde="Das mesmas fontes da tabela, lidas mês a mês: o período lê os meses que toca e fica com os dias dele.",
+            por_dentro=(
+                "pages/todas_as_mudancas.py, meses_do_periodo(), nas_horas() e por_hora(); o endereço guarda ?periodo=, ?de=&ate=, "
+                "?mes= (o link antigo continua abrindo) e ?horas=."
+            ),
+        ),
+        Quadro(
             nome="Meses",
-            mostra="O mês anterior e o corrente, cada um com quantas mudanças houve e quem fez.",
-            como_ler="Clicar num mês escolhe aquele mês, como o calendário do alto. O mês escolhido fica em verde.",
+            mostra="O mês anterior e o corrente, cada um com quantas mudanças houve e quem fez, no mês inteiro e no dia todo.",
+            como_ler="Clicar num mês põe aquele mês no calendário do alto. O mês escolhido fica em verde.",
             de_onde="Do GitHub e do CloudTrail, como a tabela.",
         ),
         Quadro(
-            nome="Mudanças do mês",
+            nome="Mudanças do período",
             mostra="A tabela: dia, hora, aplicação, o que mudou, quem fez e onde ficou registrado (GitHub, CloudTrail ou GitHub Actions).",
             como_ler="Os botões de aplicação e de quem fez filtram a tabela. Nunca aparece o valor de segredo ou de parâmetro, só o nome.",
             de_onde="Dos pedidos que entraram na main no GitHub e das mudanças na conta da AWS pelo CloudTrail, que guarda 90 dias.",
-            por_dentro="componentes/mudancas.py, mudancas_de(): fonte.pedidos_do_mes(mês) e fonte.mudancas_na_conta(mês); o mês que passou fica guardado.",
+            por_dentro=(
+                "componentes/mudancas.py, mudancas_de(): fonte.pedidos_do_mes(mês) e fonte.mudancas_na_conta(mês) para cada mês do período; "
+                "o mês que passou fica guardado."
+            ),
         ),
     ),
     tarefas=(
-        Tarefa("Achar quem mudou uma permissão", ("Escolha o mês.", "Clique em Conta ou na aplicação, e procure na tabela.")),
+        Tarefa("Achar quem mudou uma permissão", ("Escolha o período no calendário do alto.", "Clique em Conta ou na aplicação, e procure na tabela.")),
         Tarefa("Ver só o que uma pessoa mudou", ("Clique no nome dela, em Quem fez.", "Para voltar, clique em Todos.")),
+        Tarefa(
+            "Ver o que mudou numa noite",
+            ("No alto, escolha os dias no calendário.", "Na régua de horas, escolha Noite ou arraste das 18h às 24h.", "A tabela mostra só essas mudanças."),
+        ),
     ),
     perguntas=(
-        Pergunta("Por que um mês antigo não mostra mudanças na conta?", "O CloudTrail guarda 90 dias. Os pedidos do GitHub continuam aparecendo."),
+        Pergunta(
+            "Por que um período antigo não mostra mudanças na conta?",
+            "O CloudTrail guarda 90 dias, e a tela avisa. Os pedidos do GitHub continuam aparecendo.",
+        ),
         Pergunta("Aparece a senha ou o token que mudou?", "Não. O CloudTrail não guarda o valor, e o Visor mostra só o nome do segredo ou do parâmetro."),
         Pergunta("O que quer dizer GitHub Actions em Onde?", "A mudança foi feita por uma rotina automática, como a renovação da credencial do Verde."),
     ),
     termos=("cloudtrail", "pull_request", "github_actions", "segredo", "parameter_store", "papel"),
-    cuidados=("Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",),
-    codigo="src/painel/pages/todas_as_mudancas.py (ler, filtradas, pessoas, _cartoes, _tabela, Escolha) e src/painel/componentes/mudancas.py.",
+    cuidados=(
+        "Sem a lista da administração no Parameter Store, ninguém com login vê a tela.",
+        "Os cartões dos meses contam o mês inteiro, no dia todo: o período e o horário filtram só a tabela.",
+    ),
+    codigo=(
+        "src/painel/pages/todas_as_mudancas.py (ler, meses_do_periodo, filtradas, nas_horas, por_hora, pessoas, _cartoes, _tabela, _filtro, "
+        "atualizar, tirar, Escolha) e src/painel/componentes/mudancas.py."
+    ),
     apelidos=("todas as mudanças", "histórico de mudanças", "auditoria completa"),
 )
 

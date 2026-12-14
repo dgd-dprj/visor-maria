@@ -12,7 +12,7 @@ banco: a #309 bloqueia o banco como fonte. Nada lê o segredo da credencial.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from painel.dados.modelo import (
     AMBIENTE_DA_ORIGEM,
@@ -751,6 +751,27 @@ def fonte_conversas_recentes() -> Fonte:
     )
 
 
+# #88: a lista da tela Conversas vai até onde os logs guardam (30 dias), no release e na produção, de 30 em 30.
+# Em 10/12, a produção teve cerca de 1.200 conversas em 30 dias.
+DIAS_DO_HISTORICO = 30
+CONVERSAS_NO_HISTORICO = 5000
+
+
+def fonte_historico_de_conversas() -> Fonte:
+    return Fonte(
+        curto="logs do release e da produção",
+        nome=(
+            f"As conversas do release e da produção nos últimos {DIAS_DO_HISTORICO} dias (tudo o que os logs guardam): o chatId, "
+            "a primeira e a última linha e o fluxo. Só o release tem o texto"
+        ),
+        identificador=(
+            f"{GRUPO_RELEASE} e {GRUPO_PRODUCAO_SP}, linhas com chatId fora a leitura do Visor (historico_lido), agrupadas por chatId, "
+            f"com os próximos assuntos (-assunto-N) dentro da conversa de origem (até {CONVERSAS_NO_HISTORICO} por ambiente)"
+        ),
+        atraso="segundos",
+    )
+
+
 def fonte_eventos_do_tom() -> Fonte:
     return Fonte(
         curto="logs do release",
@@ -766,6 +787,18 @@ def fonte_classificador() -> Fonte:
         nome="O classificador de tom da Maria rodado pelo Visor, sob pedido: o rótulo de cada mensagem, os tokens e o tempo",
         identificador="Bedrock Converse, qwen.qwen3-32b-v1:0, sa-east-1, prompt v4 de src/maria/ia/sentimento.py (#649, #691); nada é gravado",
         atraso="na hora",
+    )
+
+
+def fonte_linha_do_tempo() -> Fonte:
+    return Fonte(
+        curto="logs da Maria",
+        nome="A linha do tempo da conversa: entrada, fluxo, consultas ao Verde, erros, encaminhamento e fim, com hora, minuto e segundo",
+        identificador=(
+            f"{GRUPO_RELEASE} ou {GRUPO_PRODUCAO_SP}, linhas da conversa e dos próximos assuntos (-assunto-N) com evento ou erro "
+            "(level 50 ou mais), fora a leitura do Visor; perguntas e respostas seguidas juntas num trecho; sem texto"
+        ),
+        atraso="segundos",
     )
 
 
@@ -980,15 +1013,93 @@ def mes_da_janela(janela: str) -> date | None:
         return None
 
 
+# Desde 11/12 a tela Sistema usa o calendário de dois meses e a régua de horas: a janela é um
+# trecho de dias, "2026-12-05/2026-12-11", com a faixa de horas opcional, "...@14-16". Um dia só
+# com até 3 horas na régua vem de 5 em 5 minutos (o lugar da antiga "última hora").
+HORAS_DE_CINCO_MINUTOS = 3
+
+
+class JanelaDeDias(NamedTuple):
+    primeiro: date
+    ultimo: date
+    faixa: tuple[int, int] | None
+
+    @property
+    def de_cinco_minutos(self) -> bool:
+        return self.primeiro == self.ultimo and self.faixa is not None and self.faixa[1] - self.faixa[0] <= HORAS_DE_CINCO_MINUTOS
+
+
+def janela_de_dias(primeiro: date, ultimo: date, faixa: tuple[int, int] | None = None) -> str:
+    """ "2026-12-05/2026-12-11", ou "2026-12-11/2026-12-11@14-16" com a faixa de horas."""
+    texto = f"{primeiro.isoformat()}/{ultimo.isoformat()}"
+    return texto + (f"@{faixa[0]}-{faixa[1]}" if faixa is not None else "")
+
+
+def dias_da_janela(janela: str) -> JanelaDeDias | None:
+    """A janela de dias (com a faixa, se houver); None nas janelas antigas ("1h", "24h", o mês)."""
+    dias, _, horas = janela.partition("@")
+    try:
+        de, ate = (date.fromisoformat(d) for d in dias.split("/"))
+    except ValueError:
+        return None
+    if ate < de:
+        return None
+    faixa: tuple[int, int] | None = None
+    if horas:
+        try:
+            a, b = (int(h) for h in horas.split("-"))
+        except ValueError:
+            return None
+        if not 0 <= a < b <= 24:
+            return None
+        faixa = None if (a, b) == (0, 24) else (a, b)
+    return JanelaDeDias(de, ate, faixa)
+
+
+def faixa_a_filtrar(janela: str) -> tuple[int, int] | None:
+    """A faixa de horas que a leitura ainda precisa filtrar hora a hora: a de uma janela de
+    vários dias (ou de um dia com mais de 3 horas). A de 5 em 5 minutos já é a própria janela."""
+    dias = dias_da_janela(janela)
+    if dias is None or dias.faixa is None or dias.de_cinco_minutos:
+        return None
+    return dias.faixa
+
+
+def na_faixa(momento: datetime, faixa: tuple[int, int] | None) -> bool:
+    return faixa is None or faixa[0] <= momento.astimezone(FUSO).hour < faixa[1]
+
+
+def filtro_da_faixa_no_logs(faixa: tuple[int, int] | None) -> str:
+    """O pedaço da consulta do Logs Insights que deixa só as linhas da faixa (hora de Brasília)."""
+    if faixa is None:
+        return ""
+    return f" | fields (toMillis(@timestamp) - 10800000) % 86400000 as msNoDia | filter msNoDia >= {faixa[0] * 3600000} and msNoDia < {faixa[1] * 3600000}"
+
+
+def passo_da_janela(janela: str) -> timedelta:
+    dias = dias_da_janela(janela)
+    if janela == "1h" or (dias is not None and dias.de_cinco_minutos):
+        return timedelta(minutes=5)
+    return timedelta(hours=1)
+
+
 def limites_da_janela(janela: str, agora: datetime) -> tuple[datetime, datetime, timedelta]:
     """O começo, o fim e o tamanho de cada pedaço de uma janela. Janela desconhecida vira "24h"."""
     hora = agora.replace(minute=0, second=0, microsecond=0)
+    dias = dias_da_janela(janela)
+    if dias is not None:
+        inicio = datetime.combine(dias.primeiro, datetime.min.time(), tzinfo=FUSO)
+        fim = datetime.combine(dias.ultimo + timedelta(days=1), datetime.min.time(), tzinfo=FUSO)
+        if dias.de_cinco_minutos and dias.faixa is not None:
+            inicio, fim = inicio + timedelta(hours=dias.faixa[0]), inicio + timedelta(hours=dias.faixa[1])
+        fim = min(fim, agora)
+        return inicio, max(fim, inicio), passo_da_janela(janela)
     if janela == "1h":
         cinco = agora.replace(minute=agora.minute - agora.minute % 5, second=0, microsecond=0)
         return cinco - timedelta(minutes=55), agora, timedelta(minutes=5)
     if janela in ("7dias", "14dias"):
-        dias = 7 if janela == "7dias" else 14
-        inicio = datetime.combine(agora.date() - timedelta(days=dias - 1), datetime.min.time(), tzinfo=FUSO)
+        quantos = 7 if janela == "7dias" else 14
+        inicio = datetime.combine(agora.date() - timedelta(days=quantos - 1), datetime.min.time(), tzinfo=FUSO)
         return inicio, agora, timedelta(hours=1)
     mes = mes_da_janela(janela)
     if mes is not None:
@@ -999,7 +1110,14 @@ def limites_da_janela(janela: str, agora: datetime) -> tuple[datetime, datetime,
 
 
 def descrever_janela(janela: str) -> str:
-    """ "na última hora, de 5 em 5 minutos", "em novembro de 2026, hora a hora"."""
+    """ "na última hora, de 5 em 5 minutos", "em novembro de 2026, hora a hora",
+    "de 05/12 a 11/12, das 14h às 16h, hora a hora"."""
+    dias = dias_da_janela(janela)
+    if dias is not None:
+        texto = f"em {dias.primeiro:%d/%m}" if dias.primeiro == dias.ultimo else f"de {dias.primeiro:%d/%m} a {dias.ultimo:%d/%m}"
+        if dias.faixa is not None:
+            texto += f", das {dias.faixa[0]}h às {dias.faixa[1]}h"
+        return texto + (", de 5 em 5 minutos" if dias.de_cinco_minutos else ", hora a hora")
     mes = mes_da_janela(janela)
     if mes is not None:
         return f"em {mes:%m/%Y}, hora a hora"
@@ -1154,6 +1272,8 @@ class FonteDeDados(Protocol):
     def gasto_do_dia(self, dia: date) -> Leitura[GastoDeIA]: ...
 
     def gasto_do_mes(self, mes: date) -> Leitura[GastoDeIA]: ...
+
+    def gasto_da_ia_por_hora(self, mes: date) -> Leitura[dict[int, GastoDeIA]]: ...
 
     def gasto_por_assunto(self, ambiente: Ambiente, dia: date) -> Leitura[list[GastoDoAssunto]]: ...
 

@@ -115,8 +115,14 @@ def test_ler_uma_conversa_manda_ao_navegador_so_os_rotulos(monkeypatch: pytest.M
     monkeypatch.setattr(classificador, "classificar", classificar)
     resultado = tom.ler_uma("chat-1", "", AGORA.isoformat())
     assert mandados == [[(2, "Texto secreto da pessoa")]], "só a pessoa atendida vai ao classificador"
-    assert "Texto secreto" not in str(resultado)
+    # #89: a frase da emoção principal vem junto, mas só ela, e o lote a tira antes do armazém da sessão.
+    assert (resultado["emocao_principal"], resultado["frase"]) == ("triste", "Texto secreto da pessoa")
+    assert "Texto secreto" not in str({k: v for k, v in resultado.items() if k != "frase"})
     assert resultado["itens"][0]["gravada_emocao"] == "triste" and resultado["fluxo"] == PRESA
+    monkeypatch.setattr(tom, "ler_uma", lambda *_: resultado)
+    monkeypatch.setattr(tom, "quem_ve", lambda: QuemVe(True, "admin@exemplo.org", ("Admin",)))
+    _, resultados, _, frases = tom.ler_a_proxima(1, [["chat-1", "", ""]], [], {})
+    assert "Texto secreto" not in str(resultados) and frases == {"chat-1": "Texto secreto da pessoa"}
 
 
 def test_conversa_sem_gravacao_entra_como_tal(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,7 +153,7 @@ def test_eventos_do_tom_contam_as_falhas_da_maria(monkeypatch: pytest.MonkeyPatc
 
 def test_a_tela_abre_com_o_chat_de_teste(layout_da_tela: Callable[[str], Any]) -> None:
     texto = " ".join(_textos(layout_da_tela("Análise do tom")))
-    assert "O que a Maria já fez" in texto and "Rodar nas 8 conversas recentes" in texto and "Chat de teste" in texto
+    assert "O que a Maria já fez" in texto and "Rodar nas 6 conversas do período" in texto and "Chat de teste" in texto
 
 
 def test_o_lote_registra_quem_rodou(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -155,7 +161,7 @@ def test_o_lote_registra_quem_rodou(monkeypatch: pytest.MonkeyPatch, caplog: pyt
     monkeypatch.setattr(tom, "quem_ve", lambda: QuemVe(True, "admin@exemplo.org", None))
     fila = [["a", "", ""], ["b", "", ""], ["c", "", ""], ["d", "", ""]]
     with caplog.at_level(logging.WARNING):
-        resto, resultados, parado = tom.ler_a_proxima(1, fila, [])
+        resto, resultados, parado, _frases = tom.ler_a_proxima(1, fila, [])
     assert resto == [["d", "", ""]] and [r["chat"] for r in resultados] == ["a", "b", "c"] and not parado
     assert caplog.text.count("evento=conversa_classificada") == 3
 

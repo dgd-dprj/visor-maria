@@ -1,4 +1,4 @@
-"""O guia das telas de entrada: Todas as aplicações, Alertas (Notificações), Conectar aplicação e a tela de uma aplicação na Gestão; e o uso comum a todas as telas."""
+"""O guia das telas de entrada: Todas as aplicações, Notificações (novidades do Visor), Conectar aplicação e a tela de uma aplicação na Gestão; e o uso comum a todas as telas."""
 
 from __future__ import annotations
 
@@ -14,21 +14,21 @@ COMO_NAVEGAR: tuple[Tarefa, ...] = (
             'Clique em "Entrar com o Google" e escolha a sua conta Google.',
             'Só entra quem está na lista de acesso da equipe da Maria. Quem não está vê a tela "Sem acesso" e pode pedir à equipe para incluir o email.',
             "O login vale por 8 horas. Depois disso, o Visor pede para entrar de novo.",
-            'Para sair, use o botão de sair no pé do menu, ao lado de "Entrou com o Google".',
+            "Para sair, clique no círculo do perfil, no alto da tela, à direita, e em Sair.",
         ),
     ),
     Tarefa(
         "Voltar à tela de entrada",
         (
             'No menu, clique em "Todas as aplicações", logo abaixo da marca VISOR.',
-            'A marca VISOR, no alto do menu, e o botão "Maria, trocar de aplicação" levam ao mesmo lugar.',
+            "A marca VISOR, no alto do menu, e o botão da Maria, com o seu nome embaixo, levam ao mesmo lugar.",
             'No celular, toque em "Visor Maria", no topo da tela.',
         ),
     ),
     Tarefa(
         "Trocar entre as visões Gestão e Técnica",
         (
-            'No menu, logo abaixo do botão "Maria, trocar de aplicação", há dois botões: Gestão e Técnica.',
+            "No menu, logo abaixo do botão da Maria, há dois botões: Gestão e Técnica.",
             "Gestão mostra como a Maria está atendendo e quanto custa: Visão geral, Por aplicação, Resultados, Desempenho do atendimento e Custos.",
             "Técnica mostra onde a equipe acha e corrige problemas: Fluxos, Sistema, Credenciais e prazos, Observatório da IA, Skills, Conectores de IA, QA e Versões e publicações.",
             'Itens com a etiqueta "em breve" ainda não têm tela e não abrem.',
@@ -126,7 +126,7 @@ GERAL: tuple[Pergunta, ...] = (
 TODAS = Tela(
     chave="/",
     nome="Todas as aplicações",
-    onde_fica='É a tela que abre ao entrar. No menu, o item "Todas as aplicações", logo abaixo da marca VISOR; a marca VISOR e o botão "Maria, trocar de aplicação" também levam a ela.',
+    onde_fica='É a tela que abre ao entrar. No menu, o item "Todas as aplicações", logo abaixo da marca VISOR; a marca VISOR e o botão da Maria também levam a ela.',
     em_uma_frase="A entrada do Visor: a saúde, os avisos, os prazos e o custo das aplicações da DGD, num lugar só.",
     para_quem="Para todo mundo da equipe e da gestão, como primeira olhada do dia: decidir se há algo pedindo atenção e para qual tela ir.",
     quando_usar="Ao abrir o Visor; para saber, em segundos, se há aviso ativo, credencial perto de vencer ou dia em que o Verde recusou consultas.",
@@ -150,14 +150,14 @@ TODAS = Tela(
             "Quantos alarmes do Visor estão disparados agora.",
             'Zero, em verde, é o bom. Qualquer número aparece em vermelho e pede para abrir Notificações. "Nenhum alarme lido" quer dizer que não há alarme criado para ler, e não que está tudo bem.',
             "Dos alarmes do CloudWatch com o prefixo visor-maria- (DescribeAlarms), em São Paulo; atraso de cerca de 1 minuto.",
-            "fonte.alarmes(); conta os de EstadoDoAlarme.DISPARADO. Conta só alarmes, e não todos os alertas da tela Alertas (o número do menu Notificações conta todos os ativos).",
+            "fonte.alarmes(); conta os de EstadoDoAlarme.DISPARADO. Conta só alarmes.",
         ),
         Quadro(
             "Vencem em 30 dias",
             "Quantas credenciais do Verde vencem nos próximos 30 dias, e a data da primeira.",
             'Zero, em verde, é o bom. Um número em amarelo pede atenção: a rotina diária deve renovar a credencial antes do prazo, e a tela Credenciais e prazos mostra se renovou. "Nenhuma conferência da credencial" quer dizer que a validade não foi lida.',
             "Da validade da credencial de produção e do release, lida no log da conferência diária no GitHub (verificar-token-verde.yml) e no log do renovador do Visor; atraso de até 1 dia.",
-            "_vencem: credenciais em Estado.OK com valida_ate <= agora + 30 dias, nos dois ambientes. Janela de 30 dias aqui; a tela Alertas só abre alerta com 14 dias (DIAS_DO_PRIMEIRO_AVISO).",
+            "_vencem: credenciais em Estado.OK com valida_ate <= agora + 30 dias, nos dois ambientes. Janela de 30 dias aqui; o alerta de credencial (painel/alertas.py) só abre com 14 dias (DIAS_DO_PRIMEIRO_AVISO).",
         ),
         Quadro(
             "Custo da IA no mês",
@@ -249,12 +249,12 @@ TODAS = Tela(
             'Avisos ativos em zero, nada vencendo em 30 dias, "Sem aviso agora" no cartão da Maria, consultas ao Verde aceitas perto de 100% e nenhum dia vermelho recente no gráfico.',
         ),
         Pergunta(
-            "Por que Avisos ativos não bate com o número de Notificações no menu?",
-            "Avisos ativos conta só os alarmes do Visor que estão disparados. O número de Notificações conta todos os alertas ativos da tela Alertas: credencial perto de vencer, rotina falhando, orçamento, logs sem prazo e os alarmes.",
+            "Por que Avisos ativos não bate com o número do sino, no alto da tela?",
+            "Avisos ativos conta só os alarmes do Visor que estão disparados. O número do sino conta outra coisa: as novidades do Visor que você ainda não abriu.",
         ),
         Pergunta(
-            "Por que esta tela diz que uma credencial vence em 30 dias, e a tela Alertas não mostra alerta?",
-            "Aqui a conta olha 30 dias à frente. A tela Alertas só abre alerta quando faltam 14 dias ou menos. A rotina diária renova a credencial quando faltam 7 dias.",
+            "Por que esta tela diz que uma credencial vence em 30 dias, e o grupo do Telegram não avisou?",
+            "Aqui a conta olha 30 dias à frente. O aviso da credencial só sai quando faltam 14 dias ou menos. A rotina diária renova a credencial quando faltam 7 dias.",
         ),
         Pergunta(
             "Por que o custo da IA aqui é diferente do custo na tela da Maria?",
@@ -307,194 +307,108 @@ TODAS = Tela(
     apelidos=("entrada", "tela inicial", "início", "home", "todas", "Main"),
 )
 
-ALERTAS = Tela(
-    chave="/alertas",
-    nome="Alertas",
-    onde_fica='No menu, no topo, o item "Notificações", com o número de alertas ativos ao lado. Abre a tela Alertas.',
-    em_uma_frase="Tudo o que pode vencer, falhar ou expirar nas aplicações, com o impacto, a causa e como resolver cada alerta.",
-    para_quem="Para a equipe técnica, que resolve os alertas, e para a gestão, que quer saber se algo afeta quem procura a Defensoria.",
-    quando_usar="Quando o número de Notificações no menu não estiver vazio, quando chegar um aviso no grupo do Telegram ou para conferir o que aconteceu num período.",
+NOTIFICACOES = Tela(
+    chave="/notificacoes",
+    nome="Notificações",
+    onde_fica="No alto da tela, à direita, o sino, com o número em vermelho das novidades que você ainda não abriu. O clique abre o quadro com as últimas novidades: o título Notificações abre esta tela, e Ver todas, a tabela Todas as novidades. Abre sem trocar a visão do menu.",
+    em_uma_frase="As novidades do próprio Visor: telas novas, botões novos e mudanças, cada uma com o passo a passo e a foto.",
+    para_quem="Para toda a equipe que usa o Visor, da gestão à técnica.",
+    quando_usar="Quando o sino, no alto da tela, mostrar um número em vermelho: é novidade que você ainda não leu.",
     quadros=(
         Quadro(
-            "Filtros: Aplicação, Ambiente e Período",
-            'No topo, a trilha "Notificações › Alertas" e três filtros: APLICAÇÃO (Todas ou uma), AMBIENTE (Produção ou Release) e PERÍODO (Hoje, 7, 15 ou 30 dias, ou Mês inteiro).',
-            "A aplicação e o ambiente valem para todos os alertas. O período vale só para os resolvidos: um alerta ativo aparece sempre. A tela abre em Todas, Produção e 30 dias.",
-            "Filtros feitos no próprio Visor sobre os alertas já lidos; não fazem nova consulta à AWS.",
-            "filtros() monta Filtros(app, ambiente, periodo); da_tela: alerta sem ambiente (função, logs, orçamento, banco) aparece nos dois ambientes; no_periodo compara a data do fim do alerta com o período.",
+            "O sino",
+            "Um quadro que abre ao clicar no sino, no alto da tela: quantas novidades faltam ler, até as 20 mais novas, numa lista que rola (a não lida com um ponto verde e o título em negrito; a lida, com o ponto cinza e o fundo cinza claro) e, no fim, Ver todas.",
+            "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre a tabela Todas as novidades. O quadro fecha ao clicar fora dele ou com o Esc.",
+            "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
+            "topo_da_tela em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_sino em pages/notificacoes.py (topo-sino-lista e topo-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha pelo navegador.py.",
         ),
         Quadro(
-            "Ativos agora",
-            "Quantos alertas estão ativos com os filtros escolhidos, e quantos de cada nível: crítico, urgente, de atenção, informativo e previsto.",
-            'Zero é o bom: a nota diz "nada pedindo atenção". Crítico e urgente são os primeiros a olhar.',
-            "Contagem dos alertas que o Visor monta a partir das leituras da tela (credencial, rotinas, alarmes, métricas, orçamento).",
-            "_contagem_dos_niveis sobre os ativos de da_tela; os previstos (Alerta.previsto) são contados à parte.",
+            "Últimas novidades",
+            "A lista da tela: quantas faltam ler, as 8 novidades mais novas (o tipo, o título e a data) e, no fim, o link Ver todas as novidades, como Todas as mudanças em Acessos e mudanças.",
+            "A não lida tem um ponto verde e o título em negrito; a lida, o ponto cinza e o fundo cinza claro; a salva, uma estrela. Clique numa para ler ao lado: ela fica como lida, e o número do sino diminui. Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades, que abre a tabela.",
+            "As 8 primeiras da lista de novidades, a mais nova primeiro.",
+            "montar e ULTIMAS_NA_TELA em pages/notificacoes.py; a novidade aberta fica no store notif-escolha.",
         ),
         Quadro(
-            "Resolvidos no período",
-            'Quantos alertas foram resolvidos no período ("Resolvidos em 30 dias", "Resolvidos hoje" ou "Resolvidos em" e o mês), com os nomes dos primeiros.',
-            "Mostra o que já passou. Muitos resolvidos do mesmo tipo podem indicar um problema que volta.",
-            "Os alertas com data de fim dentro do período: recusas do Verde que voltaram ao normal e renovações da credencial.",
-            'rotulo_do_periodo; nota com os dois primeiros Alerta.curto e "mais N".',
+            "Todas as novidades: a tabela",
+            "A página que Ver todas abre, no modelo da tela Atendimentos da MarIA: numa linha em cima, a busca, o filtro de mês, o de tipo (Telas novas, Botões novos, Mudanças, com quantas há de cada) e, à direita, a situação (Todas, Não lidas, Lidas, Salvas, com o número); embaixo, a tabela, com a largura toda e as colunas Novidade (título e resumo), Tipo, Aplicação (Maria, todas as aplicações ou o próprio Visor), Data e o menu ⋯; a lida fica com o ponto cinza e a linha em cinza claro. No alto, a volta para as Notificações.",
+            "A busca procura no título, no texto e no passo a passo, sem depender de acento nem de maiúscula. Clique em Novidade ou em Data, no alto da tabela, para ordenar; de novo, para inverter. O título abre a novidade nas Notificações, já lida. O ⋯ abre, marca como lida ou não lida, salva e leva à tela de que ela fala. Sem resultado, a tabela oferece Limpar busca e filtros.",
+            "Lista escrita no código a cada mudança do Visor, desde novembro de 2026, com a foto tirada com dados simulados. Abre com todos os meses, a mais nova primeiro.",
+            "layout_todas, linhas_da_tabela, contagens, seletor_da_situacao, opcoes_do_tipo, montar_tabela e proximo_filtro em pages/notificacoes.py (path /notificacoes/todas); o filtro fica no store nvt-filtro e a busca é o campo nvt-busca.",
         ),
         Quadro(
-            "Tempo até resolver",
-            "Quanto durou o último alerta grave resolvido no período, do começo ao fim, e qual foi.",
-            'Em vermelho quando o último foi crítico; em amarelo quando foi menos grave. "nenhum" quer dizer que nada grave foi resolvido no período.',
-            "Do começo e do fim do alerta: no caso da recusa do Verde, da primeira recusa à primeira consulta aceita nos registros.",
-            "graves = resolvidos com nível diferente de info, com inicio e fim; usa o primeiro (o de fim mais novo). duracao(fim - inicio).",
+            "Detalhe da novidade",
+            "Ao lado da lista, a novidade aberta: o tipo e a data, o título, o que mudou, a foto, ONDE FICA, COMO USAR e, embaixo, o botão Ir para (com o nome da tela) e Próxima não lida. Em cima, Salvar para ler depois e Marcar como lida ou como não lida.",
+            "Ir para leva à tela de que a novidade fala, para experimentar; a novidade sobre as próprias Notificações não tem esse botão. Próxima não lida abre a seguinte que você ainda não leu. Salve o que quiser rever depois: fica na aba Salvas até você tirar.",
+            "Os textos e a foto vêm da lista de novidades; lido e salvo vêm das suas marcas, guardadas para você.",
+            "painel/notificacoes.py guarda lido e salvo por pessoa: com o login ligado, um parâmetro do Parameter Store por pessoa (o nome leva um resumo do e-mail); sem login, na memória do servidor.",
         ),
         Quadro(
-            "Canais ligados",
-            'Por onde os avisos chegam: "1 de 3", o Visor ligado; email e Telegram só com os avisos das rotinas.',
-            "É um texto fixo, e não uma medição: diz quais canais já funcionam.",
-            "Texto escrito no código, conferido em 03/12.",
-            '_cartao("Canais ligados", "1 de 3", ...) fixo em _resumo.',
-        ),
-        Quadro(
-            "Como os avisos vão funcionar",
-            "O caminho de um aviso em quatro passos: o que é vigiado, quem confere, quando avisa e por onde chega. Embaixo, o que a mensagem leva e o que nunca leva.",
-            "Os prazos são avisados 14, 6 e 2 dias antes e no dia; as falhas, na primeira recusa. A mensagem nunca leva credencial, token, chave nem dado de pessoa atendida ou de conversa.",
-            "Texto fixo, igual para todas as aplicações conectadas.",
-            "CAMINHO em pages/alertas.py. Descreve o desenho combinado; o que já está ligado em cada canal fica na tabela Regras de alerta.",
-        ),
-        Quadro(
-            "Lista dos alertas",
-            "As abas Todos, Ativos e Resolvidos, com quantos tem cada uma, e a lista dos alertas: o nível, a situação, o título, a aplicação e quando.",
-            "Os ativos vêm primeiro, do mais grave ao mais leve; depois os resolvidos, do mais novo. A barra colorida à esquerda é o nível: vermelho é crítico, laranja é urgente, amarelo é atenção, verde é informativo. Clique num alerta para ver o detalhe.",
-            "Os alertas saem das leituras: validade e conferência da credencial (GitHub), recusas do Verde (registros da Maria), rotinas do GitHub Actions, alarmes do CloudWatch, funções e bancos das outras aplicações (métricas da conta), retenção dos grupos de log, orçamento (AWS Budgets e Cost Explorer) e serviços no ECS.",
-            'todos_os_alertas junta alertas_de_servico, de_recusa, de_vencimento, de_rotina, de_alarme, das_aplicacoes, de_log, de_orcamento e de_renovacao. Ordem: ORDEM_DOS_NIVEIS nos ativos, fim decrescente nos resolvidos. Se incidentes, credencial de produção, alarmes ou aplicações falharem, aparece "a lista pode estar incompleta".',
-        ),
-        Quadro(
-            "Detalhe do alerta",
-            "Ao lado da lista, o alerta aberto: o selo do nível, O QUE ACONTECEU, IMPACTO NAS PESSOAS ATENDIDAS, CAUSA, COMO RESOLVER, LINHA DO TEMPO e AVISOS ENVIADOS.",
-            'Leia primeiro o impacto: diz se quem procura a Defensoria está sendo afetado (por exemplo, conversas indo para o atendimento humano). "Estou vendo" e "Marcar resolvido" ficam guardados só neste navegador, não avisam ninguém e não mudam o alerta para as outras pessoas.',
-            "Os textos são montados com os dados reais de cada alerta; os passos citam a rotina e o serviço envolvidos.",
-            'Store alertas-meus com storage_type="local" (marcar). "Marcar resolvido" troca só o selo do detalhe; a lista, as abas e as contagens continuam com a situação real. O alerta fecha sozinho quando o dado volta ao normal. AVISOS ENVIADOS: email e Telegram marcados só onde a própria rotina avisa (regra rotina/renovou); nos outros, "em breve".',
-        ),
-        Quadro(
-            "Como chega por email",
-            'Um exemplo do email de aviso, com o selo "em breve" e três botões: "Vai vencer", "Falhou" e "Voltou ao normal".',
-            "O exemplo é montado com os dados reais: a validade da credencial de produção e a última recusa do Verde. Por email, hoje, chegam só os avisos das próprias rotinas do GitHub.",
-            "Da credencial de produção (conferência diária no GitHub) e dos blocos de recusa nos registros de produção.",
-            'exemplos(dados): só mostra os exemplos que têm dado; sem credencial lida, "Sem leitura da credencial agora para montar o exemplo".',
-        ),
-        Quadro(
-            "Como chega no Telegram",
-            'Um exemplo das mensagens no grupo da equipe, com o selo "em breve · grupo da equipe".',
-            "No Telegram vai só o que é urgente ou crítico, e o aviso de que voltou ao normal; o resto fica no email e no Visor. Hoje, no grupo, chegam só os avisos das próprias rotinas.",
-            "Montado com os dados reais: a validade da credencial de produção e a última recusa do Verde na produção.",
-            "_telegram(dados) em pages/alertas.py; só mostra as mensagens que têm dado.",
-        ),
-        Quadro(
-            "Regras de alerta",
-            "Uma tabela com o que é vigiado, quando avisa e se cada canal (Visor, Email, Telegram) está ligado para aquela regra.",
-            "A chave verde é ligado; a apagada, desligado. Certificado, domínio, chave de API e segredo sem troca ainda não estão ligados em nenhum canal. As chaves só mostram o estado: não dá para ligar ou desligar aqui.",
-            "Texto fixo, escrito no código: Visor ligado onde ele já lê o dado; email e Telegram, só onde a própria rotina avisa (no Telegram, só o urgente ou crítico).",
-            "REGRAS (regra, o que vigia, quando avisa, Visor, Email, Telegram); _chave_liga é um span role=img, sem callback.",
-        ),
-        Quadro(
-            "De onde vem cada número",
-            "No pé da tela, a lista das fontes usadas, com o nome técnico, o atraso e a hora da leitura.",
-            "Abra para conferir de onde saiu um alerta e quão atrasada pode estar a leitura.",
-            "GitHub (conferências, renovações, rotinas), registros da Maria no CloudWatch Logs, alarmes do CloudWatch, métricas de Lambda e RDS, retenção dos grupos de log, AWS Budgets, Cost Explorer e ECS.",
-            "lista_de_fontes(dados.todas()) com as 11 leituras de ler().",
+            "Grupo do Telegram: Monitoramento Maria CRC",
+            "Embaixo da lista: uma frase dizendo que os alertas das aplicações chegam no grupo, e não nesta tela; três blocos (Avisos, Resumos e Comandos); a linha Como ler; e o botão Entrar no grupo do Telegram.",
+            "Avisos chegam sozinhos: token do Verde, Verde fora do ar, conversa enviada ao atendimento humano por erro, publicação, infraestrutura, versão nova de fluxo e Terraform diferente da AWS. Resumos: todo dia às 9h e todo dia 1º às 10h. No grupo, /status, /hoje, /ontem e /mes respondem com uma imagem. Sem o link cadastrado, a tela pede o link à equipe técnica.",
+            "O link fica fora do código, porque o repositório é público.",
+            "_telegram(), AVISOS_DO_GRUPO, RESUMOS_DO_GRUPO e COMANDOS_DO_GRUPO em pages/notificacoes.py; notificacoes.link_do_telegram lê PAINEL_TELEGRAM_GRUPO ou, com o login ligado, o parâmetro /visor-maria/telegram-grupo. Só mostra link https.",
         ),
     ),
     tarefas=(
         Tarefa(
-            "Resolver um alerta ativo",
+            "Ler uma novidade",
             (
-                "Na lista, clique no alerta com a barra vermelha ou laranja.",
-                "No detalhe, leia IMPACTO NAS PESSOAS ATENDIDAS e CAUSA.",
-                "Siga os passos de COMO RESOLVER, na ordem.",
-                'Se quiser, clique em "Estou vendo" para lembrar, neste navegador, que já está cuidando.',
-                "O alerta fecha sozinho quando o dado volta ao normal, na próxima leitura.",
+                "Clique no sino, no alto da tela: abre o quadro com as últimas novidades.",
+                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e em Não lidas, ao lado da busca.",
+                "Leia COMO USAR e clique em Ir para, com o nome da tela, para experimentar.",
+                "Para seguir, clique em Próxima não lida.",
             ),
         ),
         Tarefa(
-            "Ver os alertas do release",
+            "Achar uma novidade antiga",
             (
-                "No filtro AMBIENTE, escolha Release.",
-                "A lista passa a mostrar os alertas do release e os que não têm ambiente, como orçamento e logs.",
-                "Volte para Produção para ver os alertas que afetam quem procura a Defensoria.",
+                "No sino, clique em Ver todas; ou em Notificações, em Ver todas as novidades, no fim da lista.",
+                "Escreva na busca uma palavra, como custos ou filtro: a tabela mostra só as que falam disso.",
+                "Se quiser, escolha um mês em Todos os meses e o tipo em Todos os tipos.",
+                "Clique em Data, no alto da tabela, para ver da mais antiga para a mais nova.",
             ),
         ),
         Tarefa(
-            "Ver o que foi resolvido num mês",
+            "Guardar uma novidade para depois",
             (
-                'No filtro PERÍODO, clique em "Mês inteiro" e escolha o mês.',
-                'Clique na aba "Resolvidos".',
-                'Os cartões "Resolvidos" e "Tempo até resolver" passam a contar só aquele mês.',
+                "Abra a novidade.",
+                'Clique em "☆ Salvar para ler depois".',
+                "Ela aparece em Salvas, ao lado da busca, em Ver todas. Para tirar, clique em ★ Salva ou, na tabela, em ⋯ e Tirar dos salvos.",
             ),
         ),
     ),
     perguntas=(
         Pergunta(
-            "Por que o número no menu é diferente de Ativos agora?",
-            "O número no menu conta todos os alertas ativos, de todas as aplicações e dos dois ambientes. Ativos agora conta só os que passam nos filtros da tela, que abre na Produção.",
+            "Onde vejo com que conta entrei?",
+            "No alto da tela, à direita, no círculo com a foto da sua conta Google: o clique mostra o seu nome, o seu email e o botão Sair. O menu mostra o seu nome embaixo de Maria.",
         ),
         Pergunta(
-            'Cliquei em "Marcar resolvido" e o alerta continua na lista. Por quê?',
-            'Porque essa marca fica só no seu navegador e muda só o selo do detalhe. Ela não fecha o alerta nem avisa ninguém. O alerta só sai da lista de ativos quando o dado volta ao normal. "Reabrir" desfaz a marca.',
+            "Li uma novidade em outro computador. Ela aparece como lida aqui?",
+            "Sim. Lido e salvo ficam guardados para você, e não no navegador: valem em qualquer computador em que você entrar no Visor.",
         ),
         Pergunta(
-            "O que quer dizer PREVISTO?",
-            "É um alerta de algo que ainda não aconteceu, mas que o Visor prevê pelos dados: por exemplo, a previsão de gasto do mês passar do orçamento, ou a próxima renovação gravar a credencial só em São Paulo enquanto a Virgínia ainda atende.",
+            "Onde ficaram os alertas de credencial, banco e alarmes?",
+            "Chegam no grupo da equipe no Telegram, e o Visor mostra cada assunto na tela dele, como Credencial e Sistema. Desde 14/12, as Notificações falam só das novidades do Visor.",
         ),
         Pergunta(
-            "Quando um alerta de credencial aparece e sobe de nível?",
-            "Aparece quando faltam 14 dias ou menos para a credencial do Verde vencer, em atenção. Com 2 dias ou menos, vira urgente. Vencida, vira crítico. A rotina diária renova quando faltam 7 dias; depois de vencida, ainda renova por 5 dias.",
-        ),
-        Pergunta(
-            "Os alertas chegam por email?",
-            "Por enquanto, por email e no grupo do Telegram chegam só os avisos das próprias rotinas: a renovação da credencial, as publicações e as mudanças fora do Terraform. Todos os alertas aparecem aqui no Visor; os outros canais entram em breve.",
-        ),
-        Pergunta(
-            "Por que as chaves da tabela Regras de alerta não mudam quando clico?",
-            "Porque a tabela só mostra o que já está ligado em cada canal. Ligar um canal novo depende de mudança no código ou na AWS, feita pela equipe técnica.",
+            "Onde estão as novidades dos meses anteriores?",
+            "A tela mostra as 8 mais novas. Todas, desde novembro, ficam na tabela de Ver todas, que tem o filtro de mês.",
         ),
     ),
-    termos=(
-        "alerta",
-        "alarme",
-        "credencial_do_verde",
-        "recusa_401_403",
-        "rotina_diaria",
-        "github_actions",
-        "atendimento_humano",
-        "ambiente",
-        "producao",
-        "release",
-        "sao_paulo_e_virginia",
-        "periodo",
-        "orcamento",
-        "cost_explorer",
-        "retencao_de_log",
-        "lambda",
-        "banco_rds",
-        "ecs",
-        "container",
-        "cloudwatch",
-        "telegram",
-        "terraform",
-        "de_onde_vem_cada_numero",
-    ),
+    termos=("telegram",),
     cuidados=(
-        '"Estou vendo" e "Marcar resolvido" ficam só no navegador de quem clicou: não identificam ninguém e não mudam o alerta para as outras pessoas.',
-        'O email ainda está "em breve": por email chegam só os avisos das rotinas. O exemplo de email é montado com dados reais, mas não foi enviado.',
-        "As regras de certificado, domínio, chave de API e segredo sem troca aparecem desligadas: o Visor ainda não vigia esses prazos.",
-        "Se nenhum alarme estiver ligado na conta da AWS, isso também aparece como alerta; cada alarme disparado vira outro.",
-        "A Autoriza Maria e os Painéis Analíticos quase não aparecem aqui: com o acesso atual, o Visor não vê os servidores deles.",
-        'Se aparecer "Não deu para ler tudo agora", a lista pode estar incompleta; a próxima volta do relógio tenta de novo.',
+        "Lido e salvo valem por pessoa: uma pessoa não vê o que a outra leu ou salvou.",
+        "As fotos das novidades usam dados simulados: os números delas não são os de hoje.",
     ),
     codigo=(
-        "pages/alertas.py (path /alertas; no menu como Notificações, componentes/menu.py NOTIFICACOES). ler() faz 11 leituras em paralelo: "
-        "credencial de produção e do release, renovacoes, incidentes_de_credencial, rotinas, alarmes, aplicacoes_da_dgd, grupos_de_log, "
-        'orcamento_da_conta, gasto_da_conta e servicos_no_ar("24h"). Limites: DIAS_DO_PRIMEIRO_AVISO = 14, DIAS_DE_URGENTE = 2, '
-        "HORAS_SEM_RODAR = 30, renovacao.DIAS_LIMITE = 7 e DIAS_DE_GRACA = 5; orçamento em 80% e 100%. Stores: alertas-escolha (aba, alerta aberto, exemplo) "
-        "e alertas-meus (local). contar_no_menu escreve o número de menu-alertas-n a cada minuto. Desenho: Alertas.dc.html, 03/12."
+        "pages/notificacoes.py (path /notificacoes, as últimas; /notificacoes/todas, a tabela Todas as novidades, registrada no mesmo arquivo; /alertas abre esta tela). "
+        "Lista em painel/novidades.py, fotos em assets/novidades/. "
+        "Stores: notif-escolha (a novidade aberta), nvt-filtro (situação, tipo, mês e ordem da tabela), notif-marcou e notif-lido; a busca da tabela é o campo nvt-busca. No menu, notificacoes-versao. "
+        "contar_no_sino escreve o número de topo-sino-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
     ),
-    apelidos=("Notificações", "avisos", "alertas", "sino"),
+    apelidos=("Notificações", "novidades", "sino", "alertas", "avisos"),
 )
 
 CONECTAR = Tela(
@@ -660,7 +574,7 @@ GESTAO_APLICACAO = Tela(
             "Os avisos desta aplicação, com o nível, a situação, o título e quando.",
             '"Nada pedindo atenção nesta aplicação agora" é o bom. Na Maria, entram também os alarmes do Visor disparados.',
             "As checagens em atenção ou erro, o log sem prazo do Email NUDECON, o login do CoiLab e os alarmes do CloudWatch.",
-            "_alertas: checagens atencao/erro (menos Log da função), _alerta_dos_logs (email), login do CoiLab, alarmes DISPARADO só na Maria. É uma versão curta da tela Alertas, sem detalhe.",
+            "_alertas: checagens atencao/erro (menos Log da função), _alerta_dos_logs (email), login do CoiLab, alarmes DISPARADO só na Maria.",
         ),
         Quadro(
             "Recursos na AWS",
@@ -713,7 +627,7 @@ GESTAO_APLICACAO = Tela(
             (
                 'Veja em "O que está funcionando" qual checagem está com alerta ou erro.',
                 'Veja em "Recursos na AWS" qual recurso está com erro ou sem métrica.',
-                'Use "Onde ver mais" ou a tela Alertas para o detalhe e os passos.',
+                'Use "Onde ver mais" para o detalhe e os passos.',
             ),
         ),
     ),
@@ -781,7 +695,7 @@ GESTAO_APLICACAO = Tela(
     apelidos=("Aplicação", "tela da Maria", "Gestão da Maria", "tela da aplicação", "GestaoMaria", "Abrir a Maria"),
 )
 
-TELAS: tuple[Tela, ...] = (TODAS, ALERTAS, CONECTAR, GESTAO_APLICACAO)
+TELAS: tuple[Tela, ...] = (TODAS, NOTIFICACOES, CONECTAR, GESTAO_APLICACAO)
 
 # ── O glossário ──────────────────────────────────────────────────────────────
 
@@ -865,8 +779,8 @@ TERMOS: dict[str, Termo] = {
     ),
     "alerta": Termo(
         "Alerta",
-        "Um aviso na tela Alertas sobre algo que pode vencer, falhar ou expirar, com o impacto, a causa e como resolver. Fecha sozinho quando o dado volta ao normal.",
-        "Montado em pages/alertas.py a partir das leituras (credencial, recusas, rotinas, alarmes, métricas, logs, orçamento, ECS), com nível crítico, urgente, atenção ou informativo.",
+        "Um aviso sobre algo que pode vencer, falhar ou expirar, com o impacto, a causa e como resolver. Chega no grupo da equipe no Telegram.",
+        "Montado em painel/alertas.py a partir das leituras (credencial, recusas, rotinas, alarmes, métricas, logs, orçamento, ECS), com nível crítico, urgente, atenção ou informativo.",
     ),
     "ambiente": Termo(
         "Ambiente",

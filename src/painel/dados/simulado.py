@@ -506,6 +506,21 @@ class FonteSimulada:
     def gasto_do_dia(self, dia: date) -> Leitura[GastoDeIA]:
         return self._ler(fontes.fonte_gasto_de_ia(), lambda momento: self._gasto_do_dia(dia, momento))
 
+    def gasto_da_ia_por_hora(self, mes: date) -> Leitura[dict[int, GastoDeIA]]:
+        """O gasto do mês dividido pelas horas: quase tudo das 8h às 20h, um pouco de madrugada."""
+        pesos = [1 if h < 7 or h >= 21 else (6 if 9 <= h < 18 else 3) for h in range(24)]
+
+        def gerar(momento: datetime) -> dict[int, GastoDeIA]:
+            mes_todo = self.gasto_do_mes(mes).valor
+            if mes_todo is None:
+                return {}
+            soma = sum(pesos)
+            return {
+                h: GastoDeIA(mes_todo.inicio, mes_todo.lido * p // soma, mes_todo.escrito * p // soma, mes_todo.busca * p // soma) for h, p in enumerate(pesos)
+            }
+
+        return self._ler(fontes.fonte_gasto_de_ia(), gerar)
+
     def gasto_do_mes(self, mes: date) -> Leitura[GastoDeIA]:
         def gerar(momento: datetime) -> GastoDeIA:
             primeiro = mes.replace(day=1)
@@ -1598,7 +1613,8 @@ class FonteSimulada:
     def infra_da_janela(self, ambiente: Ambiente, janela: str) -> Leitura[list[HoraDaInfra]]:
         def gerar(momento: datetime) -> list[HoraDaInfra] | None:
             inicio, fim, passo = fontes.limites_da_janela(janela, momento)
-            return self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True) or None
+            faixa = fontes.faixa_a_filtrar(janela)
+            return [h for h in self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True) if fontes.na_faixa(h.hora, faixa)] or None
 
         return self._ler(fontes.fonte_infra_da_janela(ambiente, janela), gerar)
 
@@ -1610,7 +1626,7 @@ class FonteSimulada:
                 sorteio = self._sorteio("servico", cluster, janela)
                 # Como em 03/12: São Paulo recebe o WhatsApp; a Virgínia e o release, quase nada.
                 recebe = regiao == fontes.REGIAO[Ambiente.PRODUCAO] and ambiente is Ambiente.PRODUCAO
-                horas = max(1, round((fim - inicio) / timedelta(hours=1)))
+                horas = _horas_na_janela(janela, inicio, fim)
                 resultado.append(
                     ServicoNoAr(
                         ambiente=ambiente,
@@ -1636,12 +1652,19 @@ class FonteSimulada:
             if ambiente is not Ambiente.PRODUCAO:
                 return None
             inicio, fim, _ = fontes.limites_da_janela(janela, momento)
-            horas = max(1, round((fim - inicio) / timedelta(hours=1)))
+            horas = _horas_na_janela(janela, inicio, fim)
             erros = [ErroDoVerde("503", sorteio.randint(2, 9)), ErroDoVerde("", sorteio.randint(0, 4)), ErroDoVerde("500", sorteio.randint(0, 2))]
             com_erro = tuple(sorted((e for e in erros if e.vezes), key=lambda e: -e.vezes))
             return ChamadasAoVerde(sorteio.randint(8, 14) * horas + sum(e.vezes for e in com_erro), com_erro)
 
         return self._ler(fontes.fonte_chamadas_ao_verde(ambiente, janela), gerar)
+
+
+def _horas_na_janela(janela: str, inicio: datetime, fim: datetime) -> int:
+    """Quantas horas a janela cobre; com a faixa de horas em vários dias, só as da faixa."""
+    horas = max(1, round((fim - inicio) / timedelta(hours=1)))
+    faixa = fontes.faixa_a_filtrar(janela)
+    return horas if faixa is None else max(1, round(horas * (faixa[1] - faixa[0]) / 24))
 
 
 def _o_resto_do_verde(sorteio: random.Random, total: int) -> tuple[int, int, int]:

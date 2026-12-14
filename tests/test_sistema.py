@@ -4,6 +4,7 @@ texto fixo do desenho (quem recebe o WhatsApp, as permissões que faltam)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -15,7 +16,20 @@ from painel.dados.modelo import FUSO, Ambiente, ChamadasAoVerde, ErroDoVerde, Es
 from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hifen, _textos
 
 ABAS = ["geral", "ambientes", "servidores", "banco", "fora", "versoes", "erros", "seguranca", "cotas"]
-JANELAS = ["1h", "24h", "7dias", "14dias", (datetime.now(FUSO).date().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")]
+_HOJE = datetime.now(FUSO).date()
+JANELAS = [
+    "1h",
+    "24h",
+    "7dias",
+    "14dias",
+    (_HOJE.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"),
+    # O calendário e a régua (11/12): hoje, ontem e hoje, 7 dias, 7 dias à tarde e hoje das 14h às 16h.
+    fontes.janela_de_dias(_HOJE, _HOJE),
+    fontes.janela_de_dias(_HOJE - timedelta(days=1), _HOJE),
+    fontes.janela_de_dias(_HOJE - timedelta(days=6), _HOJE),
+    fontes.janela_de_dias(_HOJE - timedelta(days=6), _HOJE, (12, 18)),
+    fontes.janela_de_dias(_HOJE - timedelta(days=1), _HOJE - timedelta(days=1), (14, 16)),
+]
 
 
 def _tela() -> dict[str, Any]:
@@ -39,12 +53,63 @@ def test_cada_janela_tem_o_comeco_e_o_passo_certos() -> None:
     assert fontes.limites_da_janela("ontem", agora) == fontes.limites_da_janela("24h", agora)
 
 
-def test_o_filtro_vira_janela() -> None:
+def test_o_calendario_e_a_regua_viram_janela() -> None:
     janela_de = _tela()["janela_de"]
-    assert janela_de("1h", None) == "1h"
-    assert janela_de("mes", "2026-11") == "2026-11"
-    assert janela_de("mes", None) == "24h"
-    assert janela_de("hoje", None) == "24h"
+    agora = datetime(2026, 12, 11, 15, 20, tzinfo=FUSO)
+    assert janela_de(None, None, agora) == "2026-12-11/2026-12-11"
+    assert janela_de({"escolha": "7dias"}, "14-16", agora) == "2026-12-05/2026-12-11@14-16"
+    assert janela_de({"escolha": "intervalo", "data": "2026-12-01/2026-12-03"}, "0-24", agora) == "2026-12-01/2026-12-03"
+    # Antes dos 30 dias dos logs, fica de fora.
+    assert janela_de({"escolha": "intervalo", "data": "2026-10-01/2026-12-11"}, None, agora) == "2026-11-12/2026-12-11"
+
+
+def test_a_janela_de_dias_tem_o_comeco_o_fim_e_o_passo_certos() -> None:
+    agora = datetime(2026, 12, 11, 15, 20, tzinfo=FUSO)
+    # Hoje, hora a hora, até agora.
+    assert fontes.limites_da_janela("2026-12-11/2026-12-11", agora) == (datetime(2026, 12, 11, tzinfo=FUSO), agora, timedelta(hours=1))
+    # Um dia com até 3 horas na régua: só a faixa, de 5 em 5 minutos.
+    assert fontes.limites_da_janela("2026-12-10/2026-12-10@14-16", agora) == (
+        datetime(2026, 12, 10, 14, tzinfo=FUSO),
+        datetime(2026, 12, 10, 16, tzinfo=FUSO),
+        timedelta(minutes=5),
+    )
+    # A faixa de hoje que ainda não chegou não passa do começo.
+    inicio, fim, _ = fontes.limites_da_janela("2026-12-11/2026-12-11@18-20", agora)
+    assert inicio == fim == datetime(2026, 12, 11, 18, tzinfo=FUSO)
+    # Vários dias com a faixa: os dias inteiros, hora a hora; a leitura filtra a faixa.
+    assert fontes.limites_da_janela("2026-12-05/2026-12-07@14-16", agora)[::2] == (datetime(2026, 12, 5, tzinfo=FUSO), timedelta(hours=1))
+    assert fontes.faixa_a_filtrar("2026-12-05/2026-12-07@14-16") == (14, 16)
+    assert fontes.faixa_a_filtrar("2026-12-10/2026-12-10@14-16") is None
+    assert fontes.faixa_a_filtrar("2026-12-10/2026-12-10@6-12") == (6, 12)
+    for ruim in ("2026-12-07/2026-12-05", "2026-12-05/x", "2026-12-05/2026-12-07@16-14", "2026-12-05/2026-12-07@a-b"):
+        assert fontes.dias_da_janela(ruim) is None
+    assert fontes.dias_da_janela("2026-12-05/2026-12-07@0-24") == fontes.JanelaDeDias(datetime(2026, 12, 5).date(), datetime(2026, 12, 7).date(), None)
+
+
+def test_a_faixa_no_logs_insights() -> None:
+    assert fontes.filtro_da_faixa_no_logs(None) == ""
+    filtro = fontes.filtro_da_faixa_no_logs((14, 16))
+    # Conferido na AWS em 11/12: as quatro faixas de 6 horas somam o dia todo (417 consultas ao Verde).
+    assert "(toMillis(@timestamp) - 10800000) % 86400000" in filtro and ">= 50400000" in filtro and "< 57600000" in filtro
+
+
+def test_a_janela_de_dias_fecha_no_fim_do_ultimo_dia() -> None:
+    from painel.dados.consultas import _janela_fechada
+
+    assert _janela_fechada(Ambiente.PRODUCAO, "2026-12-05/2026-12-07@14-16") == datetime(2026, 12, 8, tzinfo=FUSO)
+    assert _janela_fechada(Ambiente.PRODUCAO, "24h") is None
+
+
+def test_o_nome_dos_pedacos_e_da_janela() -> None:
+    tela = _tela()
+    hoje = datetime(2026, 12, 11, tzinfo=FUSO).date()
+    pedaco = tela["Pedaco"](datetime(2026, 12, 10, 18, tzinfo=FUSO), 0, 0, None, None, None, None, 0)
+    assert tela["nome_do_pedaco"](pedaco, "2026-12-10/2026-12-11", hoje) == "18h de ontem"
+    assert tela["nome_do_pedaco"](pedaco, "2026-12-09/2026-12-10", hoje) == "18h"
+    assert tela["nome_do_pedaco"](pedaco._replace(inicio=datetime(2026, 12, 9, 18, tzinfo=FUSO)), "2026-12-09/2026-12-10", hoje) == "18h de 09/12"
+    assert tela["nome_do_pedaco"](pedaco, "2026-12-05/2026-12-11", hoje) == "10/12"
+    assert tela["nome_do_pedaco"](pedaco._replace(inicio=datetime(2026, 12, 10, 14, 25, tzinfo=FUSO)), "2026-12-10/2026-12-10@14-16", hoje) == "14:25"
+    assert tela["por_dia"]("2026-12-09/2026-12-10") is False and tela["por_dia"]("2026-12-09/2026-12-11") is True
 
 
 # ── Os pedaços e o clique ─────────────────────────────────────────────────────
@@ -93,9 +158,14 @@ def test_o_mesmo_pedaco_de_novo_tira_o_filtro_e_outra_janela_esquece() -> None:
     proxima = _tela()["proxima"]
     pedaco = {"tipo": "sistema-clique", "o": "pedaco", "v": "2026-12-03T10:00:00-03:00", "k": "sis-zona-pedidos"}
     escolha = proxima({}, pedaco, "24h")
-    assert escolha == {"janela": "24h", "pedaco": "2026-12-03T10:00:00-03:00"}
+    assert escolha == {"janela": "24h", "pedaco": "2026-12-03T10:00:00-03:00", "marcos": None}
     assert proxima(escolha, pedaco, "24h")["pedaco"] is None
-    assert proxima(escolha, {"o": "tirar", "v": ""}, "24h")["pedaco"] is None
+    assert proxima(escolha, {"o": "tirar", "v": "pedaco"}, "24h")["pedaco"] is None
+    # Os marcos só mudam pelo botão deles; Limpar não os tira.
+    com_marcos = proxima(escolha, {"o": "marcos", "v": "sim"}, "24h")
+    assert com_marcos == {**escolha, "marcos": "sim"}
+    assert proxima(com_marcos, {"o": "tirar", "v": "tudo"}, "24h") == {"janela": "24h", "pedaco": None, "marcos": "sim"}
+    assert proxima(com_marcos, {"o": "marcos", "v": "sim"}, "24h")["marcos"] is None
     # Trocou o período: o pedaço guardado é de outra janela.
     assert proxima(escolha, pedaco, "1h")["pedaco"] == pedaco["v"]
     lista = _tela()["pedacos"]([_hora(datetime(2026, 12, 3, 10, tzinfo=FUSO))], "24h")
@@ -195,9 +265,63 @@ def test_a_tela_inteira_e_o_pe_com_as_fontes(cenario: str) -> None:
     _sem_hifen(textos)
     texto = " ".join(textos)
     assert "Sistema" in texto and "De onde vem cada número" in texto
-    assert [o["value"] for o in next(_props(c)["options"] for c in _componentes(layout) if _props(c).get("id") == "sistema-periodo")] == [
-        "1h",
-        "24h",
-        "7dias",
-        "14dias",
-    ]
+    # O calendário e a régua no lugar de 1 h, 24 h, 7 e 14 dias (11/12).
+    ids = {_props(c).get("id") for c in _componentes(layout) if isinstance(_props(c).get("id"), str)}
+    assert {"sistema-periodo", "sistema-horas"} <= ids
+    assert "PERÍODO E HORÁRIO" in texto
+
+
+def test_o_endereco_abre_a_tela_filtrada() -> None:
+    layout = next(p for p in dash.page_registry.values() if p["path"] == "/sistema")["layout"]
+    texto = " ".join(_textos(layout(periodo="7dias", horas="14-16")))
+    assert "Período 7 dias" in texto and "Horário 14h às 16h" in texto
+
+
+def test_os_marcos_caem_no_pedaco_certo_e_so_com_o_botao(cenario: str) -> None:
+    tela = _tela()
+    hoje = datetime.now(FUSO).date()
+    janela = fontes.janela_de_dias(hoje - timedelta(days=1), hoje)
+    dados = tela["ler"](Ambiente.PRODUCAO.value, janela, "geral")
+    lista = tela["pedacos"](dados.horas, janela)
+    sem = list(_textos(tela["corpo"](dados, {})))
+    assert "Nenhum marco neste período." not in sem
+    com = tela["corpo"](dados, {"marcos": "sim"})
+    textos = list(_textos(com))
+    _sem_hifen(textos)
+    marcos = tela["marcos_no_grafico"](dados, lista)
+    if lista:
+        assert ("Nenhum marco neste período." in textos) == (not marcos)
+    slot = tela["_slot"](len(lista))
+    for m in marcos:
+        i = int((m.x - tela["X0"]) // slot)
+        assert lista[i].inicio <= m.acontecimento.momento.astimezone(FUSO) < lista[i].inicio + timedelta(hours=1)
+    assert [m.numero for m in marcos] == list(range(1, len(marcos) + 1))
+
+
+def test_o_grafico_da_cpu_tem_a_versao_larga_com_as_mesmas_letras() -> None:
+    """11/12: o gráfico de CPU ocupa o quadro inteiro; o desenho largo estica as posições, não as letras."""
+    tela = _tela()
+    dados = tela["ler"](Ambiente.PRODUCAO.value, "24h", "geral")
+    lista = tela["pedacos"](dados.horas, dados.janela)
+    hoje = dados.agora.date()
+    estreito = tela["desenho_da_cpu"](lista, dados.janela, hoje, None)
+    largo = tela["desenho_da_cpu"](lista, dados.janela, hoje, None, None, tela["ESTICADAS"][2])
+    assert 'viewBox="0 0 730 200"' in estreito
+    assert 'viewBox="0 0 1314 200"' in largo
+    assert 'font-size="12"' in largo and 'font-size="11"' in largo
+    marco = tela["Marco"](100.0, 1, "#114e2f", None)
+    assert 'x1="180.0"' in tela["desenho_da_cpu"](lista, dados.janela, hoje, None, [marco], 1.8)
+    grafico = tela["grafico_da_cpu"](lista, dados.janela, hoje, None)
+    classes = set().union(*(_classes(c) for c in _componentes(grafico)))
+    assert {"sis-grafico-larga-0", "sis-grafico-larga-1", "sis-grafico-larga-2"} <= classes
+
+
+def test_a_celula_de_cpu_sem_leitura_nao_tem_lista_dentro_de_lista() -> None:
+    """11/12: um serviço sem CPU punha uma lista dentro da célula, e o Dash dava erro ao trocar de aba."""
+    tela = _tela()
+    dados = tela["ler"](Ambiente.PRODUCAO.value, "24h", "servidores")
+    sem_cpu = [replace(s, cpu_media=None, cpu_pico=None, memoria_pico=None) for s in dados.servicos]
+    for c in _componentes(tela["aba_servidores"](_com(dados, servicos=sem_cpu), [])):
+        filhos = _props(c).get("children")
+        if isinstance(filhos, list):
+            assert not any(isinstance(f, (list, tuple)) for f in filhos), type(c).__name__

@@ -92,7 +92,8 @@ def test_como_navegar_e_perguntas_gerais() -> None:
         ("/", "Todas as aplicações"),
         ("/gestao/maria", "Página da aplicação"),
         ("/fluxos?dia=2026-12-01", "Fluxos"),
-        ("Notificações", "Alertas"),
+        ("Notificações", "Notificações"),
+        ("/alertas", "Notificações"),
     ],
 )
 def test_achar_a_tela_pelo_nome_endereco_ou_apelido(pedida: str, nome: str) -> None:
