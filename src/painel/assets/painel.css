@@ -3634,3 +3634,15 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .cus-ia-fora { margin: 8px 0 0; font-size: 13px; color: var(--suave); }
 /* Custos (11/12): o selo dos proxies não encosta na borda de baixo do quadro dos bancos. */
 .cus-avisos { align-items: center; margin-top: 4px; padding-bottom: 16px; }
+/* Notificações (14/12): lido, não lido e salvo. O lido fica com o título normal; o não lido, com o ponto verde e o título forte. */
+.alr-item .alr-item-corpo strong { font-weight: 500; }
+.alr-item.nao-lida .alr-item-corpo strong { font-weight: 700; }
+.alr-item-ponto { width: 8px; height: 8px; border-radius: 50%; background: #114e2f; flex: none; }
+.alr-item-salvo { color: #9b8748; font-size: 13px; line-height: 1; margin-left: auto; }
+.alr-salvar, .alr-naolida { border-radius: 10px; padding: 0 14px; min-height: 40px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; background: #ffffff; color: #114e2f; border: 1px solid #c9cec5; }
+.alr-salvar.ligado { background: #faf6e8; border-color: #9b8748; color: #6b5c2c; }
+.alr-todas-lidas { align-self: flex-end; background: none; border: 0; padding: 4px 10px 8px; min-height: 32px; font: inherit; font-size: 12px; font-weight: 600; color: #114e2f; text-decoration: underline; cursor: pointer; }
+.alr-tg-quadro { gap: 10px; }
+.alr-tg-texto { margin: 0; font-size: 14px; line-height: 1.55; color: #1d2a24; max-width: 760px; }
+.alr-tg-entrar { align-self: flex-start; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: #114e2f; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.alr-tg-entrar:hover, .alr-tg-entrar:focus-visible { background: #0c3a23; }

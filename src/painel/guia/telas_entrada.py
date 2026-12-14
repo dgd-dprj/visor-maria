@@ -310,7 +310,7 @@ TODAS = Tela(
 ALERTAS = Tela(
     chave="/alertas",
     nome="Alertas",
-    onde_fica='No menu, no topo, o item "Notificações", com o número de alertas ativos ao lado. Abre a tela Alertas.',
+    onde_fica='No menu, no topo, o item "Notificações", com o número de alertas ativos que você ainda não abriu. Abre a tela Alertas sem trocar a visão do menu.',
     em_uma_frase="Tudo o que pode vencer, falhar ou expirar nas aplicações, com o impacto, a causa e como resolver cada alerta.",
     para_quem="Para a equipe técnica, que resolve os alertas, e para a gestão, que quer saber se algo afeta quem procura a Defensoria.",
     quando_usar="Quando o número de Notificações no menu não estiver vazio, quando chegar um aviso no grupo do Telegram ou para conferir o que aconteceu num período.",
@@ -360,11 +360,11 @@ ALERTAS = Tela(
             "graves = resolvidos com nível diferente de info, com inicio e fim; usa o primeiro (o de fim mais novo). duracao(fim - inicio).",
         ),
         Quadro(
-            "Canais ligados",
-            'Por onde os avisos chegam: "1 de 3", o Visor ligado; email e Telegram só com os avisos das rotinas.',
-            "É um texto fixo, e não uma medição: diz quais canais já funcionam.",
-            "Texto escrito no código, conferido em 03/12.",
-            '_cartao("Canais ligados", "1 de 3", ...) fixo em _resumo.',
+            "Para você ler",
+            "Quantos alertas ativos, com os filtros da tela, você ainda não abriu.",
+            '"tudo lido" quer dizer que você já abriu todos os ativos. Abrir um alerta pelo clique marca como lido.',
+            "Das suas marcas de lido, guardadas por pessoa: valem em qualquer computador em que você entrar no Visor.",
+            "nao_lidos(base, marcas) em _resumo; as marcas vêm de painel/notificacoes.py.",
         ),
         Quadro(
             "Como os avisos vão funcionar",
@@ -375,38 +375,31 @@ ALERTAS = Tela(
         ),
         Quadro(
             "Lista dos alertas",
-            "As abas Todos, Ativos e Resolvidos, com quantos tem cada uma, e a lista dos alertas: o nível, a situação, o título, a aplicação e quando.",
-            "Os ativos vêm primeiro, do mais grave ao mais leve; depois os resolvidos, do mais novo. A barra colorida à esquerda é o nível: vermelho é crítico, laranja é urgente, amarelo é atenção, verde é informativo. Clique num alerta para ver o detalhe.",
+            "As abas Não lidas, Ativos, Resolvidos e Salvas, com quantos tem cada uma, e a lista dos alertas: o nível, a situação, o título, a aplicação e quando. Acima da lista, o link Marcar todas como lidas.",
+            "O alerta não lido tem um ponto verde e o título em negrito; o salvo, uma estrela. Os ativos vêm primeiro, do mais grave ao mais leve; depois os resolvidos, do mais novo. A barra colorida à esquerda é o nível: vermelho é crítico, laranja é urgente, amarelo é atenção, verde é informativo. Clique num alerta para ver o detalhe; ele fica como lido.",
             "Os alertas saem das leituras: validade e conferência da credencial (GitHub), recusas do Verde (registros da Maria), rotinas do GitHub Actions, alarmes do CloudWatch, funções e bancos das outras aplicações (métricas da conta), retenção dos grupos de log, orçamento (AWS Budgets e Cost Explorer) e serviços no ECS.",
             'todos_os_alertas junta alertas_de_servico, de_recusa, de_vencimento, de_rotina, de_alarme, das_aplicacoes, de_log, de_orcamento e de_renovacao. Ordem: ORDEM_DOS_NIVEIS nos ativos, fim decrescente nos resolvidos. Se incidentes, credencial de produção, alarmes ou aplicações falharem, aparece "a lista pode estar incompleta".',
         ),
         Quadro(
             "Detalhe do alerta",
-            "Ao lado da lista, o alerta aberto: o selo do nível, O QUE ACONTECEU, IMPACTO NAS PESSOAS ATENDIDAS, CAUSA, COMO RESOLVER, LINHA DO TEMPO e AVISOS ENVIADOS.",
-            'Leia primeiro o impacto: diz se quem procura a Defensoria está sendo afetado (por exemplo, conversas indo para o atendimento humano). "Estou vendo" e "Marcar resolvido" ficam guardados só neste navegador, não avisam ninguém e não mudam o alerta para as outras pessoas.',
+            "Ao lado da lista, o alerta aberto: o selo do nível, O QUE ACONTECEU, IMPACTO NAS PESSOAS ATENDIDAS, CAUSA, COMO RESOLVER e LINHA DO TEMPO. Em cima, os botões Estou vendo, Marcar resolvido, Salvar para ler depois e, se já foi lido, Marcar como não lida.",
+            'Leia primeiro o impacto: diz se quem procura a Defensoria está sendo afetado (por exemplo, conversas indo para o atendimento humano). Lido e salvo ficam guardados para você, em qualquer computador. "Estou vendo" e "Marcar resolvido" ficam só neste navegador, não avisam ninguém e não mudam o alerta para as outras pessoas.',
             "Os textos são montados com os dados reais de cada alerta; os passos citam a rotina e o serviço envolvidos.",
-            'Store alertas-meus com storage_type="local" (marcar). "Marcar resolvido" troca só o selo do detalhe; a lista, as abas e as contagens continuam com a situação real. O alerta fecha sozinho quando o dado volta ao normal. AVISOS ENVIADOS: email e Telegram marcados só onde a própria rotina avisa (regra rotina/renovou); nos outros, "em breve".',
+            'Lido e salvo: painel/notificacoes.py (um parâmetro do Parameter Store por pessoa, com o login ligado; na memória, sem login). A identidade do lido junta a chave, o nível e o começo: se o alerta piora ou volta a acontecer, ele volta a contar como não lido. Store alertas-meus com storage_type="local" para Estou vendo e Marcar resolvido, que troca só o selo do detalhe. O alerta fecha sozinho quando o dado volta ao normal.',
         ),
         Quadro(
-            "Como chega por email",
-            'Um exemplo do email de aviso, com o selo "em breve" e três botões: "Vai vencer", "Falhou" e "Voltou ao normal".',
-            "O exemplo é montado com os dados reais: a validade da credencial de produção e a última recusa do Verde. Por email, hoje, chegam só os avisos das próprias rotinas do GitHub.",
-            "Da credencial de produção (conferência diária no GitHub) e dos blocos de recusa nos registros de produção.",
-            'exemplos(dados): só mostra os exemplos que têm dado; sem credencial lida, "Sem leitura da credencial agora para montar o exemplo".',
-        ),
-        Quadro(
-            "Como chega no Telegram",
-            'Um exemplo das mensagens no grupo da equipe, com o selo "em breve · grupo da equipe".',
-            "No Telegram vai só o que é urgente ou crítico, e o aviso de que voltou ao normal; o resto fica no email e no Visor. Hoje, no grupo, chegam só os avisos das próprias rotinas.",
-            "Montado com os dados reais: a validade da credencial de produção e a última recusa do Verde na produção.",
-            "_telegram(dados) em pages/alertas.py; só mostra as mensagens que têm dado.",
+            "Grupo da equipe no Telegram",
+            "Para que serve o grupo da equipe no Telegram e o botão Entrar no grupo do Telegram.",
+            "O grupo recebe na hora os avisos automáticos da Maria: o Verde fora, conversa indo ao atendimento humano por erro, alarmes da produção, falhas de publicação e das rotinas e o resumo do dia. Sem o link cadastrado, a tela pede o link à equipe técnica.",
+            "O link fica fora do código, porque o repositório é público.",
+            "_telegram() em pages/alertas.py; notificacoes.link_do_telegram lê PAINEL_TELEGRAM_GRUPO ou, com o login ligado, o parâmetro /visor-maria/telegram-grupo. Só mostra link https.",
         ),
         Quadro(
             "Regras de alerta",
-            "Uma tabela com o que é vigiado, quando avisa e se cada canal (Visor, Email, Telegram) está ligado para aquela regra.",
+            "Uma tabela com o que é vigiado, quando avisa e se cada canal (Visor e Telegram) está ligado para aquela regra.",
             "A chave verde é ligado; a apagada, desligado. Certificado, domínio, chave de API e segredo sem troca ainda não estão ligados em nenhum canal. As chaves só mostram o estado: não dá para ligar ou desligar aqui.",
-            "Texto fixo, escrito no código: Visor ligado onde ele já lê o dado; email e Telegram, só onde a própria rotina avisa (no Telegram, só o urgente ou crítico).",
-            "REGRAS (regra, o que vigia, quando avisa, Visor, Email, Telegram); _chave_liga é um span role=img, sem callback.",
+            "Texto fixo, escrito no código: Visor ligado onde ele já lê o dado; Telegram, onde a Maria ou as rotinas já avisam o grupo.",
+            "REGRAS (regra, o que vigia, quando avisa, Visor, Telegram); _chave_liga é um span role=img, sem callback. 14/12: saiu a coluna do email, que não tem ninguém assinando.",
         ),
         Quadro(
             "De onde vem cada número",
@@ -455,7 +448,7 @@ ALERTAS = Tela(
     perguntas=(
         Pergunta(
             "Por que o número no menu é diferente de Ativos agora?",
-            "O número no menu conta todos os alertas ativos, de todas as aplicações e dos dois ambientes. Ativos agora conta só os que passam nos filtros da tela, que abre na Produção.",
+            "O número no menu conta os alertas ativos que você ainda não abriu, de todas as aplicações e dos dois ambientes. Ativos agora conta todos os ativos que passam nos filtros da tela, que abre na Produção, lidos ou não.",
         ),
         Pergunta(
             'Cliquei em "Marcar resolvido" e o alerta continua na lista. Por quê?',
@@ -471,7 +464,11 @@ ALERTAS = Tela(
         ),
         Pergunta(
             "Os alertas chegam por email?",
-            "Por enquanto, por email e no grupo do Telegram chegam só os avisos das próprias rotinas: a renovação da credencial, as publicações e as mudanças fora do Terraform. Todos os alertas aparecem aqui no Visor; os outros canais entram em breve.",
+            "Não. Os alertas aparecem aqui no Visor, e o grupo da equipe no Telegram recebe os avisos automáticos da Maria e das rotinas.",
+        ),
+        Pergunta(
+            "Li um alerta em outro computador. Ele aparece como lido aqui?",
+            "Sim. Lido e salvo ficam guardados para você, e não no navegador: valem em qualquer computador em que você entrar no Visor. Só voltam a aparecer como não lidos os alertas que pioraram de nível ou voltaram a acontecer.",
         ),
         Pergunta(
             "Por que as chaves da tabela Regras de alerta não mudam quando clico?",
@@ -505,7 +502,7 @@ ALERTAS = Tela(
     ),
     cuidados=(
         '"Estou vendo" e "Marcar resolvido" ficam só no navegador de quem clicou: não identificam ninguém e não mudam o alerta para as outras pessoas.',
-        'O email ainda está "em breve": por email chegam só os avisos das rotinas. O exemplo de email é montado com dados reais, mas não foi enviado.',
+        "Lido e salvo valem por pessoa: uma pessoa não vê o que a outra leu ou salvou.",
         "As regras de certificado, domínio, chave de API e segredo sem troca aparecem desligadas: o Visor ainda não vigia esses prazos.",
         "Se nenhum alarme estiver ligado na conta da AWS, isso também aparece como alerta; cada alarme disparado vira outro.",
         "A Autoriza Maria e os Painéis Analíticos quase não aparecem aqui: com o acesso atual, o Visor não vê os servidores deles.",
@@ -516,8 +513,8 @@ ALERTAS = Tela(
         "pages/alertas.py (path /alertas; no menu como Notificações, componentes/menu.py NOTIFICACOES). ler() faz 11 leituras em paralelo: "
         "credencial de produção e do release, renovacoes, incidentes_de_credencial, rotinas, alarmes, aplicacoes_da_dgd, grupos_de_log, "
         'orcamento_da_conta, gasto_da_conta e servicos_no_ar("24h"). Limites: DIAS_DO_PRIMEIRO_AVISO = 14, DIAS_DE_URGENTE = 2, '
-        "HORAS_SEM_RODAR = 30, renovacao.DIAS_LIMITE = 7 e DIAS_DE_GRACA = 5; orçamento em 80% e 100%. Stores: alertas-escolha (aba, alerta aberto, exemplo) "
-        "e alertas-meus (local). contar_no_menu escreve o número de menu-alertas-n a cada minuto. Desenho: Alertas.dc.html, 03/12."
+        "HORAS_SEM_RODAR = 30, renovacao.DIAS_LIMITE = 7 e DIAS_DE_GRACA = 5; orçamento em 80% e 100%. Stores: alertas-escolha (aba e alerta aberto), "
+        "alertas-meus (local) e alertas-marcou; no menu, notificacoes-versao. contar_no_menu escreve o número de menu-alertas-n a cada minuto e a cada marca. Desenho: Alertas.dc.html, 03/12."
     ),
     apelidos=("Notificações", "avisos", "alertas", "sino"),
 )

@@ -1,6 +1,7 @@
 """Alertas (canvas Alertas.dc.html, 03/12): cada alerta sai de uma leitura do Visor, os filtros
 de aplicação, ambiente e período, o clique que escolhe, o que fica só neste navegador e o que
-o desenho dizia mas ainda não existe (email e Telegram dos alertas do Visor)."""
+o desenho dizia e saiu (14/12: os exemplos de email e de Telegram). Lido, não lido e salvo, por
+pessoa, em tests/test_notificacoes.py."""
 
 from __future__ import annotations
 
@@ -206,35 +207,49 @@ def test_ambiente_aplicacao_e_periodo() -> None:
 def test_o_clique_escolhe_e_o_navegador_guarda() -> None:
     tela = _tela()
     proxima, marcar = tela["proxima"], tela["marcar"]
-    assert proxima({}, {"o": "sit", "v": "ativos"}) == {"sit": "ativos", "aberto": None, "exemplo": "vence"}
+    assert proxima({}, {"o": "sit", "v": "ativos"}) == {"sit": "ativos", "aberto": None}
     assert proxima({"sit": "ativos", "aberto": "x"}, {"o": "abrir", "v": "y"})["aberto"] == "y"
-    assert proxima({}, {"o": "exemplo", "v": "falha"})["exemplo"] == "falha"
-    assert proxima({}, {"o": "exemplo", "v": "outro"})["exemplo"] == "vence"
+    assert proxima({}, {"o": "sit", "v": "salvas"})["sit"] == "salvas"
+    assert proxima({}, {"o": "sit", "v": "outra"})["sit"] == ""
     ligado = marcar(None, {"o": "vendo", "v": "recusa:producao:202611181651"})
     assert ligado == {"vendo": ["recusa:producao:202611181651"], "resolvidos": []}
     assert marcar(ligado, {"o": "vendo", "v": "recusa:producao:202611181651"})["vendo"] == []
     assert marcar(ligado, {"o": "outra", "v": "x"}) == ligado
 
 
-# ── O que o desenho dizia e ainda não existe ─────────────────────────────────
-
-
-def test_os_exemplos_saem_dos_dados() -> None:
-    exemplos = _tela()["exemplos"](_dados(**HOJE))
-    assert list(exemplos) == ["vence", "falha", "normal"]
-    assert exemplos["vence"].oque == "A credencial do Verde da produção vale até 18/12, 16:51. Faltam 14 dias."
-    assert exemplos["normal"].oque == "As consultas ao Verde voltaram em 24/11, 19:00. O problema durou 6 dias."
-    assert list(_tela()["exemplos"](_dados(**{**HOJE, "incidentes": []}))) == ["vence"]
+# ── Os canais (14/12: sem email; o Telegram só com o link) ──────────────────
 
 
 def test_os_canais_dizem_o_que_existe_hoje() -> None:
     tela = _tela()
     regras = {r[0]: r[3:] for r in tela["REGRAS"]}
-    # O Visor liga onde lê o dado; email e Telegram só onde a própria rotina avisa.
-    assert [k for k, (visor, _, _) in regras.items() if visor] == ["vence", "recusa", "rotina", "fora", "orcamento"]
-    assert [k for k, (_, email, tg) in regras.items() if email or tg] == ["rotina"]
-    textos = list(_textos(tela["_resumo"](_dados(**HOJE), [], tela["filtros"](None, None, None, None, AGORA))))
-    assert textos[textos.index("Canais ligados") + 1] == "1 de 3"
+    assert [k for k, (visor, _) in regras.items() if visor] == ["vence", "recusa", "rotina", "fora", "orcamento"]
+    assert all(len(r) == 5 for r in tela["REGRAS"])
+    texto = " ".join(_textos(tela["_regras"]()))
+    assert "Telegram" in texto and "Email" not in texto
+    textos = list(_textos(tela["_resumo"](_dados(**HOJE), [], tela["filtros"](None, None, None, None, AGORA), tela["Marcas"]())))
+    assert textos[textos.index("Para você ler") + 1 : textos.index("Para você ler") + 3] == ["0", "tudo lido"]
+
+
+def test_o_telegram_so_diz_para_que_serve_e_o_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    monkeypatch.delenv("PAINEL_TELEGRAM_GRUPO", raising=False)
+    sem_link = " ".join(_textos(tela["_telegram"]()))
+    assert "Grupo da equipe no Telegram" in sem_link and "Peça o link de entrada" in sem_link
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "https://t.me/+exemplo")
+    com_link = tela["_telegram"]()
+    links = [c for c in _componentes(com_link) if _props(c).get("href") == "https://t.me/+exemplo"]
+    assert links and "Entrar no grupo do Telegram" in " ".join(_textos(links[0]))
+    # Link que não é https não aparece.
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "javascript:alert(1)")
+    assert not [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href")]
+
+
+def test_a_tela_nao_tem_mais_email_nem_avisos_enviados() -> None:
+    tela = _tela()
+    dados = _dados(vazias=("alarmes",), **HOJE)
+    texto = " ".join(_textos(tela["corpo"](dados, tela["filtros"](None, None, None, None, AGORA), {}, None)))
+    assert "AVISOS ENVIADOS" not in texto and "Como chega por email" not in texto and "em breve" not in texto
 
 
 # ── A tela inteira ────────────────────────────────────────────────────────────
@@ -275,7 +290,7 @@ def test_a_tela_com_os_dados_de_hoje() -> None:
     assert ["Tempo até resolver", "6 dias", "a recusa do Verde de 18 a 24/11"] == textos[
         textos.index("Tempo até resolver") : textos.index("Tempo até resolver") + 3
     ]
-    assert "Todos 3" in textos and "Ativos 1" in textos and "Resolvidos 2" in textos
+    assert "Não lidas 3" in textos and "Ativos 1" in textos and "Resolvidos 2" in textos and "Salvas 0" in textos
     # O primeiro da lista abre no detalhe.
     assert "ATENÇÃO · Ativo" in textos and "Nenhum alarme ligado na conta da AWS" in textos
     # Marcado neste navegador, o detalhe diz resolvido e o botão vira reabrir.

@@ -88,9 +88,9 @@ def caminhos_por_visao() -> dict[str, list[str]]:
     # As abas de uma tela (/fluxos/historico, 02/12) ficam na visão da tela de cima.
     for lista in por_visao.values():
         lista += [c for c in caminhos.values() if c not in lista and any(c.startswith(f"{cima}/") for cima in lista if cima != "/")]
-    # A entrada (todas as aplicações) abre com o menu na Gestão; os Alertas, na Técnica, como no canvas.
+    # A entrada (todas as aplicações) abre com o menu na Gestão. As Notificações (14/12) não são de
+    # nenhuma visão: abrir o sino deixa o menu na visão em que a pessoa estava.
     por_visao["gestao"] += [caminhos[nome] for nome, _, _ in ENTRADA if nome in caminhos]
-    por_visao["tecnica"] += [caminhos[nome] for nome, _, _ in NOTIFICACOES if nome in caminhos]
     return por_visao
 
 
@@ -270,6 +270,7 @@ def menu() -> list[html.Div | html.Nav]:
                     **aria(label="Visão"),
                 ),
                 dcc.Store(id="visao", storage_type="local"),
+                dcc.Store(id="notificacoes-versao", data=0),  # 14/12: muda a cada marca nas Notificações
                 dcc.Store(id="visao-caminhos", data=caminhos_por_visao()),
                 *(
                     html.Div(

@@ -12,13 +12,14 @@ Cada alerta sai de uma leitura do Visor, e não do texto do desenho:
 - os serviços da Maria sem cópia rodando, e a Virgínia recebendo pedidos perto da renovação
   (a rotina grava a credencial nova só em São Paulo).
 
-Por onde chega (conferido em 03/12): os alertas aparecem só aqui no Visor. Por email e no
-Telegram (o tópico de avisos da equipe, #577) chegam só os avisos das próprias rotinas: a
-renovação da credencial e a falha dela (#571), as publicações (#582) e o drift do Terraform
-(#584). Por isso os exemplos de email e de Telegram estão "em breve", montados com os dados reais.
+Por onde chega: os alertas aparecem aqui no Visor. O grupo da equipe no Telegram (o tópico de
+avisos, #577) recebe os avisos automáticos da Maria e das rotinas; a tela só explica para que ele
+serve e dá o link de entrada (14/12: saíram os exemplos de email e de Telegram e os "em breve").
 
-"Estou vendo" e "Marcar resolvido" ficam guardados só neste navegador: não identificam ninguém
-e não mudam o alerta para as outras pessoas. O alerta fecha sozinho quando o dado volta ao normal.
+14/12: lido, não lido e salvo, guardados por pessoa e valendo em qualquer computador
+(painel/notificacoes.py). Abrir um alerta pelo clique marca como lido; o número do sino no menu
+conta os ativos ainda não lidos. "Estou vendo" e "Marcar resolvido" continuam só neste navegador:
+não mudam o alerta para as outras pessoas. O alerta fecha sozinho quando o dado volta ao normal.
 
 11/12: o período (calendário de dois meses) e o horário (régua de horas), os mesmos das outras
 telas, no lugar de Hoje, 30 dias e mês. Valem só para os resolvidos, pelo dia e pela hora em que
@@ -28,6 +29,7 @@ fecharam (horário de Brasília); os ativos aparecem sempre. O endereço guarda 
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -37,7 +39,7 @@ import dash
 from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, html
 from dash.exceptions import PreventUpdate
 
-from painel import periodo
+from painel import notificacoes, periodo
 from painel.aplicacoes import NOMES, ORDEM, codigo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
@@ -64,6 +66,7 @@ from painel.dados.modelo import (
     TipoDeAlarme,
 )
 from painel.dados.telas import ler_ja
+from painel.notificacoes import Marcas
 from painel.renovacao import DIAS_LIMITE, prever_renovacao
 
 dash.register_page(__name__, path="/alertas", name="Alertas", title="Alertas · Visor Maria")
@@ -73,6 +76,10 @@ ID_DO_AMBIENTE = "alertas-ambiente"
 ID_DA_APP = "alertas-app"
 CLIQUE = "alertas-clique"
 MEU = "alertas-meu"
+NOTA = "alertas-nota"  # salvar, não lida e todas lidas (14/12), guardados por pessoa
+VERSAO = "notificacoes-versao"  # no menu: muda a cada marca, e o sino conta de novo
+# A tela avisa o sino por um id com padrão: fora da Alertas ele não existe, e o ALL do sino aceita a falta.
+LIDO = {"tipo": "alertas-lido", "k": "tela"}
 # 11/12: o período e o horário, os mesmos das outras telas; a tela abre em 30 dias, como antes.
 TELA = "alertas"
 PADRAO = periodo.Escolha.TRINTA_DIAS
@@ -83,7 +90,7 @@ TIRAR, ID_DOS_FILTROS = "alertas-tirar", "alertas-filtros"
 
 PERGUNTA = (
     "Tudo o que pode vencer, falhar ou expirar em qualquer parte da aplicação: credenciais, chaves de API, certificados, cotas, orçamento e rotinas. "
-    "Cada alerta diz o impacto, a causa e como resolver. Aparece aqui no Visor; por email e pelo Telegram, por enquanto, chegam só os avisos das próprias rotinas."
+    "Cada alerta diz o impacto, a causa e como resolver. Ao abrir um alerta, ele fica como lido; salve os que quiser ler depois."
 )
 FALTA = "cred-falta"
 VIRGINIA = "us-east-1"
@@ -95,7 +102,7 @@ DIAS_DE_URGENTE = 2
 # (painel/renovacao.py): 30 horas sem conferência é a rotina parada, e não atraso.
 HORAS_SEM_RODAR = 30
 APPS = (("todas", "Todas"), *((k, NOMES[k]) for k in ORDEM))
-SITUACOES = (("todos", "Todos"), ("ativos", "Ativos"), ("resolvidos", "Resolvidos"))
+SITUACOES = (("naolidas", "Não lidas"), ("ativos", "Ativos"), ("resolvidos", "Resolvidos"), ("salvas", "Salvas"))
 
 
 class Nivel(NamedTuple):
@@ -214,6 +221,18 @@ class Alerta(NamedTuple):
     @property
     def app(self) -> str:
         return "Todas" if "todas" in self.apps else lista([NOMES.get(a, a) for a in self.apps])
+
+
+def identidade(a: Alerta) -> str:
+    """O que marca o alerta como lido: a chave, o nível e o começo. Se ele piora de nível ou volta a
+    acontecer, a identidade muda e ele volta a contar como não lido."""
+    comeco = f"{a.inicio.astimezone(FUSO):%Y%m%d%H%M}" if a.inicio is not None else ""
+    return f"{a.chave}|{a.nivel}|{comeco}"
+
+
+def nao_lidos(todos: list[Alerta], marcas: Marcas) -> list[Alerta]:
+    """Os ativos que a pessoa ainda não abriu: o número do sino."""
+    return [a for a in todos if a.ativo and identidade(a) not in marcas.lidos]
 
 
 def _dh(momento: datetime) -> str:
@@ -812,20 +831,15 @@ def antes_dos_logs(p: periodo.Periodo, agora: datetime) -> bool:
 
 
 class Escolha(NamedTuple):
-    sit: str = "todos"
+    sit: str = ""  # vazio: Não lidas se houver alguma, senão Ativos
     aberto: str | None = None
-    exemplo: str = "vence"
 
 
 def de(guardado: Any) -> Escolha:
     if not isinstance(guardado, dict):
         return Escolha()
-    sit, aberto, exemplo = guardado.get("sit"), guardado.get("aberto"), guardado.get("exemplo")
-    return Escolha(
-        sit if sit in dict(SITUACOES) else "todos",
-        aberto if isinstance(aberto, str) and aberto else None,
-        exemplo if exemplo in ("vence", "falha", "normal") else "vence",
-    )
+    sit, aberto = guardado.get("sit"), guardado.get("aberto")
+    return Escolha(sit if sit in dict(SITUACOES) else "", aberto if isinstance(aberto, str) and aberto else None)
 
 
 def proxima(guardado: Any, gatilho: Any) -> dict[str, Any]:
@@ -837,8 +851,6 @@ def proxima(guardado: Any, gatilho: Any) -> dict[str, Any]:
         atual = atual._replace(sit=v, aberto=None)
     elif o == "abrir" and v:
         atual = atual._replace(aberto=v)
-    elif o == "exemplo" and v in ("vence", "falha", "normal"):
-        atual = atual._replace(exemplo=v)
     return atual._asdict()
 
 
@@ -998,7 +1010,7 @@ def _contagem_dos_niveis(ativos: list[Alerta]) -> str:
     return lista(partes) or "nada pedindo atenção"
 
 
-def _resumo(dados: Leituras, todos: list[Alerta], f: Filtros) -> html.Section:
+def _resumo(dados: Leituras, todos: list[Alerta], f: Filtros, marcas: Marcas) -> html.Section:
     base = [a for a in todos if da_tela(a, f)]
     ativos = [a for a in base if a.ativo]
     resolvidos = [a for a in base if not a.ativo]
@@ -1023,7 +1035,7 @@ def _resumo(dados: Leituras, todos: list[Alerta], f: Filtros) -> html.Section:
         _cartao("Ativos agora", str(len(ativos)), _contagem_dos_niveis(ativos)),
         _cartao(f"Resolvidos {rotulo_do_periodo(f.periodo)}", str(len(resolvidos)), nota_resolvidos),
         tempo,
-        _cartao("Canais ligados", "1 de 3", "Visor ligado; email e Telegram só com os avisos das rotinas"),
+        _cartao("Para você ler", str(len(para_ler := nao_lidos(base, marcas))), "ativos que você ainda não abriu" if para_ler else "tudo lido"),
     ]
     return _secao(dados, [html.Div(cartoes, className="alr-cartoes")], "alr-solto")
 
@@ -1056,8 +1068,8 @@ CAMINHO = (
     ),
     (
         "Por onde chega",
-        "Sempre aqui no Visor. Por email e no grupo do Telegram, por enquanto só os avisos das rotinas: a renovação da credencial, as publicações e as mudanças fora do Terraform. Os alertas do Visor entram em breve.",
-        (("Visor · ligado", "verde"), ("email · só das rotinas", "branco"), ("Telegram · só das rotinas", "cinza")),
+        "Sempre aqui no Visor, com o número no sino do menu. O grupo da equipe no Telegram recebe os avisos automáticos da Maria e das rotinas.",
+        (("Visor", "verde"), ("Telegram · grupo da equipe", "verde")),
         True,
     ),
 )
@@ -1113,20 +1125,10 @@ def _como_funciona() -> html.Section:
 # ── Lista e detalhe ──────────────────────────────────────────────────────────
 
 
-def _canais_do_alerta(a: Alerta) -> list[Any]:
-    """Os avisos que saíram: o Visor sempre; email e Telegram só onde a própria rotina avisa."""
-    pela_rotina = a.regra in ("rotina", "renovou")
-    return [
-        html.Span("AVISOS ENVIADOS", className="alr-rotulo"),
-        _chip("Visor", "verde"),
-        _chip("Email · a rotina avisa", "verde") if pela_rotina else _chip("Email · em breve", "ouro"),
-        _chip("Telegram · a rotina avisa", "verde") if pela_rotina else _chip("Telegram · em breve", "cinza"),
-    ]
-
-
-def _detalhe(a: Alerta, meus: dict[str, list[str]]) -> html.Article:
+def _detalhe(a: Alerta, meus: dict[str, list[str]], marcas: Marcas) -> html.Article:
     n = NIVEIS[a.nivel]
     vendo, resolvido = a.chave in meus["vendo"], a.chave in meus["resolvidos"]
+    salvo, lido = a.chave in marcas.salvos, identidade(a) in marcas.lidos
     situacao = "Resolvido" if resolvido else a.situacao
     return html.Article(
         [
@@ -1151,6 +1153,15 @@ def _detalhe(a: Alerta, meus: dict[str, list[str]]) -> html.Article:
                                 **aria(pressed="true" if vendo else "false"),
                             ),
                             _botao(MEU, "resolvidos", a.chave, "Reabrir" if resolvido else "Marcar resolvido", "alr-resolver"),
+                            _botao(
+                                NOTA,
+                                "salvar",
+                                a.chave,
+                                "★ Salvo" if salvo else "☆ Salvar para ler depois",
+                                "alr-salvar" + (" ligado" if salvo else ""),
+                                **aria(pressed="true" if salvo else "false"),
+                            ),
+                            _botao(NOTA, "naolida", identidade(a), "Marcar como não lida", "alr-naolida") if lido else None,
                         ],
                         className="alr-det-botoes",
                     ),
@@ -1192,15 +1203,15 @@ def _detalhe(a: Alerta, meus: dict[str, list[str]]) -> html.Article:
                 ],
                 className="alr-bloco",
             ),
-            html.Div(_canais_do_alerta(a), className="alr-canais"),
         ],
         className="alr-detalhe",
         **aria(label="Detalhe do alerta"),
     )
 
 
-def _item(a: Alerta, aberto: bool) -> html.Button:
+def _item(a: Alerta, aberto: bool, marcas: Marcas) -> html.Button:
     n = NIVEIS[a.nivel]
+    lido, salvo = identidade(a) in marcas.lidos, a.chave in marcas.salvos
     return _botao(
         CLIQUE,
         "abrir",
@@ -1210,7 +1221,12 @@ def _item(a: Alerta, aberto: bool) -> html.Button:
             html.Span(
                 [
                     html.Span(
-                        [html.Span(a.nome_do_nivel, className="alr-item-nivel", style={"color": n.texto}), html.Span(a.situacao, className="alr-item-sit")],
+                        [
+                            html.Span(className="alr-item-ponto", title="Não lida") if not lido else None,
+                            html.Span(a.nome_do_nivel, className="alr-item-nivel", style={"color": n.texto}),
+                            html.Span(a.situacao, className="alr-item-sit"),
+                            html.Span("★", className="alr-item-salvo", title="Salvo") if salvo else None,
+                        ],
                         className="alr-item-linha",
                     ),
                     html.Strong(_texto(a.titulo)),
@@ -1219,25 +1235,46 @@ def _item(a: Alerta, aberto: bool) -> html.Button:
                 className="alr-item-corpo",
             ),
         ],
-        "alr-item" + (" aberto" if aberto else ""),
-        **aria(pressed="true" if aberto else "false"),
+        "alr-item" + (" aberto" if aberto else "") + ("" if lido else " nao-lida"),
+        **(aria(pressed="true" if aberto else "false") if lido else aria(pressed="true" if aberto else "false", label=f"Não lida: {a.titulo}")),
     )
 
 
-def _lista_e_detalhe(dados: Leituras, todos: list[Alerta], f: Filtros, esc: Escolha, meus: dict[str, list[str]]) -> html.Section:
+def situacao(esc: Escolha, base: list[Alerta], marcas: Marcas) -> str:
+    """A aba aberta: a escolhida; sem escolha, Não lidas se houver alguma, senão Ativos."""
+    return esc.sit or ("naolidas" if nao_lidos(base, marcas) or any(identidade(a) not in marcas.lidos for a in base) else "ativos")
+
+
+def da_aba(a: Alerta, sit: str, marcas: Marcas) -> bool:
+    if sit == "naolidas":
+        return identidade(a) not in marcas.lidos
+    if sit == "salvas":
+        return a.chave in marcas.salvos
+    return a.ativo if sit == "ativos" else (not a.ativo if sit == "resolvidos" else True)
+
+
+def visiveis_e_aberto(todos: list[Alerta], f: Filtros, esc: Escolha, marcas: Marcas) -> tuple[list[Alerta], Alerta | None, str]:
+    """A lista da aba e o alerta aberto. O aberto pelo clique fica na lista de Não lidas mesmo depois de lido."""
     base = [a for a in todos if da_tela(a, f)]
-    contas = {"todos": len(base), "ativos": sum(a.ativo for a in base), "resolvidos": sum(not a.ativo for a in base)}
-    visiveis = [a for a in base if esc.sit == "todos" or (a.ativo if esc.sit == "ativos" else not a.ativo)]
+    sit = situacao(esc, base, marcas)
+    visiveis = [a for a in base if da_aba(a, sit, marcas) or a.chave == esc.aberto]
     aberto = next((a for a in visiveis if a.chave == esc.aberto), visiveis[0] if visiveis else None)
+    return visiveis, aberto, sit
+
+
+def _lista_e_detalhe(dados: Leituras, todos: list[Alerta], f: Filtros, esc: Escolha, meus: dict[str, list[str]], marcas: Marcas) -> html.Section:
+    base = [a for a in todos if da_tela(a, f)]
+    visiveis, aberto, sit = visiveis_e_aberto(todos, f, esc, marcas)
+    contas = {chave: sum(da_aba(a, chave, marcas) for a in base) for chave, _ in SITUACOES}
     abas: list[Any] = [
         _botao(
             CLIQUE,
             "sit",
             chave,
             f"{nome} {contas[chave]}",
-            "alr-aba" + (" ativa" if chave == esc.sit else ""),
+            "alr-aba" + (" ativa" if chave == sit else ""),
             role="tab",
-            **aria(selected="true" if chave == esc.sit else "false"),
+            **aria(selected="true" if chave == sit else "false"),
         )
         for chave, nome in SITUACOES
     ]
@@ -1248,10 +1285,13 @@ def _lista_e_detalhe(dados: Leituras, todos: list[Alerta], f: Filtros, esc: Esco
         for c in ("incidentes", "credencial:producao", "alarmes", "aplicacoes")
         if (lida := dados.leitura(c)) is not None and lida.estado is Estado.INDISPONIVEL
     ]
-    itens: list[Any] = [_item(a, a is aberto) for a in visiveis]
+    itens: list[Any] = [_item(a, a is aberto, marcas) for a in visiveis]
+    if contas["naolidas"]:
+        itens.insert(0, _botao(NOTA, "todaslidas", "todas", "Marcar todas como lidas", "alr-todas-lidas"))
     if not visiveis:
-        itens.append(html.P("Nenhum alerta com esse filtro.", className="alr-nenhum texto-vazio"))
-    if esc.sit != "ativos" and antes_dos_logs(f.periodo, dados.agora):
+        vazio = {"naolidas": "Tudo lido.", "salvas": "Nenhum alerta salvo. Abra um alerta e use ☆ para salvar."}
+        itens.append(html.P(vazio.get(sit, "Nenhum alerta com esse filtro."), className="alr-nenhum texto-vazio"))
+    if sit not in ("ativos", "salvas") and antes_dos_logs(f.periodo, dados.agora):
         itens.append(
             html.P(
                 f"As recusas do Verde vêm dos logs, que guardam só os últimos {fontes.DIAS_DO_REGISTRO} dias: antes disso, a lista não tem recusas.",
@@ -1262,172 +1302,55 @@ def _lista_e_detalhe(dados: Leituras, todos: list[Alerta], f: Filtros, esc: Esco
         itens.append(html.P("Não deu para ler tudo agora: a lista pode estar incompleta.", className="alr-nenhum texto-aviso"))
     lado = html.Div([html.Div(abas, className="alr-abas", role="tablist", **aria(label="Situação")), *itens], className="alr-lista")
     detalhe: Any = (
-        _detalhe(aberto, meus) if aberto is not None else html.Article(html.P("Escolha um alerta na lista.", className="texto-vazio"), className="alr-detalhe")
+        _detalhe(aberto, meus, marcas)
+        if aberto is not None
+        else html.Article(html.P("Escolha um alerta na lista.", className="texto-vazio"), className="alr-detalhe")
     )
     return _secao(dados, [lado, detalhe], "alr-solto alr-par")
 
 
-# ── Email e Telegram ─────────────────────────────────────────────────────────
+# ── O grupo do Telegram ──────────────────────────────────────────────────────
 
 
-class Exemplo(NamedTuple):
-    nome: str
-    assunto: str
-    nivel: str  # o selo
-    cor: str
-    oque: str
-    impacto: str
-    fazer: str
-
-
-def exemplos(dados: Leituras) -> dict[str, Exemplo]:
-    """Os três exemplos do desenho, montados com o dado real: o próximo vencimento da produção e
-    a última recusa (o começo e a volta). Sem o dado, o exemplo não aparece."""
-    saida: dict[str, Exemplo] = {}
-    c = dados.credencial(Ambiente.PRODUCAO)
-    if c is not None:
-        saida["vence"] = Exemplo(
-            "Vai vencer",
-            f"[Atenção] Maria, produção: a credencial do Verde vence em {DIAS_DO_PRIMEIRO_AVISO} dias",
-            "ATENÇÃO",
-            NIVEIS["atencao"].cor,
-            f"A credencial do Verde da produção vale até {_dh(c.valida_ate)}. Faltam {DIAS_DO_PRIMEIRO_AVISO} dias.",
-            "nenhum hoje. Se vencer sem renovar, as conversas de pessoa presa vão para o atendimento humano.",
-            "nada, se a rotina renovar perto do prazo. Confira no Visor se os serviços da produção receberam a nova.",
-        )
-    incidentes: list[IncidenteDeCredencial] = [i for i in dados.valor("incidentes") or [] if i.ambiente is Ambiente.PRODUCAO]
-    ultimo = max(incidentes, key=lambda i: i.inicio, default=None)
-    if ultimo is not None:
-        saida["falha"] = Exemplo(
-            "Falhou",
-            "[Crítico] Maria, produção: o Verde recusou a credencial",
-            "CRÍTICO",
-            NIVEIS["critico"].cor,
-            f"Desde {_dh(ultimo.inicio)}, as consultas da produção ao Verde voltam recusadas (401 ou 403).",
-            "as conversas de pessoa presa vão para o atendimento humano.",
-            "conferir que credencial cada serviço da produção usa, gravar a nova onde faltar e reiniciar o serviço.",
-        )
-        if ultimo.fim is not None:
-            saida["normal"] = Exemplo(
-                "Voltou ao normal",
-                "[Resolvido] Maria, produção: o Verde voltou a aceitar a credencial",
-                "RESOLVIDO",
-                NIVEIS["info"].cor,
-                f"As consultas ao Verde voltaram em {_dh(ultimo.fim)}. O problema durou {duracao(ultimo.fim - ultimo.inicio)}.",
-                "as conversas de pessoa presa voltaram a seguir na Maria.",
-                "nada. A causa e o que mudou ficam no histórico do alerta.",
-            )
-    return saida
-
-
-def _email(dados: Leituras, esc: Escolha) -> html.Div:
-    todos = exemplos(dados)
-    chave = esc.exemplo if esc.exemplo in todos else next(iter(todos), "")
-    topo = html.Div([html.H2("Como chega por email"), _chip("em breve", "ouro")], className="alr-q-topo")
-    if not todos:
-        return html.Div([topo, html.P("Sem leitura da credencial agora para montar o exemplo.", className="texto-aviso")], className="alr-q alr-meio")
-    ex = todos[chave]
-    botoes = [
-        _botao(CLIQUE, "exemplo", k, e.nome, "alr-exemplo" + (" ativo" if k == chave else ""), **aria(pressed="true" if k == chave else "false"))
-        for k, e in todos.items()
-    ]
-    return html.Div(
-        [
-            topo,
-            html.Div(botoes, className="alr-exemplos", role="group", **aria(label="Escolher exemplo")),
-            html.Div(
-                [
-                    html.Div(
-                        [html.Span([html.Strong("De:"), " Visor · DGD"]), html.Span([html.Strong("Assunto:"), " ", ex.assunto])], className="alr-email-topo"
-                    ),
-                    html.Div(
-                        [
-                            html.Span(ex.nivel, className="alr-email-selo", style={"background": ex.cor}),
-                            html.Span(ex.oque),
-                            html.Span([html.Strong("Impacto:"), " ", ex.impacto]),
-                            html.Span([html.Strong("O que fazer:"), " ", ex.fazer]),
-                            dcc.Link("Abrir no Visor", href="/alertas", className="alr-email-botao"),
-                        ],
-                        className="alr-email-corpo",
-                    ),
-                ],
-                className="alr-email",
-            ),
-        ],
-        className="alr-q alr-meio",
+def _telegram() -> html.Section:
+    """Só para que o grupo serve e o link de entrada (14/12). O link fica fora do código."""
+    link = notificacoes.link_do_telegram()
+    entrada: Any = (
+        html.A("Entrar no grupo do Telegram", href=link, target="_blank", rel="noopener noreferrer", className="alr-tg-entrar")
+        if link
+        else html.Span("Peça o link de entrada à equipe técnica.", className="alr-sub")
     )
-
-
-def _telegram(dados: Leituras) -> html.Div:
-    mensagens: list[Any] = []
-    c = dados.credencial(Ambiente.PRODUCAO)
-    if c is not None:
-        aviso = c.valida_ate.astimezone(FUSO) - timedelta(days=DIAS_DE_URGENTE)
-        mensagens.append(
-            html.Div(
-                [
-                    html.Strong("Visor DGD", className="alr-tg-de"),
-                    html.Span([html.Span("URGENTE", className="alr-tg-nivel", style={"color": NIVEIS["urgente"].cor}), " · Maria · produção"]),
-                    html.Span(f"A credencial do Verde vence em {DIAS_DE_URGENTE} dias ({_d(c.valida_ate)})."),
-                    html.Span("A rotina renova sozinha; confira se os serviços da produção receberam."),
-                    html.Span("Abrir no Visor", className="alr-tg-link"),
-                    html.Span(_d(aviso), className="alr-tg-hora"),
-                ],
-                className="alr-tg-msg",
-            )
-        )
-    incidentes: list[IncidenteDeCredencial] = [i for i in dados.valor("incidentes") or [] if i.ambiente is Ambiente.PRODUCAO]
-    ultimo = max(incidentes, key=lambda i: i.inicio, default=None)
-    if ultimo is not None:
-        mensagens.append(
-            html.Div(
-                [
-                    html.Span([html.Span("CRÍTICO", className="alr-tg-nivel", style={"color": NIVEIS["critico"].cor}), " · Maria · produção"]),
-                    html.Span(f"O Verde recusou a credencial (401 ou 403) desde {_dh(ultimo.inicio)}."),
-                    html.Span("Conversas de pessoa presa indo ao atendimento humano."),
-                    html.Span("Abrir no Visor", className="alr-tg-link"),
-                    html.Span(_dh(ultimo.inicio), className="alr-tg-hora"),
-                ],
-                className="alr-tg-msg",
-            )
-        )
-        if ultimo.fim is not None:
-            mensagens.append(
-                html.Div(
-                    [
-                        html.Span([html.Span("RESOLVIDO", className="alr-tg-nivel", style={"color": NIVEIS["info"].cor}), " · Maria · produção"]),
-                        html.Span(f"As consultas ao Verde voltaram. Durou {duracao(ultimo.fim - ultimo.inicio)}."),
-                        html.Span(_dh(ultimo.fim), className="alr-tg-hora"),
-                    ],
-                    className="alr-tg-msg",
-                )
-            )
-    conversa: Any = mensagens or html.P("Sem leitura da credencial agora para montar o exemplo.", className="texto-aviso")
-    return html.Div(
+    return html.Section(
         [
-            html.Div([html.H2("Como chega no Telegram"), _chip("em breve · grupo da equipe", "cinza")], className="alr-q-topo"),
-            html.Div(conversa, className="alr-tg"),
-            html.Span("No Telegram só o que é urgente ou crítico, e o aviso de que voltou ao normal. O resto fica no email e no Visor.", className="alr-sub"),
+            html.Div([html.H2("Grupo da equipe no Telegram")], className="alr-q-topo"),
+            html.P(
+                "Recebe na hora os avisos automáticos da Maria: quando o Verde cai, quando uma conversa vai para o atendimento humano por erro, "
+                "os alarmes da produção, as falhas de publicação e das rotinas, e o resumo do dia. Serve para saber logo, sem precisar abrir o Visor.",
+                className="alr-tg-texto",
+            ),
+            entrada,
         ],
-        className="alr-q alr-meio",
+        className="alr-q alr-tg-quadro",
+        **aria(label="Grupo da equipe no Telegram"),
     )
 
 
 # ── Regras de alerta ─────────────────────────────────────────────────────────
 
-# (regra, o que vigia, quando avisa, Visor, Email, Telegram). O Visor está ligado onde ele lê o
-# dado; email e Telegram, só onde a própria rotina avisa (a falha da renovação e das publicações).
+# (regra, o que vigia, quando avisa, Visor, Telegram). O Visor está ligado onde ele lê o dado; o
+# Telegram, onde a Maria ou a rotina já avisam o grupo (14/12: saiu a coluna do email, que não
+# tem ninguém assinando).
 REGRAS = (
-    ("vence", "Credencial vence", "14, 6 e 2 dias antes; no dia", True, False, False),
-    ("recusa", "Credencial recusada (401 ou 403)", "na primeira recusa lida nos logs", True, False, False),
-    ("chave", "Chave de API expirada ou recusada", "na primeira recusa", False, False, False),
-    ("certificado", "Certificado HTTPS vence", "30 e 7 dias antes", False, False, False),
-    ("dominio", "Domínio vence", "60 e 15 dias antes", False, False, False),
-    ("segredo", "Segredo sem troca", "mais de 90 dias", False, False, False),
-    ("rotina", "Rotina automática não rodou", f"falhou, ou mais de {HORAS_SEM_RODAR} horas sem rodar", True, True, True),
-    ("fora", "Serviço fora do ar", "sem cópia rodando, ou banco sem métrica", True, False, False),
-    ("cota", "Cota ou disco perto do limite", "acima de 80%", False, False, False),
-    ("orcamento", "Orçamento do mês", "80% e 100%, e a previsão do mês", True, False, False),
+    ("vence", "Credencial vence", "14, 6 e 2 dias antes; no dia", True, False),
+    ("recusa", "Credencial recusada (401 ou 403)", "na primeira recusa lida nos logs", True, True),
+    ("chave", "Chave de API expirada ou recusada", "na primeira recusa", False, False),
+    ("certificado", "Certificado HTTPS vence", "30 e 7 dias antes", False, False),
+    ("dominio", "Domínio vence", "60 e 15 dias antes", False, False),
+    ("segredo", "Segredo sem troca", "mais de 90 dias", False, False),
+    ("rotina", "Rotina automática não rodou", f"falhou, ou mais de {HORAS_SEM_RODAR} horas sem rodar", True, True),
+    ("fora", "Serviço fora do ar", "sem cópia rodando, ou banco sem métrica", True, True),
+    ("cota", "Cota ou disco perto do limite", "acima de 80%", False, True),
+    ("orcamento", "Orçamento do mês", "80% e 100%, e a previsão do mês", True, False),
 )
 
 
@@ -1447,11 +1370,10 @@ def _regras() -> html.Section:
                 html.Td(oque, className="alr-regra-oque"),
                 html.Td(quando),
                 html.Td(_chave_liga(visor, "Visor"), className="alr-centro"),
-                html.Td(_chave_liga(email, "Email"), className="alr-centro"),
                 html.Td(_chave_liga(tg, "Telegram"), className="alr-centro"),
             ]
         )
-        for _, oque, quando, visor, email, tg in REGRAS
+        for _, oque, quando, visor, tg in REGRAS
     ]
     return html.Section(
         [
@@ -1465,7 +1387,6 @@ def _regras() -> html.Section:
                                     html.Th("O que vigia"),
                                     html.Th("Quando avisa"),
                                     html.Th("Visor", className="alr-centro"),
-                                    html.Th("Email", className="alr-centro"),
                                     html.Th("Telegram", className="alr-centro"),
                                 ]
                             )
@@ -1477,7 +1398,7 @@ def _regras() -> html.Section:
                 className="alr-rolagem",
             ),
             html.Span(
-                "Visor ligado onde ele já lê o dado. Email e Telegram ligados só onde a própria rotina avisa; Telegram só no que é urgente ou crítico, para o grupo não virar barulho.",
+                "Visor ligado onde ele já lê o dado. Telegram ligado onde a Maria ou as rotinas já avisam o grupo da equipe.",
                 className="alr-sub",
             ),
         ],
@@ -1488,18 +1409,22 @@ def _regras() -> html.Section:
 # ── A tela ───────────────────────────────────────────────────────────────────
 
 
+def _marcas_de_quem_entrou() -> Marcas:
+    return notificacoes.guarda().marcas(notificacoes.quem())
+
+
 def _meus(guardado: Any) -> dict[str, list[str]]:
     return marcar(guardado, None)
 
 
-def corpo(dados: Leituras, f: Filtros, guardado: Any, meus: Any) -> list[Any]:
+def corpo(dados: Leituras, f: Filtros, guardado: Any, meus: Any, marcas: Marcas | None = None) -> list[Any]:
     todos = todos_os_alertas(dados)
-    esc = de(guardado)
+    esc, marcas = de(guardado), marcas or Marcas()
     return [
-        _resumo(dados, todos, f),
+        _resumo(dados, todos, f, marcas),
         _como_funciona(),
-        _lista_e_detalhe(dados, todos, f, esc, _meus(meus)),
-        _secao(dados, [_email(dados, esc), _telegram(dados)], "alr-solto alr-grade-2", ["credencial:producao", "incidentes"]),
+        _lista_e_detalhe(dados, todos, f, esc, _meus(meus), marcas),
+        _telegram(),
         _regras(),
     ]
 
@@ -1529,10 +1454,12 @@ def layout(
             html.Header([html.H1("Alertas", className="tela-nome"), html.P(PERGUNTA, className="tela-pergunta alr-pergunta")], className="flx-cabecalho"),
             dcc.Store(id="alertas-escolha", data={}),
             dcc.Store(id="alertas-meus", storage_type="local"),
+            dcc.Store(id="alertas-marcou", data=0),  # muda a cada salvar, não lida ou todas lidas
+            dcc.Store(id=LIDO, data=0),  # muda quando o clique marca um alerta como lido
             # O calendário lê e grava o dia escolhido da tela; a Alertas não tem filtro de dia, e ele fica vazio.
             filtro_de_dia.armazem(TELA, None),
             html.Section(_filtro(f), id=ID_DOS_FILTROS, className="flx-filtro", **aria(label="Filtro dos alertas")),
-            html.Div(corpo(dados, f, {}, None), id="alertas-corpo", className="tela-corpo flx-corpo alr-corpo"),
+            html.Div(corpo(dados, f, {}, None, _marcas_de_quem_entrou()), id="alertas-corpo", className="tela-corpo flx-corpo alr-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="alertas-fontes"),
         ],
         className="tela tela-larga tela-porapp flx-tela alr-tela",
@@ -1546,6 +1473,7 @@ def layout(
     Output("alertas-fontes", "children"),
     Output(f"{ID_DAS_HORAS}-miolo", "children"),
     Output(f"{ID_DAS_HORAS}-rotulo", "children"),
+    Output(LIDO, "data"),
     Input("relogio", "n_intervals"),
     Input(ID_DA_APP, "value"),
     Input(ID_DO_AMBIENTE, "value"),
@@ -1553,17 +1481,28 @@ def layout(
     Input(ID_DAS_HORAS, "data"),
     Input("alertas-escolha", "data"),
     Input("alertas-meus", "data"),
+    Input("alertas-marcou", "data"),
 )
-def atualizar(_: int | None, app: str | None, ambiente: str | None, escolhido: Any, horas: Any, guardado: Any, meus: Any) -> tuple[Any, ...]:
+def atualizar(_: int | None, app: str | None, ambiente: str | None, escolhido: Any, horas: Any, guardado: Any, meus: Any, _marcou: Any) -> tuple[Any, ...]:
     dados = ler()
     f = filtros(app, ambiente, escolhido, horas, dados.agora)
+    todos = todos_os_alertas(dados)
+    pessoa, g = notificacoes.quem(), notificacoes.guarda()
+    versao: Any = dash.no_update
+    # O clique que abre (ou troca de aba) marca como lido o alerta que aparece no detalhe.
+    if dash.ctx.triggered_id == "alertas-escolha":
+        aberto = visiveis_e_aberto(todos, f, de(guardado), g.marcas(pessoa))[1]
+        if aberto is not None and identidade(aberto) not in g.marcas(pessoa).lidos:
+            notificacoes.marcar_lidos(g, pessoa, [identidade(aberto)], map(identidade, todos))
+            versao = time.time()
     return (
         _texto_do_periodo(f),
         _filtro(f),
-        corpo(dados, f, guardado, meus),
+        corpo(dados, f, guardado, meus, g.marcas(pessoa)),
         lista_de_fontes(dados.todas(), dados.agora),
-        regua.miolo(ID_DAS_HORAS, f.faixa, por_hora(todos_os_alertas(dados), f), NOMES_DA_REGUA),
+        regua.miolo(ID_DAS_HORAS, f.faixa, por_hora(todos, f), NOMES_DA_REGUA),
         regua.rotulo(f.faixa),
+        versao,
     )
 
 
@@ -1631,8 +1570,42 @@ function (v) {
 )
 
 
-@callback(Output("menu-alertas-n", "children"), Output("menu-alertas-n", "hidden"), Input("relogio", "n_intervals"))
-def contar_no_menu(_: int | None) -> tuple[str, bool]:
-    """O número no item Notificações do menu, como no canvas: os alertas ativos agora."""
-    ativos = sum(a.ativo for a in todos_os_alertas(ler()))
-    return str(ativos), ativos == 0
+@callback(
+    Output("alertas-marcou", "data"),
+    Output(VERSAO, "data", allow_duplicate=True),
+    Input({"tipo": NOTA, "o": ALL, "v": ALL, "k": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def anotar(_cliques: list[Any]) -> tuple[float, float]:
+    """Salvar, marcar como não lida e marcar todas como lidas: grava por pessoa, e o sino conta de novo."""
+    gatilho = dash.ctx.triggered_id
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    aplicar_nota(str(gatilho.get("o")), str(gatilho.get("v", "")))
+    agora = time.time()
+    return agora, agora
+
+
+def aplicar_nota(o: str, v: str) -> None:
+    pessoa, g = notificacoes.quem(), notificacoes.guarda()
+    if o == "salvar" and v:
+        notificacoes.alternar_salvo(g, pessoa, v)
+    elif o == "naolida" and v:
+        notificacoes.marcar_nao_lido(g, pessoa, v)
+    elif o == "todaslidas":
+        todas = [identidade(a) for a in todos_os_alertas(ler())]
+        notificacoes.marcar_lidos(g, pessoa, todas, todas)
+
+
+@callback(
+    Output("menu-alertas-n", "children"),
+    Output("menu-alertas-n", "hidden"),
+    Input("relogio", "n_intervals"),
+    Input(VERSAO, "data"),
+    Input({"tipo": "alertas-lido", "k": ALL}, "data"),
+)
+def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[str, bool]:
+    """O número no sino do menu: os alertas ativos que a pessoa ainda não abriu (14/12)."""
+    n = len(nao_lidos(todos_os_alertas(ler()), _marcas_de_quem_entrou()))
+    return str(n), n == 0
