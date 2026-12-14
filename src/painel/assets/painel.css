@@ -3632,3 +3632,5 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .cus-ia-direita { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 420px; text-align: right; }
 @media (max-width: 1099px) { .cus-ia-direita { align-items: flex-start; text-align: left; } }
 .cus-ia-fora { margin: 8px 0 0; font-size: 13px; color: var(--suave); }
+/* Custos (11/12): o selo dos proxies não encosta na borda de baixo do quadro dos bancos. */
+.cus-avisos { align-items: center; margin-top: 4px; padding-bottom: 16px; }
