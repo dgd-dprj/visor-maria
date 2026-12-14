@@ -130,22 +130,23 @@ def _em_breve(rotulo: str, nome_do_icone: str) -> html.Span:
     )
 
 
-# #78 (09/12, pedido da Nicole): o guia de estudo publicado, sempre na versão mais nova. Abre em outra aba.
+# #78 (09/12, pedido da Nicole): o guia do Visor publicado, sempre na versão mais nova. Abre em outra aba. Até 14/12
+# o botão se chamava "Guia de estudo" (pedido da Nicole).
 # Desde 09/12 sai pelo CloudFront de páginas, num endereço sem o número da conta e com nomes fictícios. O endereço
 # antigo, no bucket de documentação, só mostra o aviso de retirada.
 GUIA_DE_ESTUDO = "https://d29v3dwrs3ucgh.cloudfront.net/paginas/guia-visor/index.html"
 
 
 def guia() -> html.Div:
-    """O item do guia de estudo, no pé do menu."""
+    """O item do Guia do Visor, no pé do menu."""
     return html.Div(
         html.A(
-            [icone("livro"), html.Span("Guia de estudo", className="menu-item-rotulo"), html.Span(" (abre em outra aba)", className="visualmente-oculto")],
+            [icone("livro"), html.Span("Guia do Visor", className="menu-item-rotulo"), html.Span(" (abre em outra aba)", className="visualmente-oculto")],
             href=GUIA_DE_ESTUDO,
             target="_blank",
             rel="noopener noreferrer",
             className="menu-item",
-            title="Abrir o guia de estudo do Visor em outra aba",
+            title="Abrir o Guia do Visor em outra aba",
         ),
         className="menu-notificacoes menu-guia",
     )

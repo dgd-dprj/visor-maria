@@ -88,6 +88,16 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "guia-do-visor",
+        _d(14, DEZ),
+        "mudanca",
+        "Guia de estudo agora se chama Guia do Visor",
+        "O botão do guia da equipe, no pé do menu, mudou de nome: agora é Guia do Visor. O guia é o mesmo.",
+        'No menu, embaixo da lista de telas, o botão "Guia do Visor".',
+        ('Clique em "Guia do Visor".', "O guia abre numa aba nova; o Visor continua aberto na aba de antes."),
+        "/",
+    ),
+    _n(
         "topo-com-sino-e-perfil",
         _d(14, DEZ),
         "botao",
@@ -217,12 +227,12 @@ NOVIDADES: tuple[Novidade, ...] = (
         "guia-de-estudo-no-menu",
         _d(9, DEZ),
         "botao",
-        "Guia de estudo no menu",
-        "Um botão no pé do menu abre o guia de estudo da equipe numa aba nova, sem sair do Visor.",
-        'No menu, embaixo da lista de telas, o botão "Guia de estudo".',
-        ('Clique em "Guia de estudo".', "O guia abre numa aba nova; o Visor continua aberto na aba de antes."),
+        "Guia do Visor no menu",
+        "Um botão no pé do menu abre o guia da equipe numa aba nova, sem sair do Visor.",
+        'No menu, embaixo da lista de telas, o botão "Guia do Visor".',
+        ('Clique em "Guia do Visor".', "O guia abre numa aba nova; o Visor continua aberto na aba de antes."),
         "/",
-        "O pé do menu do Visor com o botão Guia de estudo.",
+        "O pé do menu do Visor com o botão Guia do Visor.",
     ),
     # 08/12, #76 e #77.
     _n(
