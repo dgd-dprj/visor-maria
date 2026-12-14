@@ -1,15 +1,15 @@
-"""Alertas (canvas Alertas.dc.html, 03/12): cada alerta sai de uma leitura do Visor, os filtros
-de aplicação, ambiente e período, o clique que escolhe, o que fica só neste navegador e o que
-o desenho dizia mas ainda não existe (email e Telegram dos alertas do Visor)."""
+"""Os alertas das aplicações (painel/alertas.py): cada alerta sai de uma leitura do Visor. Até
+14/12 eram a tela Alertas; desde então as Notificações falam só das novidades do Visor, e o cálculo
+ficou para o conector de IA (alertas_ativos, alarmes_da_infra e avisos_enviados)."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any
 
-import dash
 import pytest
 
+from painel import alertas
 from painel.dados.modelo import (
     FUSO,
     Ambiente,
@@ -25,13 +25,12 @@ from painel.dados.modelo import (
     Rotina,
     ServicoNoAr,
 )
-from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hifen, _textos
 
 AGORA = datetime(2026, 12, 3, 10, 0, tzinfo=FUSO)
 
 
 def _tela() -> dict[str, Any]:
-    return next(p for p in dash.page_registry.values() if p["path"] == "/alertas")["layout"].__globals__
+    return vars(alertas)
 
 
 def _credencial(valida_ate: datetime, emitida_em: datetime | None = None, conferida: datetime | None = None) -> Credencial:
@@ -178,116 +177,7 @@ def test_os_ativos_vem_primeiro_do_mais_grave() -> None:
     assert [a.chave.split(":")[0] for a in todos] == ["vence", "alarmes", "recusa", "renovou", "renovou"]
 
 
-# ── Os filtros ────────────────────────────────────────────────────────────────
-
-
-def test_ambiente_aplicacao_e_periodo() -> None:
-    tela = _tela()
-    dados = _dados(vazias=("alarmes",), **HOJE)
-    todos = tela["todos_os_alertas"](dados)
-
-    def chaves(app: str | None, amb: str | None, escolha: str | None, mes: str | None = None) -> list[str]:
-        f = tela["filtros"](app, amb, escolha, mes, AGORA)
-        return [a.chave.split(":")[0] + ":" + a.chave.split(":")[1] for a in todos if tela["da_tela"](a, f)]
-
-    # Produção, 30 dias: o release fica de fora; a recusa e a renovação de 18/11 entram.
-    assert chaves(None, None, None) == ["alarmes:nenhum", "recusa:producao", "renovou:producao"]
-    assert chaves(None, "release", None) == ["vence:release", "alarmes:nenhum", "renovou:release"]
-    # Em 7 dias, os resolvidos de novembro saem; os ativos ficam.
-    assert chaves(None, None, "7dias") == ["alarmes:nenhum"]
-    assert chaves(None, None, "mes", "2026-11") == ["alarmes:nenhum", "recusa:producao", "renovou:producao"]
-    # O alerta da conta vale para toda aplicação; o da Maria, só para ela.
-    assert chaves("coilab", None, None) == ["alarmes:nenhum"]
-
-
-def test_o_clique_escolhe_e_o_navegador_guarda() -> None:
-    tela = _tela()
-    proxima, marcar = tela["proxima"], tela["marcar"]
-    assert proxima({}, {"o": "sit", "v": "ativos"}) == {"sit": "ativos", "aberto": None, "exemplo": "vence"}
-    assert proxima({"sit": "ativos", "aberto": "x"}, {"o": "abrir", "v": "y"})["aberto"] == "y"
-    assert proxima({}, {"o": "exemplo", "v": "falha"})["exemplo"] == "falha"
-    assert proxima({}, {"o": "exemplo", "v": "outro"})["exemplo"] == "vence"
-    ligado = marcar(None, {"o": "vendo", "v": "recusa:producao:202611181651"})
-    assert ligado == {"vendo": ["recusa:producao:202611181651"], "resolvidos": []}
-    assert marcar(ligado, {"o": "vendo", "v": "recusa:producao:202611181651"})["vendo"] == []
-    assert marcar(ligado, {"o": "outra", "v": "x"}) == ligado
-
-
-# ── O que o desenho dizia e ainda não existe ─────────────────────────────────
-
-
-def test_os_exemplos_saem_dos_dados() -> None:
-    exemplos = _tela()["exemplos"](_dados(**HOJE))
-    assert list(exemplos) == ["vence", "falha", "normal"]
-    assert exemplos["vence"].oque == "A credencial do Verde da produção vale até 18/12, 16:51. Faltam 14 dias."
-    assert exemplos["normal"].oque == "As consultas ao Verde voltaram em 24/11, 19:00. O problema durou 6 dias."
-    assert list(_tela()["exemplos"](_dados(**{**HOJE, "incidentes": []}))) == ["vence"]
-
-
-def test_os_canais_dizem_o_que_existe_hoje() -> None:
-    tela = _tela()
-    regras = {r[0]: r[3:] for r in tela["REGRAS"]}
-    # O Visor liga onde lê o dado; email e Telegram só onde a própria rotina avisa.
-    assert [k for k, (visor, _, _) in regras.items() if visor] == ["vence", "recusa", "rotina", "fora", "orcamento"]
-    assert [k for k, (_, email, tg) in regras.items() if email or tg] == ["rotina"]
-    textos = list(_textos(tela["_resumo"](_dados(**HOJE), [], tela["filtros"](None, None, None, None, AGORA))))
-    assert textos[textos.index("Canais ligados") + 1] == "1 de 3"
-
-
-# ── A tela inteira ────────────────────────────────────────────────────────────
-
-ESCOLHAS = [
-    ({}, None, None, None),
-    ({"sit": "ativos"}, "maria", "release", None),
-    ({"sit": "resolvidos", "exemplo": "falha"}, None, None, "hoje"),
-    ({"aberto": "nao-existe", "exemplo": "normal"}, "coilab", None, "mes"),
-]
-
-
-@pytest.mark.parametrize(("escolha", "app", "amb", "periodo"), ESCOLHAS)
-def test_cada_escolha_segue_as_regras(escolha: dict[str, Any], app: str | None, amb: str | None, periodo: str | None, cenario: str) -> None:
-    tela = _tela()
-    dados = tela["ler"]()
-    montado = tela["corpo"](dados, tela["filtros"](app, amb, periodo, None, dados.agora), escolha, {"vendo": [], "resolvidos": []})
-    textos = list(_textos(montado))
-    _sem_hifen(textos)
-    assert "sem dados" not in " ".join(textos).lower()
-    for bloco in (c for c in _componentes(montado) if "quadro" in _classes(c)):
-        notas = [c for c in _componentes(bloco) if "fonte-curta" in _classes(c)]
-        assert notas and "lido " in "".join(_textos(notas[0]))
-    ids = [str(sorted(_props(c)["id"].items())) for c in _componentes(montado) if isinstance(_props(c).get("id"), dict)]
-    assert len(ids) == len(set(ids))
-
-
-def test_a_tela_com_os_dados_de_hoje() -> None:
-    tela = _tela()
-    dados = _dados(vazias=("alarmes",), **HOJE)
-    textos = list(_textos(tela["corpo"](dados, tela["filtros"](None, None, None, None, AGORA), {}, None)))
-    assert ["Ativos agora", "1", "1 de atenção"] == textos[textos.index("Ativos agora") : textos.index("Ativos agora") + 3]
-    assert ["Resolvidos em 30 dias", "2", "a recusa do Verde e a renovação da produção"] == textos[
-        textos.index("Resolvidos em 30 dias") : textos.index("Resolvidos em 30 dias") + 3
-    ]
-    assert ["Tempo até resolver", "6 dias", "a recusa do Verde de 18 a 24/11"] == textos[
-        textos.index("Tempo até resolver") : textos.index("Tempo até resolver") + 3
-    ]
-    assert "Todos 3" in textos and "Ativos 1" in textos and "Resolvidos 2" in textos
-    # O primeiro da lista abre no detalhe.
-    assert "ATENÇÃO · Ativo" in textos and "Nenhum alarme ligado na conta da AWS" in textos
-    # Marcado neste navegador, o detalhe diz resolvido e o botão vira reabrir.
-    marcado = list(
-        _textos(tela["corpo"](dados, tela["filtros"](None, None, None, None, AGORA), {}, {"vendo": ["alarmes:nenhum"], "resolvidos": ["alarmes:nenhum"]}))
-    )
-    assert "ATENÇÃO · Resolvido" in marcado and "Reabrir" in marcado and "Você está vendo ✓" in marcado
-
-
-def test_o_menu_abre_os_alertas() -> None:
-    from painel.app import app
-
-    links = [c for c in _componentes(app.layout) if _props(c).get("href") == "/alertas"]
-    assert links and "Notificações" in " ".join(_textos(links[0]))
-
-
-def test_o_layout_tem_o_titulo_do_desenho(cenario: str) -> None:
-    layout = next(p for p in dash.page_registry.values() if p["path"] == "/alertas")["layout"]()
-    texto = " ".join(_textos(layout))
-    assert "Alertas" in texto and "De onde vem cada número" in texto and "Notificações" in texto
+def test_as_regras_tem_visor_e_telegram() -> None:
+    """14/12: sem a coluna do email; o conector de IA lê o nome de cada regra."""
+    assert all(len(r) == 5 for r in alertas.REGRAS)
+    assert [r[0] for r in alertas.REGRAS if r[3]] == ["vence", "recusa", "rotina", "fora", "orcamento"]

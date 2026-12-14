@@ -19,13 +19,22 @@ VISAO_GERAL = Tela(
     quadros=(
         Quadro(
             nome="PERÍODO",
-            mostra="No canto direito do topo, os botões Hoje, 7 dias, 15 dias, 30 dias e Mês inteiro, com o período escrito embaixo. A tela abre em 30 dias.",
-            como_ler=("O período muda só os números da Maria. As outras aplicações ficam sempre nos últimos 7 dias, e o gasto da conta fica sempre no mês."),
-            de_onde="O período é montado na hora, pelo relógio de Brasília; os dias da Maria saem dos logs, que guardam 30 dias.",
+            mostra=(
+                "No canto direito do topo, um botão com o período ('30 dias · 12/11 a 11/12'). Ele abre um quadro com os atalhos "
+                "(Hoje, Ontem, 7, 15 e 30 dias, Este mês, Mês passado) e dois meses lado a lado (um só no celular): o primeiro clique "
+                "marca o começo, o segundo, o fim; ao passar o mouse, o intervalo aparece antes do clique. Esc desfaz. "
+                "Embaixo do título, os FILTROS LIGADOS, cada um com × para tirar, 'Limpar tudo' e 'Copiar link'. A tela abre em 30 dias."
+            ),
+            como_ler=(
+                "O período muda só os números da Maria. As outras aplicações ficam sempre nos últimos 7 dias, e o gasto da conta fica "
+                "sempre no mês. "
+                "O endereço da página guarda o filtro, e o link copiado abre a mesma vista para outra pessoa."
+            ),
+            de_onde="O período é montado na hora, pelo horário de Brasília; os dias da Maria saem dos logs, que guardam 30 dias.",
             por_dentro=(
-                "componentes/cabecalho.filtro_de_periodo (inicial periodo.Escolha.TRINTA_DIAS) e periodo.montar; "
-                "o mês se escolhe no calendário (registrar_calendario). Com o primeiro dia a 30 dias ou mais de hoje "
-                "(DIAS_DO_REGISTRO), corpo() põe o aviso 'Os números da Maria cobrem só os últimos 30 dias'."
+                "componentes/intervalo (filtro_de_intervalo, ligados, registrar; o valor vai num dcc.Store) e periodo.montar, com "
+                "Escolha.INTERVALO ('2026-11-02/2026-11-15'). O endereço: ?periodo=, ?de=&ate=, ?mes= e ?dia=. Com o primeiro dia a 30 dias "
+                "ou mais de hoje (DIAS_DO_REGISTRO), corpo() põe o aviso 'Os números da Maria cobrem só os últimos 30 dias'."
             ),
         ),
         Quadro(
@@ -298,36 +307,67 @@ POR_APLICACAO = Tela(
     quando_usar="Para acompanhar a semana ou o mês, preparar um relatório, ou investigar um dia ou um horário que pareceu diferente.",
     quadros=(
         Quadro(
-            nome="Título e PERÍODO",
+            nome="Título e PERÍODO E HORÁRIO",
             mostra=(
-                "O rosto da Maria, a linha 'MARIA · GESTÃO · POR APLICAÇÃO' e, em destaque, 'Visão geral'. À direita, o PERÍODO: "
-                "Hoje, 7, 15 ou 30 dias, ou Mês inteiro. A tela abre em 30 dias."
+                "O rosto da Maria, a linha 'MARIA · GESTÃO · POR APLICAÇÃO' e, em destaque, 'Visão geral'. À direita, PERÍODO E HORÁRIO, com "
+                "dois botões. O do período ('30 dias · 12/11 a 11/12') abre o calendário de dois meses, com os atalhos Hoje, Ontem, 7, 15 e "
+                "30 dias, Este mês e Mês passado; clique no primeiro dia e depois no último. O do horário ('Dia todo') abre a régua de horas. "
+                "A tela abre em 30 dias, o dia todo."
             ),
-            como_ler="O período corta todos os quadros da Maria, menos a credencial do Verde e o Mapa da Maria, que são de agora.",
+            como_ler=(
+                "O período e o horário cortam todos os quadros da Maria, menos a credencial do Verde e o Mapa da Maria, que são de agora. "
+                "As horas são de Brasília. O endereço da página guarda o período, o horário, o dia e a aba: o link copiado abre a tela igual."
+            ),
             de_onde="O período é montado na hora, pelo relógio de Brasília; os dados vêm dos logs, que guardam 30 dias.",
-            por_dentro="_titulo(escolha) e filtro_de_periodo(ID_DO_PERIODO, ..., TRINTA_DIAS); o H1 é 'Visão geral' por desenho do canvas (MariaGeral).",
+            por_dentro=(
+                "_titulo(escolha); componentes/intervalo.filtro_de_intervalo(ID_DO_PERIODO) e intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, "
+                "com_ligados=False); o H1 é 'Visão geral' por desenho do canvas (MariaGeral). Endereço: ?periodo=, ?de=&ate=, ?mes=, ?dia=, "
+                "?horas=14-16 e ?app=."
+            ),
+        ),
+        Quadro(
+            nome="Régua de horas (botão do horário)",
+            mostra=(
+                "As 24 horas lado a lado, cada uma com uma barra clara das conversas que começaram nela no período, e os atalhos "
+                "Dia todo, Madrugada (0h às 6h), Manhã (6h às 12h), Tarde (12h às 18h) e Noite (18h às 24h)."
+            ),
+            como_ler=(
+                "Clique numa hora para ver só ela, ou arraste por várias (das 14h às 16h, por exemplo). A faixa vale para todos os dias do "
+                "período e muda os medidores, o Fluxo do atendimento, os gráficos e os maiores motivos. É a mesma faixa que o clique numa "
+                "barra do Hora a hora ou num quadradinho do Mês e hora escolhe. O número de cada hora aparece ao passar o mouse."
+            ),
+            de_onde="A mesma leitura hora a hora dos logs de produção: as conversas e os motivos contam na hora em que a conversa começou; o Verde, na hora em que aconteceu.",
+            por_dentro=(
+                "componentes/regua.py (filtro_de_horas, miolo, REGUA_JS no navegador), ID_DAS_HORAS = 'porapp-horas'; Recorte.faixa filtra "
+                "a hora; _volume dá as barras (só fluxo e motivo, sem dia nem hora). Os cliques das barras e das células passam por horas_depois()."
+            ),
         ),
         Quadro(
             nome="Abas das aplicações",
             mostra="Uma aba por aplicação: Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web, com a linha TIPOS embaixo.",
             como_ler="A bolinha verde na aba da Maria quer dizer dados reais; nas outras, 'a ler quando conectar'. Trocar de aba limpa os filtros da tela, menos o dia.",
             de_onde="Os tipos de cada aplicação são texto fixo (MARIA_TIPOS e OUTRAS em pages/por_aplicacao.py).",
-            por_dentro="_abas(); o clique vira Escolha(app) em proxima(), que descarta fluxo, hora, dia da semana e motivo.",
+            por_dentro="_abas(); o clique vira Escolha(app) em proxima(), que descarta fluxo, dia da semana, motivo e comparação; o período e o horário ficam.",
         ),
         Quadro(
             nome="FLUXO e FILTROS ATIVOS",
             mostra=(
                 "Na linha FLUXO, os botões Todos os fluxos, Pessoa presa, Violência doméstica e Plano de saúde, cada um com o número de conversas. "
-                "Na linha FILTROS ATIVOS, o período e um botão com x para cada filtro escolhido."
+                "Na linha FILTROS ATIVOS, o período (ou o botão 'Período' com x, quando não é o de 30 dias), o horário, o motivo, o dia e o "
+                "dia da semana escolhidos, cada um com x, e Limpar filtros. À direita, 'Comparar com o período anterior' e 'Copiar link'."
             ),
             como_ler=(
                 "Clicar num fluxo mostra só ele; clicar de novo, ou em Todos os fluxos, tira. O x tira um filtro; Limpar filtros tira todos, "
-                "inclusive o dia. O número de cada fluxo é do período inteiro e não muda com os outros filtros."
+                "inclusive o dia e o horário, e volta aos 30 dias. O número de cada fluxo é do período inteiro e não muda com os outros filtros. "
+                "'Comparar com o período anterior' (desligado por padrão) mostra nos medidores Conversas, Verde aceitou e Concluídas na Maria "
+                "a diferença para o mesmo número de dias logo antes, com os mesmos filtros e o mesmo horário. Só funciona com até 15 dias, "
+                "porque os logs guardam 30. 'Copiar link' copia o endereço, que guarda os filtros."
             ),
             de_onde="O número de cada fluxo soma as conversas que começaram nos dias do período, pelos logs de produção.",
             por_dentro=(
                 "_filtros(): por_fluxo soma h.comecaram dos dias do período; os fluxos vêm na ordem de NOME_DO_FLUXO, fluxo novo no fim. "
-                "O estado fica em dcc.Store 'porapp-escolha' (Escolha: app, fluxo, hora, sem, motivo)."
+                "O estado fica em dcc.Store 'porapp-escolha' (Escolha: app, fluxo, sem, motivo, comparar); a hora fica só na régua. "
+                "Comparação: _botao_comparar, _dias_do_recorte e conversas.anterior e variacao (as mesmas da Resultados e da Desempenho)."
             ),
         ),
         Quadro(
@@ -335,7 +375,8 @@ POR_APLICACAO = Tela(
             mostra="Quantas conversas começaram no recorte, com a média por dia e o dia recorde.",
             como_ler=(
                 "O anel compara a média por dia com o recorde. O recorde é o dia com mais conversas nos 30 dias dos logs, só do fluxo escolhido; "
-                "não muda com o período."
+                "não muda com o período. Com a comparação ligada, aparece a diferença em porcentagem para o período anterior, sem cor: "
+                "mais conversas não é bom nem ruim."
             ),
             de_onde="Dos logs de produção da Maria no CloudWatch, contados pelo Logs Insights hora a hora, na hora em que cada conversa começou.",
             por_dentro=(
@@ -346,7 +387,11 @@ POR_APLICACAO = Tela(
         Quadro(
             nome="VERDE ACEITOU",
             mostra="A parte das consultas ao Verde que o Verde aceitou no recorte, quantas de quantas e quantas foram recusadas ou deram erro.",
-            como_ler="90% ou mais é 'dentro do normal'. Abaixo disso, fica âmbar com 'atenção': a Maria não está conseguindo consultar, e mais conversas vão para o atendimento humano.",
+            como_ler=(
+                "90% ou mais é 'dentro do normal'. Abaixo disso, fica âmbar com 'atenção': a Maria não está conseguindo consultar, e mais "
+                "conversas vão para o atendimento humano. Com a comparação ligada, a diferença aparece em pontos percentuais: verde se subiu, "
+                "vermelho se caiu."
+            ),
             de_onde="Do evento de consulta ao Verde nos logs de produção, hora a hora: aceita é a consulta com sucesso; recusada, a resposta 401 ou 403.",
             por_dentro=(
                 "_verde(valor, recorte) sobre VERDE_POR_HORA; VERDE_NORMAL = 0.9. Segue período, dia, hora e dia da semana, mas não o fluxo: "
@@ -356,7 +401,10 @@ POR_APLICACAO = Tela(
         Quadro(
             nome="CONCLUÍDAS NA MARIA",
             mostra="A parte das conversas do recorte que a Maria concluiu sozinha, com a parte do atendimento humano e a das que pararam no meio.",
-            como_ler="Quanto mais alta, melhor. Atendimento humano alto pede olhar os motivos, mais abaixo; muitas paradas no meio podem indicar pergunta difícil ou demora.",
+            como_ler=(
+                "Quanto mais alta, melhor. Atendimento humano alto pede olhar os motivos, mais abaixo; muitas paradas no meio podem indicar "
+                "pergunta difícil ou demora. Com a comparação ligada, a diferença aparece em pontos percentuais: verde se subiu, vermelho se caiu."
+            ),
             de_onde="Dos logs de produção: concluída é a conversa que terminou sem motivo de atendimento humano; parada, a que não terminou.",
             por_dentro="Totais.concluidas = max(terminaram menos humano, 0); humano = encerramentos com motivoHandoff; pararam = sem_resposta + pararam. Tudo pela hora em que a conversa começou.",
         ),
@@ -421,18 +469,22 @@ POR_APLICACAO = Tela(
             nome="Hora a hora",
             mostra="Uma barra para cada hora do dia, de 0h a 23h, com as conversas do recorte, e a hora de pico.",
             como_ler=(
-                "Clicar numa barra mostra a tela só daquela hora, em todos os dias do recorte; clicar de novo tira. Com um dia ou um dia da semana "
-                "escolhido, as barras viram média por dia e uma marca mostra a média por dia do período inteiro, para comparar."
+                "Clicar numa barra mostra a tela só daquela hora, em todos os dias do recorte; clicar de novo tira. A hora escolhida vai para "
+                "o botão do horário, no alto, e as barras da faixa ficam marcadas; as outras barras continuam à vista, para comparar. "
+                "Com um dia ou um dia da semana escolhido, as barras viram média por dia e uma marca mostra a média por dia do período inteiro."
             ),
             de_onde="Dos logs de produção, pela hora de Brasília em que cada conversa começou.",
-            por_dentro="_hora_a_hora: comparar = dia ou dia da semana escolhido; divisor = dias do recorte; media = soma por hora / dias do período.",
+            por_dentro=(
+                "_hora_a_hora: o recorte sem a hora (passa(com_hora=False)); comparar = dia ou dia da semana escolhido; divisor = dias do "
+                "recorte; media = soma por hora / dias do período. O clique vira (h, h+1) na régua por horas_depois()."
+            ),
         ),
         Quadro(
             nome="Mês e hora",
             mostra=("Uma grade de dia da semana por hora, com o total de cada dia da semana, para o mês do título. Embaixo, o horário de mais movimento."),
             como_ler=(
                 "Quanto mais escuro o quadradinho, mais conversas. Clicar no nome do dia da semana mostra só aquele dia; clicar num quadradinho, "
-                "aquele dia da semana naquela hora. Clicar de novo tira."
+                "aquele dia da semana naquela hora (a hora vai para o botão do horário). Clicar de novo tira os dois."
             ),
             de_onde="Dos logs de produção, só os dias do mês do título que estão no período e nos 30 dias dos logs.",
             por_dentro="_semana_e_hora: mês = o do período quando a escolha é Mês, senão o mês de hoje; grade[weekday][hora] sobre _base().",
@@ -444,7 +496,7 @@ POR_APLICACAO = Tela(
                 "O primeiro cartão é onde há mais a ganhar. Clicar num cartão faz o calendário e os gráficos de hora mostrarem só aquele motivo. "
                 "Sem motivo, o cartão vazio diz por quê."
             ),
-            de_onde="Dos logs de produção: o motivo registrado quando a conversa vai para o atendimento humano, na hora em que terminou.",
+            de_onde="Dos logs de produção: o motivo registrado quando a conversa vai para o atendimento humano, contado na hora em que a conversa começou (desde 11/12), como o atendimento humano.",
             por_dentro="_maiores_motivos: motivos.most_common(3) de _motivos(valor, escolha, recorte); nomes em NOME_DO_CARTAO, cores em COR_DO_CARTAO.",
         ),
         Quadro(
@@ -467,6 +519,24 @@ POR_APLICACAO = Tela(
     ),
     tarefas=(
         Tarefa(
+            "Ver só um horário (por exemplo, das 14h às 16h)",
+            (
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela, ou clique na barra dela no Hora a hora.",
+                "A tela toda passa a contar só essa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece em FILTROS ATIVOS.",
+                "Para voltar, clique no x do horário, em Limpar filtros, ou em 'Dia todo' na régua.",
+            ),
+        ),
+        Tarefa(
+            "Comparar com o período anterior",
+            (
+                "Escolha um período de até 15 dias, por exemplo 7 dias.",
+                "Em FILTROS ATIVOS, clique em 'Comparar com o período anterior'.",
+                "Os medidores Conversas, Verde aceitou e Concluídas na Maria mostram a diferença para os 7 dias antes, com os mesmos filtros.",
+                "Para tirar, clique de novo no botão ('Comparando com ...').",
+            ),
+        ),
+        Tarefa(
             "Ver só um fluxo",
             (
                 "Na linha FLUXO, clique no fluxo, por exemplo Pessoa presa.",
@@ -485,7 +555,7 @@ POR_APLICACAO = Tela(
         Tarefa(
             "Descobrir os horários de mais movimento",
             (
-                "Olhe o Hora a hora: a nota embaixo diz a hora de pico.",
+                "Olhe o Hora a hora: a nota embaixo diz a hora de pico. A régua do botão do horário mostra o mesmo, em barras claras.",
                 "No Mês e hora, a legenda diz o dia da semana e a hora com mais conversas.",
                 "Clique num quadradinho para ver a tela só naquele dia da semana e hora.",
             ),
@@ -562,7 +632,8 @@ POR_APLICACAO = Tela(
         "Os logs guardam 30 dias. Com um período maior, aparece um aviso e os números cobrem só esses dias.",
         "O filtro de motivo muda só o calendário, o Hora a hora e o Mês e hora; os medidores e o Fluxo do atendimento continuam com todos os motivos.",
         "O Verde aceitou não separa por fluxo: escolher um fluxo não muda esse medidor.",
-        "A credencial do Verde e o Mapa da Maria são sempre de agora e não mudam com o dia escolhido.",
+        "A credencial do Verde e o Mapa da Maria são sempre de agora e não mudam com o dia nem com o horário escolhidos.",
+        "A comparação só aparece com até 15 dias no período: os logs guardam 30, e o período anterior precisa caber neles.",
         "No Mapa, a Tykhe não é lida de verdade: ela aparece funcionando quando houve conversa hoje. O cinza da legenda diz 'sem uso hoje', mas também cobre 'sem leitura'.",
     ),
     codigo=(
@@ -571,7 +642,8 @@ POR_APLICACAO = Tela(
         "_maiores_motivos, _outra. Leituras de produção: maria_por_hora (três consultas ao Logs Insights em paralelo: CONVERSAS_POR_HORA, "
         "MOTIVOS_POR_HORA e VERDE_POR_HORA, hora de Brasília, 30 dias), credencial, saude_servico, resumo_do_dia, aplicacoes_da_dgd, "
         "erros_da_ia e envios_do_whatsapp de hoje; via dados/telas.ler_ja e cache em disco (dados/cache.py). O filtro de dia é "
-        "componentes/filtro_de_dia (tela 'porapp'); os outros filtros ficam no dcc.Store 'porapp-escolha'. Atualiza a cada minuto (relogio)."
+        "componentes/filtro_de_dia (tela 'porapp'); o período é componentes/intervalo e o horário, componentes/regua ('porapp-horas'); "
+        "os outros filtros ficam no dcc.Store 'porapp-escolha'. Atualiza a cada minuto (relogio)."
     ),
     apelidos=("dia a dia da maria", "visão da maria", "mapa da maria", "calendário de conversas", "maria geral"),
 )
@@ -591,10 +663,13 @@ RESULTADOS = Tela(
     quadros=(
         Quadro(
             nome="Título e PERÍODO",
-            mostra="A linha 'MARIA · GESTÃO · RESULTADOS', o título 'Resultados · Fluxos da Maria' e, à direita, o PERÍODO. A tela abre em 30 dias.",
+            mostra=(
+                "A linha 'MARIA · GESTÃO · RESULTADOS', o título 'Resultados · Fluxos da Maria' e, à direita, o botão do PERÍODO, que abre "
+                "os atalhos e dois meses lado a lado: o primeiro clique marca o começo, o segundo, o fim. A tela abre em 30 dias."
+            ),
             como_ler="O título muda com a aba: envios no Email NUDECON, logins no Autoriza Maria, cargas nos Painéis e projetos e tarefas no CoiLab.",
-            de_onde="O período é montado na hora, pelo relógio de Brasília; os dados vêm dos logs, que guardam 30 dias.",
-            por_dentro="_sobretitulo e _titulo (TITULO por aplicação); filtro_de_periodo(ID_DO_PERIODO, ..., TRINTA_DIAS).",
+            de_onde="O período é montado na hora, pelo horário de Brasília; os dados vêm dos logs, que guardam 30 dias. O endereço da página guarda o período.",
+            por_dentro="_sobretitulo e _titulo (TITULO por aplicação); componentes/intervalo (registrar com com_ligados=False).",
         ),
         Quadro(
             nome="Abas das aplicações",
@@ -605,10 +680,17 @@ RESULTADOS = Tela(
         ),
         Quadro(
             nome="FILTROS ATIVOS",
-            mostra="O período e um botão com x para cada filtro escolhido: fluxo, dia, trecho e motivo, mais o botão Limpar.",
-            como_ler="O x tira um filtro; Limpar tira todos, inclusive o dia. Clicar de novo no mesmo ponto também tira.",
+            mostra=(
+                "O período (com x quando não é o de 30 dias) e um botão com x para cada filtro escolhido: fluxo, dia, trecho e motivo, mais o "
+                "botão Limpar. À direita, 'Comparar com o período anterior' e 'Copiar link'."
+            ),
+            como_ler=(
+                "O x tira um filtro; Limpar tira todos, inclusive o dia e o período. Clicar de novo no mesmo ponto também tira. 'Comparar' põe em "
+                "cada fluxo a diferença para o mesmo número de dias logo antes: conversas em %, concluídas em pontos (p.p.), verde se melhorou e "
+                "vermelho se piorou. Só funciona até 15 dias, porque o registro guarda 30. 'Copiar link' copia o endereço com o período."
+            ),
             de_onde="Os filtros ficam guardados na própria tela, enquanto ela está aberta.",
-            por_dentro="_filtros(); estado em dcc.Store 'result-escolha' (Escolha: app, fluxo, trecho 'AAAA-MM-DD:AAAA-MM-DD', motivo).",
+            por_dentro="_filtros(), anterior() e variacao(); estado em dcc.Store 'result-escolha' (Escolha: app, fluxo, trecho 'AAAA-MM-DD:AAAA-MM-DD', motivo, comparar).",
         ),
         Quadro(
             nome="Cartões dos fluxos",
@@ -649,7 +731,7 @@ RESULTADOS = Tela(
                 "O motivo do topo é o que mais pesa. Clicar num motivo filtra a tela: a Semana a semana passa a mostrar os casos dele em cada trecho "
                 "e o gráfico do 401 mostra quanto ele pesou."
             ),
-            de_onde="Dos logs de produção: o motivo registrado no fim da conversa que vai para o atendimento humano, no dia em que terminou.",
+            de_onde="Dos logs de produção: o motivo registrado no fim da conversa que vai para o atendimento humano, contado no dia em que a conversa começou (desde 11/12): o total bate com o atendimento humano dos fluxos.",
             por_dentro="_motivos: conversas.somar_motivos(conversas.motivos_por_dia(valor, fluxo), dias); nomes e cores em conversas.MOTIVOS_DO_DESENHO.",
         ),
         Quadro(

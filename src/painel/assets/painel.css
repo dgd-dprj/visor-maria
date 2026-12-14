@@ -204,7 +204,8 @@ code, .mono { font-family: var(--fonte-mono); }
 
 /* ── Cabeçalho da tela ──────────────────────────────────────────────────── */
 
-.tela { display: flex; flex-direction: column; gap: 24px; max-width: 1180px; }
+/* #92 (11/12): a tela ocupa a largura toda, em qualquer monitor e com o zoom reduzido; antes parava em 1180 px. */
+.tela { display: flex; flex-direction: column; gap: 24px; max-width: none; }
 
 /* A coluna da direita ("Mais sinais"): ao lado em tela larga, embaixo nas outras */
 .tela-e-lateral { display: grid; grid-template-columns: minmax(0, 1180px); gap: 24px; }
@@ -451,7 +452,8 @@ code, .mono { font-family: var(--fonte-mono); }
 .grade-dupla > div { display: flex; flex-direction: column; }
 .grade-dupla > div > .quadro { flex: 1; }
 /* A Agora não tem coluna da direita: usa a largura que as outras dividem com ela. */
-.tela-larga { max-width: 1644px; }
+/* #92: sem o limite de 1644 px, que deixava uma faixa vazia à direita em tela larga. */
+.tela-larga { max-width: none; }
 /* A Credencial ocupa a largura toda, em qualquer monitor (pedido de 09/11). */
 .tela-inteira { max-width: none; }
 /* "Exige atenção" com dois terços, "CPU e memória" com um. */
@@ -801,8 +803,9 @@ code, .mono { font-family: var(--fonte-mono); }
 }
 
 /* ── Celular: a barra some e o botão do topo abre por cima da tela ──────── */
+/* #92: até 599 px. Do tablet para cima, o menu fica de lado, recolhido aos símbolos ou cheio. */
 
-@media (max-width: 899px) {
+@media (max-width: 599px) {
   .topo-movel {
     position: sticky;
     top: 0;
@@ -835,7 +838,12 @@ code, .mono { font-family: var(--fonte-mono); }
     z-index: 15;
   }
 
-  .conteudo { margin-left: 0; padding: 20px var(--margem) 32px; }
+  .conteudo { margin-left: 0; }
+  .menu-recolher { display: none; }
+}
+
+@media (max-width: 899px) {
+  .conteudo { padding: 20px var(--margem) 32px; }
   .tela-nome { font-size: 1.9rem; }
   .grade-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .indicador { padding: 14px; }
@@ -1038,7 +1046,7 @@ a.topo-marca { color: inherit; text-decoration: none; }
 
 /* O pé do menu: com que conta entrou e o botão de sair. */
 /* margin-top: auto leva a conta ao pé do menu, como no canvas. */
-/* #78: o guia de estudo, no pé do menu, logo acima da conta (que deixa de empurrar sozinha para o fim). */
+/* #78: o Guia do Visor, no pé do menu (desde 14/12, o último item: a conta foi para o perfil do topo). */
 .menu-guia { margin-top: auto; margin-bottom: 10px; }
 .menu-guia + .menu-conta { margin-top: 0; }
 .icone-livro { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5a2.5 2.5 0 0 0 0 5H20'/><path d='M8 7h8'/></svg>"); }
@@ -2342,7 +2350,20 @@ button.cus-legenda-item { cursor: pointer; }
 .sis-rolavel { overflow-x: auto; }
 .sis-grafico { position: relative; min-width: 560px; }
 .sis-grafico-pedidos { aspect-ratio: 730 / 240; }
-.sis-grafico-cpu { aspect-ratio: 730 / 200; max-width: 760px; margin: 0 auto; }
+.sis-grafico-cpu { aspect-ratio: 730 / 200; }
+/* O gráfico de CPU ocupa o quadro inteiro (11/12): o desenho de largura certa para o quadro, com as letras do tamanho de sempre. */
+.sis-rolavel-cpu { container-type: inline-size; }
+.sis-grafico-img.sis-grafico-larga-1, .sis-grafico-img.sis-grafico-larga-2 { display: none; }
+@container (min-width: 900px) {
+  .sis-grafico-cpu { aspect-ratio: 1022 / 200; }
+  .sis-grafico-img.sis-grafico-larga-0 { display: none; }
+  .sis-grafico-img.sis-grafico-larga-1 { display: block; }
+}
+@container (min-width: 1300px) {
+  .sis-grafico-cpu { aspect-ratio: 1314 / 200; }
+  .sis-grafico-img.sis-grafico-larga-1 { display: none; }
+  .sis-grafico-img.sis-grafico-larga-2 { display: block; }
+}
 .sis-grafico-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sis-zona { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; font: inherit; }
 .sis-zona-pedidos { top: 12%; bottom: 14%; }
@@ -3158,13 +3179,21 @@ span.sis-zona { cursor: default; }
 .cnv-campo { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; border: 1px solid #e3e6de; border-radius: 12px; padding: 0 12px; font: inherit; font-size: 13px; color: #1d2a24; }
 .cnv-campo:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
 .cnv-botao { min-height: 40px; border: 0; border-radius: 12px; padding: 0 16px; background: #114e2f; color: #ffffff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.cnv-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; }
+.cnv-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .cnv-item { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid #e6e9e2; background: #ffffff; border-radius: 12px; padding: 10px 12px; font: inherit; color: #1d2a24; cursor: pointer; }
 .cnv-item:hover { border-color: #114e2f; }
 .cnv-item-escolhido { background: #e7eee9; border-color: #114e2f; }
 .cnv-item-quando { font-family: var(--fonte-mono); font-size: 12px; font-weight: 700; color: #114e2f; }
 .cnv-item-fluxo { font-size: 13px; font-weight: 600; }
-.cnv-item-chat { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; }
+.cnv-item-chat { font-family: var(--fonte-mono); font-size: 11px; color: #55605a; overflow-wrap: anywhere; }
+/* #88: o ambiente, os assuntos a mais, o "Ver mais" e o começo de cada assunto na conversa. */
+.cnv-ambiente { font-size: 10px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.cnv-ambiente-release { background: #f5f4e9; color: #5c4f1f; border: 1px solid #ccc692; }
+.cnv-ambiente-producao { background: #114e2f; color: #ffffff; border: 1px solid #114e2f; }
+.cnv-item-partes { font-size: 11px; color: #9b8748; font-weight: 700; }
+.cnv-mais { align-self: center; background: #ffffff; color: #114e2f; border: 1px solid #114e2f; }
+.cnv-parte { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px; color: #114e2f; border-top: 2px solid #ccc692; padding-top: 8px; margin-top: 6px; }
+.cnv-parte .cnv-mono { font-size: 11px; color: #55605a; }
 .cnv-legendas { display: flex; flex-wrap: wrap; gap: 8px; }
 .cnv-legenda { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid #e6e9e2; }
 .cnv-legenda.cnv-assistido { background: #ffffff; color: #1d2a24; }
@@ -3305,3 +3334,603 @@ span.sis-zona { cursor: default; }
 .tmud-onde { color: #55605a; white-space: nowrap; }
 .tmud-tabela code { font-family: var(--fonte-mono); font-size: 12px; background: #f5f4e9; border-radius: 6px; padding: 1px 5px; }
 .tmud-quadro { gap: 14px; }.cnv-tom-outra { opacity: 0.85; border-style: dotted; }
+
+/* ── #92: menu recolhível aos símbolos, como no VS Code ──────────────────── */
+
+.icone-painel-lateral { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='18' x='3' y='3' rx='2'/><path d='M9 3v18M15 9l-3 3 3 3'/></svg>"); }
+.icone-pasta { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='14' x='2' y='7' rx='2'/><path d='M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20'/></svg>"); }
+.icone-ferramenta { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z'/></svg>"); }
+
+.menu-cabeca { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.menu-cabeca .menu-topo-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+/* O símbolo do Visor (proposta B, escolhida em 11/12) ao lado do nome; no menu recolhido, só ele. */
+.menu-simbolo { flex: none; width: 36px; height: 36px; }
+.menu-marca-texto { min-width: 0; }
+a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
+.topo-simbolo { flex: none; width: 28px; height: 28px; }
+.menu-recolher {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.menu-recolher .icone { width: 20px; height: 20px; transition: transform 0.2s ease; }
+.menu-recolher:hover { background: rgb(255 255 255 / 8%); }
+.menu-recolher:focus-visible { outline: 2px solid #ccc692; outline-offset: 2px; }
+:root[data-tema="claro"] .menu-recolher { color: #ccc692; }
+.visao-opcao { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.visao-opcao .icone { width: 15px; height: 15px; }
+.menu-item { position: relative; }
+
+@media (min-width: 600px) {
+  :root[data-menu="recolhido"] { --largura-menu: 72px; }
+  :root[data-menu="recolhido"] .menu { padding: 18px 10px; gap: 16px; overflow-x: hidden; }
+  :root[data-menu="recolhido"] .menu-cabeca { flex-direction: column; align-items: center; gap: 10px; }
+  :root[data-menu="recolhido"] .menu-cabeca .menu-topo-link { flex: none; justify-content: center; }
+  :root[data-menu="recolhido"] .menu-em-breve,
+  :root[data-menu="recolhido"] .menu-app .icone-trocar { display: none; }
+  :root[data-menu="recolhido"] .menu-recolher .icone { transform: scaleX(-1); }
+  /* O nome some da vista, mas o leitor de tela continua lendo; o title mostra ao passar o mouse. */
+  :root[data-menu="recolhido"] .menu-item-rotulo,
+  :root[data-menu="recolhido"] .menu-marca-texto,
+  :root[data-menu="recolhido"] .visao-rotulo,
+  :root[data-menu="recolhido"] .menu-app-nome,
+  :root[data-menu="recolhido"] .menu-conta-texto,
+  :root[data-menu="recolhido"] .menu-titulo {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  :root[data-menu="recolhido"] .menu-item { justify-content: center; gap: 0; padding: 11px 0; }
+  :root[data-menu="recolhido"] .menu-item .icone { width: 18px; height: 18px; }
+  :root[data-menu="recolhido"] .menu-itens { padding-top: 10px; border-top: 1px solid rgb(204 198 146 / 30%); }
+  /* Gestão e Técnica: os dois símbolos, um embaixo do outro; o ativo continua destacado. */
+  :root[data-menu="recolhido"] .visao-troca { grid-template-columns: minmax(0, 1fr); }
+  :root[data-menu="recolhido"] .visao-opcao { padding: 9px 0; gap: 0; }
+  :root[data-menu="recolhido"] .visao-opcao .icone { width: 18px; height: 18px; }
+  /* O número das notificações vira um selo sobre o sino. */
+  :root[data-menu="recolhido"] .menu-alertas-n { position: absolute; top: 3px; right: 6px; margin: 0; padding: 0 5px; font-size: 10px; line-height: 16px; }
+  :root[data-menu="recolhido"] .menu-app { justify-content: center; padding: 6px 0; }
+  :root[data-menu="recolhido"] .menu-conta { flex-direction: column; gap: 6px; padding: 10px 0 0; }
+}
+
+/* Tablet: o menu fica recolhido ao lado da tela; aberto, passa por cima dela, com o fundo escuro. */
+@media (min-width: 600px) and (max-width: 1279px) {
+  .conteudo { margin-left: 72px; }
+  :root[data-menu="cheio"] .menu { width: 288px; box-shadow: 0 0 32px rgb(0 0 0 / 28%); }
+  :root[data-menu="cheio"] .menu-fundo { display: block; position: fixed; inset: 0; background: var(--fundo-menu-aberto); z-index: 15; }
+}
+
+/* No celular vale o botão "Menu" de cima; recolher não se aplica. */
+@media (max-width: 599px) { .menu-recolher { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-recolher .icone { transition: none; }
+}
+
+/* ── Filtro de período novo (etapa 1 dos filtros, Visão geral, 11/12) ────────── */
+.icone-seta-esquerda { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m15 18-6-6 6-6'/></svg>"); }
+.icone-seta-direita { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6'/></svg>"); }
+.icone-link { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'/></svg>"); }
+.intervalo-caixa { position: relative; }
+.intervalo-botao { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid #e3e6de; border-radius: 12px; background: #ffffff; font-size: 0.88rem; font-weight: 700; color: #114e2f; cursor: pointer; list-style: none; white-space: nowrap; }
+.intervalo-botao::-webkit-details-marker { display: none; }
+.intervalo-botao .icone { width: 16px; height: 16px; }
+.intervalo-botao:hover, .intervalo-caixa[open] .intervalo-botao { border-color: #114e2f; }
+.intervalo-botao:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.intervalo-painel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 70; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 16px; border: 1px solid #e3e6de; border-radius: 18px; background: #ffffff; box-shadow: 0 22px 48px -20px rgb(17 78 47 / 45%); }
+.intervalo-miolo { display: flex; gap: 18px; }
+.intervalo-atalhos { display: flex; flex-direction: column; gap: 4px; min-width: 128px; padding-right: 16px; border-right: 1px solid #eceee8; }
+.intervalo-atalho { min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: #1d2a24; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.intervalo-atalho:hover { background: #f5f4e9; }
+.intervalo-atalho.ativo { background: #114e2f; color: #ffffff; font-weight: 700; }
+.intervalo-direita { display: flex; flex-direction: column; gap: 12px; }
+.intervalo-meses { display: flex; align-items: flex-start; gap: 18px; }
+.intervalo-seta { display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; margin-top: -4px; padding: 0; border: 1px solid #e3e6de; border-radius: 9px; background: #ffffff; color: #114e2f; cursor: pointer; }
+.intervalo-seta:disabled { color: #c9cec5; cursor: default; }
+.intervalo-mes { display: flex; flex-direction: column; gap: 6px; width: 252px; }
+.intervalo-mes-nome { font-size: 0.9rem; text-align: center; color: #1d2a24; }
+.intervalo-semana, .intervalo-dias { display: grid; grid-template-columns: repeat(7, 1fr); }
+.intervalo-semana span { padding: 4px 0; font-size: 0.7rem; font-weight: 700; text-align: center; color: #8a948d; }
+.intervalo-dias { row-gap: 2px; }
+.intervalo-dia { position: relative; display: flex; align-items: center; justify-content: center; height: 38px; padding: 0; border: 0; background: none; color: #1d2a24; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.intervalo-dia-numero { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; }
+.intervalo-dia:hover:not(:disabled):not(.pendente):not(.previa-inicio):not(.previa-fim):not(.ponta-inicio):not(.ponta-fim) .intervalo-dia-numero { background: #f5f4e9; }
+.intervalo-caixa.selecionando .intervalo-dia.ponta-inicio:hover:not(.previa-inicio):not(.previa-fim):not(.pendente) .intervalo-dia-numero, .intervalo-caixa.selecionando .intervalo-dia.ponta-fim:hover:not(.previa-inicio):not(.previa-fim):not(.pendente) .intervalo-dia-numero { background: #f5f4e9; }
+.intervalo-dia:focus-visible { outline: 2px solid #114e2f; outline-offset: -2px; border-radius: 10px; }
+.intervalo-dia:disabled { color: #c9cec5; cursor: default; }
+.intervalo-dia.hoje .intervalo-dia-numero { box-shadow: inset 0 0 0 1.5px #9b8748; font-weight: 700; }
+.intervalo-dia.no-periodo { background: #f3f1dc; }
+.intervalo-dia.ponta-inicio { border-radius: 999px 0 0 999px; }
+.intervalo-dia.ponta-fim { border-radius: 0 999px 999px 0; }
+.intervalo-dia.ponta-inicio.ponta-fim { border-radius: 999px; }
+.intervalo-dia.ponta-inicio .intervalo-dia-numero, .intervalo-dia.ponta-fim .intervalo-dia-numero, .intervalo-dia.pendente .intervalo-dia-numero { background: #114e2f; color: #ffffff; font-weight: 700; box-shadow: none; }
+.intervalo-caixa.selecionando .intervalo-dia.no-periodo:not(.previa) { background: none; }
+.intervalo-caixa.selecionando .intervalo-dia.ponta-inicio:not(.pendente):not(.previa-inicio) .intervalo-dia-numero, .intervalo-caixa.selecionando .intervalo-dia.ponta-fim:not(.pendente):not(.previa-fim) .intervalo-dia-numero { background: none; color: #1d2a24; font-weight: 400; }
+.intervalo-dia.previa { background: #f3f1dc; border-radius: 0; }
+.intervalo-dia.previa-inicio { border-radius: 999px 0 0 999px; }
+.intervalo-dia.previa-fim { border-radius: 0 999px 999px 0; }
+.intervalo-dia.previa-inicio.previa-fim { border-radius: 999px; }
+.intervalo-dia.previa-inicio .intervalo-dia-numero, .intervalo-dia.previa-fim .intervalo-dia-numero { background: #114e2f; color: #ffffff; font-weight: 700; }
+.intervalo-caixa.selecionando .intervalo-dica { color: #114e2f; font-weight: 700; }
+.intervalo-pe { width: 0; min-width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 10px; border-top: 1px solid #eceee8; }
+.intervalo-dica { flex: 1; margin: 0; font-size: 0.8rem; color: #55605a; }
+.intervalo-fuso { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.74rem; color: #55605a; }
+.intervalo-fuso .icone { width: 13px; height: 13px; }
+.ligados { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 0 14px; }
+.ligados-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ligados-titulo { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--suave); }
+.ligado { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 4px 0 12px; border: 1px solid #d9d4ae; border-radius: 999px; background: #f7f5e6; font-size: 0.8rem; color: #1d2a24; }
+.ligado-padrao { padding-right: 12px; border-color: #e3e6de; background: #ffffff; }
+.ligado-nome { color: #55605a; }
+.ligado-valor { font-weight: 700; }
+.ligado-tirar { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: none; color: #55605a; cursor: pointer; }
+.ligado-tirar:hover { background: #ebe6c4; color: #1d2a24; }
+.ligado-tirar .icone { width: 13px; height: 13px; }
+.ligados-limpar { min-height: 30px; padding: 0 10px; border: 0; background: none; color: #114e2f; font: inherit; font-size: 0.8rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.ligados-copiar { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.ligados-copiar .icone { width: 14px; height: 14px; }
+.ligados-copiar:hover { border-color: #114e2f; }
+@media (max-width: 1279px) {
+  .intervalo-mes { width: 224px; }
+  .intervalo-meses { gap: 10px; }
+  .intervalo-atalhos { min-width: 112px; }
+}
+@media (max-width: 1099px) {
+  .intervalo-painel { right: auto; left: 0; }
+}
+@media (max-width: 899px) {
+  .intervalo-dia { height: 36px; }
+  .intervalo-dia-numero { width: 30px; height: 30px; }
+  .intervalo-miolo { flex-direction: column; gap: 12px; }
+  .intervalo-atalhos { flex-direction: row; flex-wrap: wrap; min-width: 0; padding: 0 0 12px; border-right: 0; border-bottom: 1px solid #eceee8; }
+}
+@media (max-width: 599px) {
+  .intervalo-caixa[open] .intervalo-painel { position: fixed; top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .intervalo-mes-esquerda { display: none; }
+  .intervalo-meses { justify-content: space-between; gap: 6px; }
+  .intervalo-mes { width: auto; flex: 1; }
+  .intervalo-atalho { min-height: 34px; padding: 0 10px; border: 1px solid #e3e6de; }
+  .ligados { align-items: flex-start; }
+}
+/* Resultados com o filtro novo (etapa 2 dos filtros, 11/12): comparar e copiar link na linha FILTROS ATIVOS. */
+.result-filtros-acoes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.result-comparar { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.result-comparar:hover:not(:disabled) { border-color: #114e2f; }
+.result-comparar.escolhido { border-color: #9b8748; background: #f7f5e6; color: #1d2a24; }
+.result-comparar .icone { width: 13px; height: 13px; }
+.result-comparar:disabled { color: #8a948d; cursor: help; }
+.result-compara { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-top: 8px; border-top: 1px dashed #e3e6de; font-size: 0.74rem; color: #55605a; }
+.result-compara-quando { flex-basis: 100%; font-size: 0.68rem; letter-spacing: 0.04em; color: #8a948d; }
+.result-compara strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) { .result-filtros-acoes { margin-left: 0; } }
+
+/* ── A régua de horas (etapa 3 dos filtros, Desempenho, 11/12) ── */
+.filtros-lado { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 8px; }
+.regua-caixa { position: relative; }
+.regua-botao { list-style: none; }
+.regua-botao::-webkit-details-marker { display: none; }
+.regua-caixa[open] .regua-botao { border-color: #114e2f; }
+.regua-miolo { display: flex; flex-direction: column; gap: 12px; width: 520px; max-width: 100%; }
+.regua-atalhos { display: flex; flex-wrap: wrap; gap: 4px; }
+.regua-atalho { min-height: 32px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 9px; background: #ffffff; color: #1d2a24; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.regua-atalho:hover { border-color: #114e2f; }
+.regua-atalho.ativo { border-color: #114e2f; background: #114e2f; color: #ffffff; font-weight: 700; }
+.regua-atalho:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.regua-trilho { display: flex; flex-direction: column; gap: 4px; }
+.regua-horas { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 64px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.regua-hora { position: relative; display: flex; align-items: flex-end; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: #f3f4ef; cursor: pointer; overflow: hidden; }
+.regua-hora:hover { background: #e9ecdf; }
+.regua-hora:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; z-index: 1; }
+.regua-volume { display: block; width: 100%; border-radius: 3px 3px 0 0; background: #ccc692; }
+.regua-hora.na-faixa { background: #e7eee9; }
+.regua-hora.na-faixa .regua-volume { background: #114e2f; }
+/* Enquanto arrasta, só a prévia fica marcada. */
+.regua-caixa.arrastando .regua-hora.na-faixa:not(.previa) { background: #f3f4ef; }
+.regua-caixa.arrastando .regua-hora.na-faixa:not(.previa) .regua-volume { background: #ccc692; }
+.regua-hora.previa { background: #e7eee9; }
+.regua-hora.previa .regua-volume { background: #114e2f; }
+.regua-marcas { position: relative; height: 16px; }
+.regua-marca { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.7rem; color: #55605a; font-variant-numeric: tabular-nums; }
+.regua-marca:first-child { transform: none; }
+.regua-marca:last-child { transform: translateX(-100%); }
+.regua-dica { margin: 0; font-size: 0.78rem; color: #55605a; }
+.desemp-compara { border-top: 0; padding-top: 4px; gap: 6px; }
+.desemp-compara-quando { font-size: 0.7rem; color: #8a948d; }
+@media (max-width: 1099px) {
+  .filtros-lado { justify-content: flex-start; }
+  /* O quadro se alinha ao começo dos filtros, e não ao botão, para caber na tela. */
+  .filtros-lado { position: relative; }
+  .regua-caixa { position: static; }
+  .regua-caixa .intervalo-painel { right: auto; left: 0; }
+}
+@media (max-width: 599px) {
+  .regua-caixa[open] .intervalo-painel { position: fixed; top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .regua-miolo { width: auto; }
+  .regua-horas { height: 72px; }
+}
+
+/* Fluxos (11/12): o calendário novo, a régua de horas e o mapa dia × hora. */
+.flx-filtro .result-filtros-acoes { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.flx-filtro-periodo { font-size: 12px; color: #1d2a24; }
+.flx-mapa-rolagem { overflow-x: auto; }
+.flx-mapa-grade { display: grid; grid-template-columns: 74px repeat(24, minmax(12px, 1fr)); gap: 2px; min-width: 380px; }
+.flx-mapa-hora { font-size: 10px; color: #55605a; white-space: nowrap; overflow: visible; height: 14px; }
+.flx-mapa-dia { font-size: 11px; color: #55605a; white-space: nowrap; align-self: center; font-variant-numeric: tabular-nums; }
+.flx-mapa-dia.escolhido { color: #114e2f; font-weight: 700; }
+.flx-mapa .flx-mapa-celula { height: 16px; border-radius: 3px; }
+.flx-mapa .flx-mapa-celula.escolhido { box-shadow: 0 0 0 2px #9b8748; position: relative; z-index: 1; }
+.flx-mapa .flx-mapa-celula:focus-visible { outline: 2px solid #114e2f; outline-offset: 1px; }
+.flx-mapa-legenda { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 11px; color: #55605a; }
+/* No topo da Fluxos os botões ficam à direita: o calendário e a régua abrem alinhados pela direita deles. */
+@media (min-width: 600px) and (max-width: 1099px) {
+  .flx-topo .intervalo-caixa { position: static; }
+  .flx-topo .intervalo-caixa .intervalo-painel, .flx-topo .regua-caixa .intervalo-painel { left: auto; right: 0; }
+  /* Quando a trilha é longa e os filtros descem de linha, eles continuam à direita: o quadro aberto cabe na tela (Análise do tom, 768). */
+  .flx-topo > .flx-filtros { margin-left: auto; }
+}
+@media (max-width: 599px) {
+  .flx-mapa-grade { grid-template-columns: 56px repeat(24, minmax(11px, 1fr)); }
+  .flx-mapa .flx-mapa-celula { height: 14px; }
+  .flx-filtro .result-filtros-acoes { margin-left: 0; }
+}
+
+/* Sistema (11/12): os marcos no tempo, numerados como nos gráficos. */
+.sis-marcos { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; font-size: 13px; }
+.sis-marcos li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid #f1f3ee; align-items: center; }
+.sis-marcos li:last-child { border-bottom: 0; }
+.sis-marco-n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1.5px solid; border-radius: 50%; font-size: 11px; font-weight: 700; background: #ffffff; flex: 0 0 auto; }
+.sis-marcos .sis-tl-quando { flex: 0 0 96px; }
+
+/* Conversas (11/12): a linha do tempo do caso, um passo por linha, com hora, minuto e segundo. */
+.cnv-caso { border: 1px solid #e3e6dc; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; background: #ffffff; }
+.cnv-caso h3 { margin: 0; font-family: var(--fonte-titulo); font-size: 15px; font-weight: 700; color: #114e2f; }
+.cnv-trilho { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cnv-trilho-passo { position: relative; display: grid; grid-template-columns: minmax(64px, auto) 14px 1fr; column-gap: 10px; align-items: start; padding: 6px 0; }
+.cnv-trilho-hora { font-size: 12px; color: #55605a; white-space: nowrap; padding-top: 2px; }
+.cnv-trilho-ponto { position: relative; width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; background: #114e2f; border: 2px solid #ffffff; box-shadow: 0 0 0 1px #114e2f; }
+.cnv-trilho-passo:not(:last-child) .cnv-trilho-ponto::after { content: ""; position: absolute; left: 50%; top: 14px; width: 2px; height: calc(100% + 18px); transform: translateX(-50%); background: #e3e6dc; }
+.cnv-trilho-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.cnv-trilho-texto strong { font-weight: 600; color: #1f2a24; }
+.cnv-trilho-detalhe { font-size: 13px; color: #55605a; overflow-wrap: anywhere; }
+.cnv-trilho-conversa .cnv-trilho-ponto { background: #ccc692; box-shadow: 0 0 0 1px #9b8748; }
+.cnv-trilho-verde .cnv-trilho-ponto { background: #9b8748; box-shadow: 0 0 0 1px #9b8748; }
+.cnv-trilho-aviso .cnv-trilho-ponto { background: #c98a12; box-shadow: 0 0 0 1px #c98a12; }
+.cnv-trilho-erro .cnv-trilho-ponto { background: #b3261e; box-shadow: 0 0 0 1px #b3261e; }
+.cnv-trilho-erro .cnv-trilho-texto strong { color: #8c1d18; }
+.cnv-trilho-encaminhamento .cnv-trilho-ponto { background: #ffffff; box-shadow: 0 0 0 2px #114e2f; }
+.cnv-trilho-fim .cnv-trilho-ponto, .cnv-trilho-assunto .cnv-trilho-ponto { background: #ffffff; box-shadow: 0 0 0 1px #8a958e; }
+.cnv-trilho-parte { padding: 8px 0 2px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: #9b8748; }
+@media (max-width: 480px) {
+  .cnv-trilho-passo { grid-template-columns: 14px 1fr; }
+  .cnv-trilho-hora { grid-column: 2; grid-row: 1; }
+  .cnv-trilho-ponto { grid-column: 1; grid-row: 1 / span 2; }
+  .cnv-trilho-texto { grid-column: 2; }
+}
+
+/* Custos (11/12): o mês e a tendência lado a lado no alto; o sinal da lente na lista dos maiores gastos. */
+.cus-filtros-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+.cus-tend-miolo { width: 340px; }
+.cus-filtros-topo .tela-filtro { align-items: flex-start; }
+.cus-filtros-topo .tela-filtro-rotulo { text-align: left; }
+.cus-sinal { margin-left: 6px; padding: 0 6px; border: 1px solid #e3e6de; border-radius: 6px; font-size: 0.7rem; font-weight: 700; color: #114e2f; }
+@media (max-width: 1099px) { .cus-filtros-topo { justify-content: flex-start; } }
+@media (max-width: 599px) { .cus-tend-miolo { width: auto; } }
+
+/* Custos (11/12): na rosca estreita (1440 com quatro cartões), o nome da categoria não encolhe por baixo do valor; o valor desce de linha. */
+.cus-cartao-rosca .cus-legenda-item { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
+.cus-cartao-rosca .cus-legenda-nome { flex: 1 0 auto; white-space: nowrap; }
+.cus-cartao-rosca .cus-legenda-item strong { margin-left: auto; white-space: nowrap; }
+
+/* Custos (11/12): a régua de horas no canto do quadro de IA. */
+.cus-ia-direita { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 420px; text-align: right; }
+@media (max-width: 1099px) { .cus-ia-direita { align-items: flex-start; text-align: left; } }
+.cus-ia-fora { margin: 8px 0 0; font-size: 13px; color: var(--suave); }
+/* Custos (11/12): o selo dos proxies não encosta na borda de baixo do quadro dos bancos. */
+.cus-avisos { align-items: center; margin-top: 4px; padding-bottom: 16px; }
+/* Notificações (14/12): lido, não lido e salvo. O lido fica com o título normal; o não lido, com o ponto verde e o título forte. */
+.alr-item .alr-item-corpo strong { font-weight: 500; }
+.alr-item.nao-lida .alr-item-corpo strong { font-weight: 700; }
+.alr-item-ponto { width: 8px; height: 8px; border-radius: 50%; background: #114e2f; flex: none; }
+.alr-item-salvo { color: #9b8748; font-size: 13px; line-height: 1; margin-left: auto; }
+.alr-salvar, .alr-naolida { border-radius: 10px; padding: 0 14px; min-height: 40px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; background: #ffffff; color: #114e2f; border: 1px solid #c9cec5; }
+.alr-salvar.ligado { background: #faf6e8; border-color: #9b8748; color: #6b5c2c; }
+.alr-todas-lidas { align-self: flex-end; background: none; border: 0; padding: 4px 10px 8px; min-height: 32px; font: inherit; font-size: 12px; font-weight: 600; color: #114e2f; text-decoration: underline; cursor: pointer; }
+.alr-tg-quadro { gap: 10px; }
+.alr-tg-texto { margin: 0; font-size: 14px; line-height: 1.55; color: #1d2a24; max-width: 760px; }
+.alr-tg-entrar { align-self: flex-start; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 10px; background: #114e2f; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.alr-tg-entrar:hover, .alr-tg-entrar:focus-visible { background: #0c3a23; }
+/* Novidades do Visor (14/12): as Notificações mostram o que mudou no Visor, com a foto. */
+.nov-item-barra { background: #9b8748; }
+.alr-item.nao-lida .nov-item-barra { background: #114e2f; }
+.nov-tipo { color: #114e2f; background: #e7eee9; }
+.nov-selo { color: #114e2f; background: #e7eee9; }
+.nov-resumo { font-size: 14px; line-height: 1.5; color: #1d2a24; }
+.nov-figura { margin: 0; border: 1px solid #e6e9e2; border-radius: 14px; overflow: hidden; background: #f6f7f4; }
+.nov-foto { display: block; width: auto; max-width: 100%; height: auto; margin: 0 auto; }
+.nov-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
+.nov-mes { margin: 14px 12px 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #55605a; }
+.alr-lista > .nov-mes:first-of-type { margin-top: 4px; }
+@media (max-width: 900px) { .nov-par.com-aberta > .alr-detalhe { order: -1; } }
+/* Novidades do Visor (14/12): filtros de mês e tipo no topo, busca no cartão da lista. */
+.nov-filtros-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+.nov-filtros-topo .tela-filtro { align-items: flex-start; }
+.nov-filtros-topo .tela-filtro-rotulo { text-align: left; }
+.nov-filtro-miolo { width: 340px; }
+@media (max-width: 1099px) { .nov-filtros-topo { justify-content: flex-start; } }
+@media (max-width: 599px) { .nov-filtro-miolo { width: auto; } }
+/* Em tela média o quadro do filtro abre embaixo do próprio botão (a régua das outras telas usa outro apoio). */
+@media (max-width: 1099px) { .nov-filtro-caixa { position: relative; } }
+.nov-busca { display: flex; align-items: center; gap: 8px; margin: 2px 2px 8px; padding: 0 12px; min-height: 40px; border: 1px solid #e3e6de; border-radius: 12px; background: #ffffff; color: #55605a; cursor: text; }
+.nov-busca:focus-within { border-color: #114e2f; }
+.nov-busca-campo { flex: 1 1 auto; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 0.9rem; color: #1d2a24; padding: 8px 0; }
+.nov-lista-miolo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nov-proxima { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid #114e2f; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.nov-proxima:hover { background: #f3f5ef; }
+.nov-proxima:focus-visible, .nov-vazio-botao:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.nov-vazio-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 12px 8px; }
+.nov-vazio-botao { min-height: 34px; padding: 0 12px; border: 1px solid #e3e6de; border-radius: 9px; background: #ffffff; color: #114e2f; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.nov-vazio-botao:hover { border-color: #114e2f; }
+/* O grupo do Telegram (14/12): avisos, resumos e comandos lado a lado; empilhados no celular. */
+.nov-tg-blocos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 899px) { .nov-tg-blocos { grid-template-columns: minmax(0, 1fr); } }
+.nov-tg-bloco { min-width: 0; padding: 14px 16px; border: 1px solid #e6e9e2; border-radius: 14px; background: #ffffff; }
+.nov-tg-bloco-titulo { margin: 0; font-size: 0.9rem; font-weight: 700; color: #114e2f; }
+.nov-tg-dica { margin: 2px 0 0; font-size: 0.76rem; color: #55605a; }
+.nov-tg-lista { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; line-height: 1.4; color: #1d2a24; }
+.nov-tg-lista code { font-size: 0.8rem; font-weight: 700; color: #114e2f; background: #f3f5ef; padding: 1px 5px; border-radius: 5px; }
+.nov-tg-como-ler { margin: 0; font-size: 0.76rem; color: #55605a; }
+
+/* O sino do menu (14/12): um quadro branco com as últimas novidades e "Ver todas". Do tablet para cima,
+   abre ao lado do menu, na altura do sino (--sino-topo, posto por navegador.py); no celular, dentro do menu. */
+.menu-sino > summary { list-style: none; cursor: pointer; }
+.menu-sino > summary::-webkit-details-marker { display: none; }
+.menu-sino[open] > summary { background: rgb(204 198 146 / 16%); }
+.menu-sino-painel { position: fixed; z-index: 60; top: var(--sino-topo, 96px); left: calc(var(--largura-menu) + 8px); width: 340px; max-width: calc(100vw - var(--largura-menu) - 16px); max-height: calc(100vh - var(--sino-topo, 96px) - 16px); overflow-y: auto; box-sizing: border-box; padding: 14px; border: 1px solid #e3e6de; border-radius: 18px; background: #ffffff; color: #1d2a24; box-shadow: 0 22px 48px -20px rgb(17 78 47 / 45%); }
+.menu-sino-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 6px 10px; border-bottom: 1px solid #e6e9e2; }
+.menu-sino-topo strong { font-size: 0.95rem; color: #114e2f; }
+.menu-sino-resumo { font-size: 0.78rem; color: #55605a; }
+.menu-sino-lista { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+.menu .menu-sino-painel a.menu-sino-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 6px; border-radius: 10px; color: #1d2a24; text-decoration: none; }
+.menu .menu-sino-painel a.menu-sino-item:hover,
+.menu .menu-sino-painel a.menu-sino-item:focus-visible { background: #f5f4e9; }
+.menu-sino-ponto { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #114e2f; }
+.menu-sino-ponto.vazio { background: transparent; }
+.menu-sino-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.menu-sino-titulo { font-size: 0.86rem; line-height: 1.3; font-weight: 500; }
+.menu-sino-item.nao-lida .menu-sino-titulo { font-weight: 700; }
+.menu-sino-quando { font-size: 0.74rem; color: #55605a; }
+.menu-sino-vazio { margin: 8px 6px; font-size: 0.85rem; color: #55605a; }
+.menu .menu-sino-painel a.menu-sino-todas { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
+.menu .menu-sino-painel a.menu-sino-todas:hover { text-decoration: underline; }
+.menu-sino-todas .icone { width: 14px; height: 14px; }
+@media (max-width: 599px) {
+  .menu-sino-painel { position: static; width: auto; max-width: none; max-height: none; margin-top: 8px; box-shadow: none; }
+}
+
+/* Notificações como Acessos e mudanças (14/12): as últimas 8 e, no fim da lista, "Ver todas as novidades". */
+.nov-busca[hidden] { display: none; }
+.nov-ultimas-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 8px 6px; }
+.nov-ultimas-topo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 18px; font-weight: 700; color: #114e2f; }
+.nov-ver-todas-linha { display: flex; justify-content: flex-end; margin-top: 8px; padding: 12px 6px 4px; border-top: 1px solid #e6e9e2; }
+.menu .menu-sino-painel a.menu-sino-tela { color: #114e2f; text-decoration: none; }
+.menu .menu-sino-painel a.menu-sino-tela:hover, .menu .menu-sino-painel a.menu-sino-tela:focus-visible { text-decoration: underline; }
+
+/* Todas as novidades (14/12): a tabela completa, no modelo da tela Atendimentos da MarIA (referência do Ícaro).
+   Em cima, a busca e o filtro de mês; à esquerda, situação e tipo com as contagens; a tabela com o menu ⋯. */
+.nvt-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 16px; }
+.nvt-busca { flex: 0 1 360px; margin: 0; }
+.nvt-barra .regua-caixa .intervalo-painel { left: 0; right: auto; }
+.nvt-corpo { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+.nvt-lado { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 14px; }
+.nvt-lado-titulo { margin: 4px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
+.nvt-lado-titulo:not(:first-child) { margin-top: 16px; }
+.nvt-lado-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; color: #1d2a24; text-align: left; cursor: pointer; }
+.nvt-lado-item:hover { background: #f5f4e9; }
+.nvt-lado-item.ativo { background: #e7eee9; color: #114e2f; font-weight: 600; }
+.nvt-n { font-size: 12px; color: #55605a; font-variant-numeric: tabular-nums; }
+.nvt-lado-item.ativo .nvt-n { color: #114e2f; }
+.nvt-tabela-quadro { min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 14px; }
+.nvt-resumo-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-bottom: 1px solid #e6e9e2; }
+.nvt-conta { font-size: 12px; color: #55605a; }
+.nvt-resumo-linha .alr-todas-lidas { padding: 4px 0; }
+.nvt-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.nvt-tabela th { padding: 12px 14px; border-bottom: 1px solid #e6e9e2; text-align: left; font-weight: 600; color: #1d2a24; white-space: nowrap; }
+.nvt-tabela td { padding: 12px 14px; border-bottom: 1px solid #eef0eb; vertical-align: middle; }
+.nvt-tabela tbody tr:last-child td { border-bottom: 0; }
+.nvt-tabela tbody tr.nvt-linha:hover { background: #fafaf6; }
+.nvt-ordenar { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.nvt-seta { font-size: 12px; color: #9aa29d; }
+.nvt-seta.ativa { color: #114e2f; }
+.nvt-col-novidade { min-width: 240px; }
+.nvt-titulo-linha { display: flex; align-items: center; gap: 8px; }
+.nvt-tabela a.nvt-titulo { color: #1d2a24; font-weight: 500; text-decoration: none; }
+.nvt-linha.nao-lida a.nvt-titulo { font-weight: 700; }
+.nvt-tabela a.nvt-titulo:hover, .nvt-tabela a.nvt-titulo:focus-visible { color: #114e2f; text-decoration: underline; }
+.nvt-resumo { display: -webkit-box; margin-top: 3px; overflow: hidden; -webkit-line-clamp: 1; -webkit-box-orient: vertical; font-size: 12px; color: #55605a; }
+.nvt-situacao { display: flex; flex-wrap: wrap; gap: 6px; }
+.nvt-tipo { color: #114e2f; background: #e7eee9; }
+.nvt-col-data { white-space: nowrap; }
+.nvt-ha { display: block; margin-top: 2px; font-size: 11px; color: #55605a; }
+.nvt-col-acoes { width: 44px; text-align: right; }
+.nvt-acoes { position: relative; display: inline-block; }
+.nvt-acoes > summary { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; font-size: 18px; line-height: 1; color: #1d2a24; list-style: none; cursor: pointer; }
+.nvt-acoes > summary::-webkit-details-marker { display: none; }
+.nvt-acoes > summary:hover, .nvt-acoes[open] > summary { background: #f1f3ee; }
+.nvt-acoes-painel { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 210px; padding: 6px; background: #ffffff; border: 1px solid #e3e6de; border-radius: 12px; box-shadow: 0 18px 40px -18px rgb(17 78 47 / 45%); text-align: left; }
+.nvt-acoes-painel .nvt-acao { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: #1d2a24; text-align: left; text-decoration: none; cursor: pointer; }
+.nvt-acoes-painel .nvt-acao:hover, .nvt-acoes-painel .nvt-acao:focus-visible { background: #f5f4e9; }
+.nvt-vazio td { padding: 28px 14px; text-align: center; }
+.nvt-vazio .nov-vazio-botao { margin-top: 8px; }
+@media (max-width: 1099px) {
+  .nvt-corpo { grid-template-columns: minmax(0, 1fr); }
+  .nvt-lado { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 12px; }
+  .nvt-lado-titulo, .nvt-lado-titulo:not(:first-child) { width: 100%; margin: 4px 2px 0; }
+  .nvt-lado-item { width: auto; padding: 6px 12px; border: 1px solid #e6e9e2; border-radius: 999px; }
+}
+/* No celular cada linha vira um cartão: o título e o resumo em cima, tipo, situação e data embaixo, e o ⋯ no canto. */
+@media (max-width: 760px) {
+  .nvt-busca { flex: 1 1 100%; }
+  .nvt-tabela thead { display: none; }
+  .nvt-tabela, .nvt-tabela tbody, .nvt-tabela tr, .nvt-tabela td { display: block; width: 100%; box-sizing: border-box; }
+  .nvt-tabela tr.nvt-linha { position: relative; padding: 12px 52px 12px 14px; border-bottom: 1px solid #eef0eb; }
+  .nvt-tabela tbody tr.nvt-linha:last-child { border-bottom: 0; }
+  .nvt-tabela td { padding: 0; border: 0; }
+  .nvt-tabela td.nvt-col-novidade { min-width: 0; margin-bottom: 8px; }
+  .nvt-tabela td.nvt-col-tipo, .nvt-tabela td.nvt-col-aplicacao, .nvt-tabela td.nvt-col-data { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0 8px 4px 0; vertical-align: middle; }
+  .nvt-tabela td.nvt-col-data { font-size: 12px; color: #55605a; }
+  .nvt-tabela td.nvt-col-data .nvt-ha { display: inline; margin: 0; }
+  .nvt-tabela td.nvt-col-acoes { position: absolute; top: 8px; right: 8px; width: auto; }
+  .nvt-resumo { -webkit-line-clamp: 2; }
+}
+
+/* A barra do topo (14/12, pedido da Nicole, como na MarIA): à direita, o sino e o perfil. No celular, os dois
+   ficam no canto da faixa de cima (topo-movel), por cima dela. */
+.topo-barra { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -20px 0 20px; padding: 0 0 10px; border-bottom: 1px solid var(--borda); }
+.topo-pop { position: relative; }
+.topo-pop > summary { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; color: #1d2a24; list-style: none; cursor: pointer; }
+.topo-pop > summary::-webkit-details-marker { display: none; }
+.topo-pop > summary:hover, .topo-pop[open] > summary { background: #f1f3ee; }
+.topo-pop > summary:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
+.topo-pop > summary > .icone { width: 20px; height: 20px; }
+.topo-sino-n { position: absolute; top: 2px; right: 1px; min-width: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 999px; background: #114e2f; color: #ffffff; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center; }
+.topo-sino-n[hidden] { display: none; }
+.topo-avatar { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #e7eee9; color: #114e2f; font-size: 14px; font-weight: 700; }
+.topo-avatar .icone { width: 18px; height: 18px; }
+.topo-painel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 340px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 14px; background: #ffffff; border: 1px solid #e3e6de; border-radius: 18px; box-shadow: 0 22px 48px -20px rgb(17 78 47 / 45%); color: #1d2a24; text-align: left; }
+.topo-painel.menu-sino-painel { position: absolute; top: calc(100% + 8px); left: auto; right: 0; max-height: none; overflow: visible; }
+.topo-painel a.menu-sino-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 6px; border-radius: 10px; color: #1d2a24; text-decoration: none; }
+.topo-painel a.menu-sino-item:hover, .topo-painel a.menu-sino-item:focus-visible { background: #f5f4e9; }
+.topo-painel a.menu-sino-tela { color: #114e2f; text-decoration: none; }
+.topo-painel a.menu-sino-tela:hover { text-decoration: underline; }
+.topo-painel a.menu-sino-todas { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
+.topo-painel a.menu-sino-todas:hover { text-decoration: underline; }
+.topo-perfil-painel { width: 300px; }
+.topo-perfil-quem { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.topo-perfil-texto { min-width: 0; }
+.topo-perfil-nome { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.topo-perfil-email { margin: 2px 0 0; font-size: 0.82rem; color: #55605a; overflow-wrap: anywhere; }
+.topo-perfil-email:empty { display: none; }
+.topo-avatar-grande { width: 44px; height: 44px; flex: none; font-size: 18px; }
+.topo-avatar-grande .icone { width: 22px; height: 22px; }
+.topo-foto { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.topo-painel a.topo-perfil-sair { display: flex; align-items: center; gap: 8px; padding: 10px 6px 2px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 600; text-decoration: none; }
+.topo-painel a.topo-perfil-sair:hover { text-decoration: underline; }
+.topo-perfil-sair .icone { width: 16px; height: 16px; }
+/* Embaixo de Maria, no menu: o e-mail de quem entrou, numa linha só. */
+.menu-app-nome { min-width: 0; }
+.menu-app-usuario { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 599px) {
+  .topo-barra { position: fixed; top: 0; right: 0; z-index: 12; height: 57px; margin: 0; padding: 0 var(--margem); border: 0; background: transparent; }
+  /* O quadro ocupa a largura da tela, logo abaixo da faixa: alinhado ao sino, sairia pela esquerda. */
+  .topo-painel, .topo-painel.menu-sino-painel { position: fixed; top: 60px; right: 12px; left: 12px; width: auto; max-width: none; max-height: calc(100vh - 72px); overflow-y: auto; }
+}
+
+/* 14/12, pedido da Nicole: o número das notificações em vermelho. */
+.topo-sino-n, .menu-alertas-n, :root[data-menu="recolhido"] .menu-alertas-n { background: #b3261e; color: #ffffff; }
+
+/* 14/12, pedido da Nicole: a novidade lida fica com a bolinha cinza e o bloco em cinza claro, no sino, na lista e na
+   tabela; a não lida, com a bolinha verde. */
+.menu-sino-ponto.lida, .alr-item-ponto.lida { background: #b9bfba; }
+.topo-painel a.menu-sino-item { margin-bottom: 3px; }
+.topo-painel a.menu-sino-item.lida { background: #f1f2ee; }
+.topo-painel a.menu-sino-item.lida:hover, .topo-painel a.menu-sino-item.lida:focus-visible { background: #e8eae4; }
+.alr-item.lida { background: #f1f2ee; }
+.alr-item.lida:hover { background: #e8eae4; }
+.alr-item.lida.aberto { background: #e7eee9; }
+.nvt-tabela tbody tr.nvt-linha.lida { background: #f3f4f0; }
+.nvt-tabela tbody tr.nvt-linha.lida:hover { background: #eceee8; }
+/* A coluna Aplicação da tabela e a estrela da salva, ao lado do título. */
+.nvt-col-aplicacao { white-space: nowrap; }
+.nvt-salva { color: #9b8748; font-size: 13px; }
+/* Sem login, nada embaixo de Maria no menu. */
+.menu-app-usuario:empty { display: none; }
+.nvt-app-visor { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #c9d3cc; }
+
+/* Todas as novidades (14/12): situação e tipo no alto, ao lado do título, para o alto não ficar vazio; a tabela com
+   a largura toda. Cada opção é um botão em pílula com o número; a escolhida, em verde. */
+.nvt-cabecalho { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 32px; margin: 4px 0 18px; }
+.nvt-titulo-bloco { min-width: 0; }
+.nvt-titulo-bloco .tela-nome { margin: 2px 0 0; }
+.nvt-frase { margin: 8px 0 0; }
+.nvt-facetas { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.nvt-grupo { display: grid; grid-template-columns: 76px auto; align-items: center; gap: 10px; }
+.nvt-grupo-rotulo { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
+.nvt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nvt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #e3e6de; border-radius: 999px; background: #ffffff; font: inherit; font-size: 13px; color: #1d2a24; cursor: pointer; }
+.nvt-chip:hover { background: #f5f4e9; }
+.nvt-chip:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
+.nvt-chip.ativo { background: #e7eee9; border-color: #114e2f; color: #114e2f; font-weight: 600; }
+.nvt-chip.ativo .nvt-n { color: #114e2f; }
+.nvt-tabela-quadro { width: 100%; }
+@media (max-width: 1099px) {
+  .nvt-cabecalho { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599px) {
+  .nvt-grupo { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
+/* Todas as novidades (14/12, desenho escolhido pela Nicole): o alto só com o título e a frase; em cima da tabela, a
+   busca, o mês e o tipo; no topo da tabela, as abas da situação, sublinhadas, com o número numa pílula. */
+.nvt-cabecalho { display: block; margin: 4px 0 18px; }
+.nvt-topo-tabela { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 0 16px; border-bottom: 1px solid #e6e9e2; }
+.nvt-abas { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.nvt-aba { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 14px 2px 12px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 14px; color: #55605a; cursor: pointer; }
+.nvt-aba:hover { color: #1d2a24; }
+.nvt-aba:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
+.nvt-aba.ativa { color: #114e2f; font-weight: 700; border-bottom-color: #114e2f; }
+.nvt-aba .nvt-n { padding: 1px 8px; border-radius: 999px; background: #f1f3ee; color: #55605a; font-size: 12px; font-weight: 600; }
+.nvt-aba.ativa .nvt-n { background: #e7eee9; color: #114e2f; }
+.nvt-topo-tabela .alr-todas-lidas { padding: 8px 0; }
+.nvt-tipo-opcao .nvt-n { margin-left: 6px; color: #55605a; font-size: 12px; }
+.nvt-tipo-opcao.ativo .nvt-n { color: inherit; }
+@media (max-width: 599px) {
+  .nvt-topo-tabela { padding: 0 12px; }
+  .nvt-abas { gap: 0 14px; }
+  .nvt-aba { padding: 12px 0 10px; font-size: 13px; }
+}
+
+/* O quadro do sino (14/12): até 20 novidades; a lista rola por dentro, e o título e Ver todas ficam sempre à vista. */
+.topo-painel.menu-sino-painel { display: flex; flex-direction: column; max-height: min(560px, calc(100vh - 96px)); overflow: hidden; }
+.topo-painel .menu-sino-lista { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 6px 6px; }
+.topo-painel .menu-sino-topo, .topo-painel a.menu-sino-todas { flex: none; }
+@media (max-width: 599px) {
+  .topo-painel.menu-sino-painel { max-height: calc(100vh - 72px); }
+}
+/* Os quadros do mês e do tipo da tabela: estreitos, para caber na tela a partir do botão (1024 px passava da borda). */
+.nvt-barra .nov-filtro-miolo { width: 280px; max-width: calc(100vw - 48px); }
+
+/* A situação ao lado da busca, do mês e do tipo (14/12, pedido da Nicole): um seletor segmentado, numa faixa cinza;
+   a escolhida em branco, com sombra leve. Fica à direita da linha; em telas menores, desce para a linha de baixo. */
+.nvt-situacao { margin-left: auto; }
+.nvt-segmentos { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid #e3e6de; border-radius: 12px; background: #f1f3ee; }
+.nvt-segmento { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #55605a; cursor: pointer; }
+.nvt-segmento:hover { color: #1d2a24; }
+.nvt-segmento:focus-visible { outline: 2px solid #9b8748; outline-offset: 1px; }
+.nvt-segmento.ativo { background: #ffffff; color: #114e2f; box-shadow: 0 1px 3px rgb(17 78 47 / 20%); }
+.nvt-segmento .nvt-n { font-size: 12px; font-weight: 600; color: #8a948d; }
+.nvt-segmento.ativo .nvt-n { color: #114e2f; }
+@media (max-width: 1099px) {
+  .nvt-situacao { margin-left: 0; }
+}
+@media (max-width: 599px) {
+  .nvt-situacao, .nvt-segmentos { width: 100%; box-sizing: border-box; }
+  .nvt-segmento { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+}
+/* A busca encolhe para a busca, o mês, o tipo e a situação caberem numa linha no computador. */
+.nvt-barra { flex-wrap: wrap; }
+/* 14/12: a busca maior (pedido da Nicole); cresce para ocupar o que sobra da linha. */
+.nvt-barra { gap: 8px; }
+.nvt-barra .nvt-busca { flex: 1 1 360px; min-width: 300px; max-width: none; }
+.nvt-barra .nvt-busca .nov-busca-campo { font-size: 0.95rem; }
+.nvt-barra .intervalo-botao { gap: 6px; padding: 0 12px; }
+.nvt-barra .nvt-segmento { gap: 6px; padding: 0 10px; }
+@media (max-width: 760px) { .nvt-barra .nvt-busca { flex: 1 1 100%; max-width: none; } }
+/* O quadro do tipo abre alinhado pela direita do botão (em 768 px, alinhado pela esquerda, passava da borda). */
+@media (min-width: 600px) { .nvt-barra .nvt-tipo-caixa .intervalo-painel { left: auto; right: 0; } }

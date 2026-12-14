@@ -20,17 +20,59 @@ FLUXOS = Tela(
     ),
     quadros=(
         Quadro(
+            nome="AMBIENTE e PERÍODO E HORÁRIO",
+            mostra=(
+                "No canto direito do topo: o ambiente (Produção ou Release) e dois botões. O do período ('30 dias · 12/11 a 11/12') abre o "
+                "calendário de dois meses, com os atalhos Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado; clique no primeiro dia e "
+                "depois no último. O do horário ('Dia todo') abre a régua de horas: clique numa hora, arraste por várias, ou use Madrugada, "
+                "Manhã, Tarde e Noite. A tela abre em 30 dias, o dia todo."
+            ),
+            como_ler=(
+                "O período muda a tela toda. O horário vale para todos os dias do período e muda os cartões, o funil e as conversas da "
+                "tabela Comparar os fluxos; a triagem, o tempo médio e os problemas não separam por hora e seguem o dia todo (o quadro avisa). "
+                "As horas são de Brasília. O endereço da página guarda o período, o horário e o dia: o link copiado abre a tela igual."
+            ),
+            de_onde="Só recorta as mesmas leituras: os logs guardam 30 dias.",
+            por_dentro=(
+                "componentes/intervalo (ID_DO_PERIODO 'fluxos-periodo', registrar com com_ligados=False) e componentes/regua "
+                "(ID_DAS_HORAS 'fluxos-horas'); abas_dos_fluxos.topo(..., periodo_e_horas=). As contas por hora passam por "
+                "conversas.so_nas_horas (_nas_horas). Endereço: ?periodo=, ?de=&ate=, ?mes=, ?dia= e ?horas=14-16."
+            ),
+        ),
+        Quadro(
             nome="Filtro dos gráficos",
-            mostra="Uma faixa no topo com o que você escolheu clicando na tela: um fluxo ou uma etapa do funil.",
+            mostra=(
+                "Uma faixa no topo com o período e o que você escolheu: o período (quando não é o de 30 dias), o horário, o dia, um fluxo "
+                "ou uma etapa do funil. À direita, os botões 'Mapa dia × hora' e 'Copiar link'."
+            ),
             como_ler=(
                 "Sem escolha, ela só lembra que dá para clicar num fluxo ou numa etapa. "
-                "Com escolha, aparece uma etiqueta com um x, que tira aquela escolha, e o botão Limpar, que tira tudo. "
-                "Clicar de novo no mesmo cartão, linha ou etapa também tira."
+                "Com escolha, aparece uma etiqueta com um x, que tira aquela escolha, e o botão Limpar, que tira tudo e volta aos 30 dias, o dia todo. "
+                "Clicar de novo no mesmo cartão, linha ou etapa também tira. 'Copiar link' copia o endereço, que guarda os filtros."
             ),
-            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (flx-escolha).",
+            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (flx-escolha), e o período e o horário no endereço.",
             por_dentro=(
-                "Escolha(fluxo, etapa) e proxima() em pages/fluxos.py: o mesmo ponto de novo tira; trocar de fluxo tira a etapa; "
-                "'tirar' com 'tudo' limpa. O callback escolher ignora o disparo de um botão que acabou de ser redesenhado (n_clicks 0)."
+                "Escolha(fluxo, etapa, mapa) e proxima() em pages/fluxos.py: o mesmo ponto de novo tira; trocar de fluxo tira a etapa; "
+                "'tirar' com 'tudo' limpa, mas mantém o mapa aberto. 'periodo', 'horas' e 'dia' voltam ao padrão no callback escolher, "
+                "que ignora o disparo de um botão que acabou de ser redesenhado (n_clicks 0)."
+            ),
+        ),
+        Quadro(
+            nome="Quando as conversas começam (mapa dia × hora)",
+            mostra=(
+                "Abre pelo botão 'Mapa dia × hora' e fica fechado até lá. Uma grade com os dias do período nas linhas (com o dia da semana) "
+                "e as 24 horas nas colunas; cada quadrado tem a cor das conversas que começaram naquele dia e naquela hora."
+            ),
+            como_ler=(
+                "Quanto mais escuro, mais conversas. O número aparece ao passar o mouse. Serve para ver padrões, como 'toda segunda de manhã'. "
+                "Clique num quadrado para ver a tela toda só naquele dia e naquela hora: o dia vai para o filtro de dia e a hora para a régua. "
+                "Clique de novo no mesmo quadrado para tirar os dois. Com um fluxo escolhido, o mapa é só dele. Ele não muda com o dia nem "
+                "com o horário: mostra sempre o período inteiro, com o recorte marcado."
+            ),
+            de_onde="Da mesma leitura hora a hora dos logs da Maria no CloudWatch, pela hora de Brasília em que cada conversa começou.",
+            por_dentro=(
+                "_quadro_do_mapa(): Counter por (dia, hora) sobre maria_por_hora.fluxos, nos dias_do_periodo; cinco tons (_tom, as classes "
+                "porapp-escala da Por aplicação). O clique (o='celula', v='AAAA-MM-DD:H') passa por no_mapa() e grava o filtro de dia e a régua."
             ),
         ),
         Quadro(
@@ -158,8 +200,26 @@ FLUXOS = Tela(
             titulo="Trocar o ambiente ou o período",
             passos=(
                 "No topo, em Ambiente, escolha Produção ou Release.",
-                "Em Período, escolha Hoje, 7, 15 ou 30 dias, ou um mês no calendário.",
+                "Clique no botão do período e escolha um atalho (Hoje, Ontem, 7, 15 ou 30 dias, Este mês, Mês passado), ou clique no primeiro e no último dia no calendário.",
                 "A tela inteira se refaz. Os registros guardam só 30 dias, então dias mais antigos ficam de fora.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver só um horário (por exemplo, das 14h às 16h)",
+            passos=(
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela.",
+                "Os cartões, o funil e a tabela passam a contar só essa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece no Filtro dos gráficos.",
+                "Para voltar, clique no x do horário, em Limpar, ou em 'Dia todo' na régua.",
+            ),
+        ),
+        Tarefa(
+            titulo="Achar o dia e a hora em que as conversas se concentram",
+            passos=(
+                "No Filtro dos gráficos, clique em 'Mapa dia × hora'.",
+                "Olhe os quadrados mais escuros; passe o mouse para ver o número.",
+                "Clique num quadrado para ver a tela toda só naquele dia e hora; clique de novo para tirar.",
+                "Para fechar o mapa, clique de novo no botão 'Mapa dia × hora'.",
             ),
         ),
         Tarefa(
@@ -204,6 +264,13 @@ FLUXOS = Tela(
             resposta=(
                 "A triagem conta rodadas, não conversas: a mesma conversa pode precisar de outra pergunta antes de achar o caminho. "
                 "E só entra quem escreveu o pedido com as próprias palavras."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que a triagem e os problemas não mudam quando escolho um horário?",
+            resposta=(
+                "Porque essas leituras são contadas por dia, sem a hora. Com um horário escolhido, esses quadros avisam que seguem o dia todo. "
+                "Os cartões, o funil e as conversas da tabela, sim, contam só o horário."
             ),
         ),
         Pergunta(
@@ -274,16 +341,41 @@ HISTORICO = Tela(
     quando_usar=("Quando quiser saber a tendência do atendimento, explicar por que um dia foi ruim, ou comparar uma semana com a outra."),
     quadros=(
         Quadro(
+            nome="AMBIENTE e PERÍODO E HORÁRIO",
+            mostra=(
+                "No canto direito do topo: o ambiente (Produção ou Release) e dois botões, os mesmos da aba Resumo dos fluxos. O do período "
+                "('30 dias · 12/11 a 11/12') abre o calendário de dois meses, com os atalhos Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês "
+                "passado; clique no primeiro dia e depois no último. O do horário ('Dia todo') abre a régua de horas: clique numa hora, "
+                "arraste por várias, ou use Madrugada, Manhã, Tarde e Noite. A tela abre em 30 dias, o dia todo."
+            ),
+            como_ler=(
+                "O período muda a tela toda. O horário vale para todos os dias do período e muda todos os números: cada conversa conta na "
+                "hora em que começou. Só a faixa do Verde recusando a credencial segue o dia todo, porque marca dias (a nota das barras avisa). "
+                "As horas são de Brasília. O endereço da página guarda o período e o horário: o link copiado abre a tela igual."
+            ),
+            de_onde="Só recorta a mesma leitura: os logs guardam 30 dias. Um período que começa antes disso ganha um aviso e conta só os dias guardados.",
+            por_dentro=(
+                "componentes/intervalo (ID_DO_PERIODO 'historico-periodo', registrar com com_ligados=False, PADRAO 30 dias) e componentes/regua "
+                "(ID_DAS_HORAS 'historico-horas'); abas_dos_fluxos.topo(..., periodo_e_horas=). Leituras.nas_horas passa por conversas.so_nas_horas; "
+                "o incidente usa Leituras.valor, o dia todo. Endereço: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."
+            ),
+        ),
+        Quadro(
             nome="Filtro dos gráficos",
-            mostra="Uma faixa no topo com o que você escolheu clicando: um dia, uma semana ou um fluxo.",
+            mostra=(
+                "Uma faixa no topo com o período e o que você escolheu: o período (quando não é o de 30 dias), o horário, e o que você "
+                "clicou na tela: um dia, uma semana ou um fluxo. À direita, o botão 'Copiar link'."
+            ),
             como_ler=(
                 "Dia e semana não valem juntos: escolher um tira o outro. O fluxo vale junto com eles. "
-                "O x de cada etiqueta tira aquela escolha, e Limpar tira tudo."
+                "O x de cada etiqueta tira aquela escolha, e Limpar tira tudo e volta aos 30 dias, o dia todo. "
+                "'Copiar link' copia o endereço, que guarda o período e o horário."
             ),
-            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (hist-escolha).",
+            de_onde="Não lê nada da AWS: a escolha fica guardada no navegador, num dcc.Store (hist-escolha), e o período e o horário no endereço.",
             por_dentro=(
                 "Escolha(dia, semana, fluxo) e proxima() em pages/historico.py. A semana é guardada como 'primeiro:último' em ISO, "
-                "que continua certa se o período mudar; um dia ou semana fora do período deixa de valer."
+                "que continua certa se o período mudar; um dia ou semana fora do período deixa de valer. 'periodo' e 'horas' voltam ao "
+                "padrão no callback escolher, que ignora o disparo de um botão que acabou de ser redesenhado (n_clicks 0)."
             ),
         ),
         Quadro(
@@ -393,7 +485,17 @@ HISTORICO = Tela(
             titulo="Trocar o ambiente ou o período",
             passos=(
                 "No topo, em Ambiente, escolha Produção ou Release.",
-                "Em Período, escolha Hoje, 7, 15 ou 30 dias, ou um mês no calendário.",
+                "Clique no botão do período e escolha um atalho (Hoje, Ontem, 7, 15 ou 30 dias, Este mês, Mês passado), ou clique no primeiro e no último dia no calendário.",
+                "A tela inteira se refaz, e 'Período' aparece no Filtro dos gráficos. Para voltar aos 30 dias, clique no x dele ou em Limpar.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver só um horário (por exemplo, das 14h às 16h)",
+            passos=(
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela.",
+                "Os cartões, as barras, a linha, os fluxos e as semanas passam a contar só as conversas que começaram nessa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece no Filtro dos gráficos.",
+                "Para voltar, clique no x do horário, em Limpar, ou em 'Dia todo' na régua.",
             ),
         ),
     ),
@@ -429,7 +531,17 @@ HISTORICO = Tela(
         ),
         Pergunta(
             pergunta="Por que não consigo ver antes de 30 dias?",
-            resposta=("Os registros da Maria guardam só 30 dias. Um período fora disso aparece com o aviso de que fica fora dos dias que os logs guardam."),
+            resposta=(
+                "Os registros da Maria guardam só 30 dias. Um período que começa antes ganha o aviso de que passa dos 30 dias e conta só os "
+                "dias guardados; um período todo fora disso aparece com o aviso de que fica fora dos dias que os logs guardam."
+            ),
+        ),
+        Pergunta(
+            pergunta="Por que a faixa do Verde não muda quando escolho um horário?",
+            resposta=(
+                "Porque ela marca dias: os dias seguidos em que o Verde recusou mais de 10% das consultas, contando o dia todo. "
+                "Os números das conversas, sim, contam só o horário escolhido."
+            ),
         ),
     ),
     termos=(
@@ -454,17 +566,20 @@ HISTORICO = Tela(
     ),
     cuidados=(
         "Esta aba não abre já filtrada num dia vindo de outra tela; escolha o dia clicando nas barras.",
-        "A faixa do Verde mostra só a maior sequência de dias seguidos de recusa dentro do período.",
+        "A faixa do Verde mostra só a maior sequência de dias seguidos de recusa dentro do período, e segue o dia todo mesmo com um horário escolhido.",
         "O dia de hoje vai só até a hora da leitura, escrita embaixo do gráfico das barras.",
         "As abas Onde param, Triagem e Problemas aparecem como em breve, sem link.",
-        "Os registros guardam só 30 dias: um período mais antigo fica sem dados.",
+        "Os registros guardam só 30 dias: um período mais antigo fica sem dados, e um que começa antes ganha um aviso.",
+        "O período e o horário vão no endereço da página, mas trocar de aba pelo link das abas abre a outra tela no padrão dela.",
         "Nada aqui identifica uma conversa ou uma pessoa: são só contagens.",
     ),
     codigo=(
         "pages/historico.py (register_page em abas_dos_fluxos.HISTORICO, /fluxos/historico). Uma leitura só: fonte.maria_por_hora do ambiente "
         "(cache de 15 min), recortada em recortar() pelo período, o dia ou a semana e o fluxo; contas e incidente do Verde em componentes/conversas.py "
         "(dias_do_verde_recusando, maior_sequencia). Gráficos são SVG ou HTML montados no servidor, com botões por dia para a dica e o clique. "
-        "Não usa filtro_de_dia: o layout ignora ?dia=."
+        "O filtro_de_dia só entra pelo armazém vazio da tela 'historico', que o calendário (componentes/intervalo) lê e grava; o dia "
+        "escolhido fica no hist-escolha, e o layout ignora ?dia=. O layout lê ?periodo=, ?de=&ate=, ?mes= e ?horas=. O callback atualizar "
+        "roda a cada volta do relógio (1 min) e a cada troca de ambiente, período, horário ou escolha, e redesenha a régua."
     ),
     apelidos=("Histórico", "Aba Histórico"),
 )
@@ -489,16 +604,57 @@ SISTEMA = Tela(
     ),
     quadros=(
         Quadro(
-            nome="Filtro dos gráficos",
-            mostra="Uma faixa no topo com o pedaço dos gráficos que você escolheu clicando: cinco minutos, uma hora ou um dia.",
+            nome="AMBIENTE e PERÍODO E HORÁRIO",
+            mostra=(
+                "No canto direito do topo: o ambiente (Produção ou Release) e dois botões. O do período ('Hoje · 11/12') abre o calendário de "
+                "dois meses, com os atalhos Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado. O do horário ('Dia todo') abre a régua de "
+                "horas, com a barra dos pedidos de cada hora. A tela abre em hoje, o dia todo. Desde 11/12 eles ficam no lugar de 1 h, 24 h, 7 e 14 dias."
+            ),
             como_ler=(
-                "A escolha muda só os cartões da aba Visão geral; a saúde de cada parte e a linha do tempo continuam sendo de agora. "
-                "Clique de novo no mesmo pedaço, no x ou em Limpar para tirar. Trocar o período também tira a escolha."
+                "O tamanho do pedaço dos gráficos segue a escolha: um dia com até 3 horas na régua, de 5 em 5 minutos (para olhar a última hora, "
+                "escolha Hoje e a hora de agora na régua); um ou dois dias, hora a hora; três dias ou mais, dia a dia. Com vários dias, a régua "
+                "deixa só as horas dela em cada dia. As horas são de Brasília. O endereço guarda o período e o horário: o link copiado abre a tela igual."
+            ),
+            de_onde="O período só muda o trecho lido do CloudWatch e dos logs; os logs guardam 30 dias, e o que for mais antigo fica de fora.",
+            por_dentro=(
+                "janela_de() em pages/sistema.py monta a janela de dias ('2026-12-05/2026-12-11@14-16'); fontes.dias_da_janela, limites_da_janela, "
+                "passo_da_janela e faixa_a_filtrar (HORAS_DE_CINCO_MINUTOS = 3). Com vários dias e a régua, infra e serviços filtram os pontos pela "
+                "hora, e as consultas do Logs Insights ganham filtro_da_faixa_no_logs (conferido na AWS em 11/12: as quatro faixas de 6 horas "
+                "somam o dia todo). Componentes intervalo e regua ('sistema-horas')."
+            ),
+        ),
+        Quadro(
+            nome="Filtro dos gráficos",
+            mostra=(
+                "Uma faixa no topo com o período (o padrão, Hoje, sem x), o período e o horário escolhidos e o pedaço dos gráficos que você "
+                "escolheu clicando, cada um com x. À direita, 'Marcos no tempo' e 'Copiar link'."
+            ),
+            como_ler=(
+                "O pedaço muda só os cartões da aba Visão geral; a saúde de cada parte e a linha do tempo continuam sendo de agora. "
+                "Clique de novo no mesmo pedaço, no x ou em Limpar para tirar; Limpar também volta a hoje, o dia todo. Trocar o período tira o pedaço."
             ),
             de_onde="Não lê nada da AWS: a escolha fica no navegador (dcc.Store sistema-escolha), presa ao período em que foi feita.",
             por_dentro=(
-                "escolhido() e proxima() em pages/sistema.py: guarda a janela e o início do pedaço em ISO; se a janela muda ou o pedaço some do gráfico, "
-                "a escolha deixa de valer. O nome da etiqueta é 'Hora 13h', '10:25' ou 'Dia 02/12'."
+                "escolhido() e proxima() em pages/sistema.py: guarda a janela, o início do pedaço em ISO e os marcos; se a janela muda ou o pedaço "
+                "some do gráfico, o pedaço deixa de valer. O nome da etiqueta é 'Hora 13h', '10:25' ou 'Dia 02/12'."
+            ),
+        ),
+        Quadro(
+            nome="Marcos no tempo",
+            mostra=(
+                "Desligados até o botão 'Marcos no tempo'. Ligados, os gráficos de pedidos e de CPU ganham uma linha tracejada numerada em cada "
+                "acontecimento do período: publicação na produção, renovação da credencial, container novo, alarme disparado e começo e fim do 401 "
+                "do Verde. Embaixo do gráfico, a lista com o número, o dia e a hora e o que aconteceu."
+            ),
+            como_ler=(
+                "Serve para ligar uma mudança no gráfico a um acontecimento, como 'o tempo de resposta subiu logo depois da publicação'. "
+                "A cor da linha é a mesma da linha do tempo: vermelho é 401 do Verde ou alarme; verde, publicação, container novo ou 401 que acabou; "
+                "amarelo escuro, renovação. Só entram os que caem num pedaço do gráfico; com a régua, os de fora das horas ficam de fora."
+            ),
+            de_onde="As mesmas leituras da linha do tempo (GitHub, GitHub Actions, renovador, logs do ECS e do Verde) e os alarmes do CloudWatch.",
+            por_dentro=(
+                "marcos_no_grafico(): posição = início do pedaço mais a parte do passo já passada; até 12, na ordem do tempo. _linhas_dos_marcos no "
+                "SVG e _lista_dos_marcos embaixo. Os alarmes só são lidos na aba Visão geral (PRECISA)."
             ),
         ),
         Quadro(
@@ -513,7 +669,7 @@ SISTEMA = Tela(
             ),
             de_onde=(
                 "Das medições da AWS no CloudWatch (CloudFront, balanceador, ECS, RDS, Bedrock e Lambda) e dos logs da Maria, "
-                "no período: de 5 em 5 minutos na última hora, hora a hora em 24 horas e por dia em 7 ou 14 dias e no mês."
+                "no período: de 5 em 5 minutos num dia com até 3 horas na régua, hora a hora em um ou dois dias e por dia em três dias ou mais."
             ),
             por_dentro=(
                 "aba_geral(); leituras infra (infra_da_janela), agora (infra_por_hora, 24 h) e alarmes, mais as da linha do tempo "
@@ -571,7 +727,7 @@ SISTEMA = Tela(
             nome="Pedidos por hora e o tempo das respostas mais lentas",
             mostra=(
                 "Barras verdes com os pedidos de cada pedaço e uma linha dourada com o tempo das 1% respostas mais lentas, "
-                "com um tracejado vermelho no limite de 30 s. Na última hora o título diz de 5 em 5 minutos; em 7 ou 14 dias e no mês, por dia."
+                "com um tracejado vermelho no limite de 30 s. De 5 em 5 minutos, o título diz isso; em três dias ou mais, por dia."
             ),
             como_ler=(
                 "Barras altas são movimento, não problema. A linha dourada chegando perto do tracejado de 30 s pede atenção: a resposta pode ser cortada. "
@@ -647,7 +803,7 @@ SISTEMA = Tela(
             ),
             por_dentro=(
                 "aba_servidores(); a tabela mostra os três serviços, seja qual for o ambiente (a produção da Virgínia aparece como 'Produção'); "
-                "o gráfico é o do ambiente escolhido e não é clicável. Pontos de 5 min na janela de 1 h, de 1 hora nas outras."
+                "o gráfico é o do ambiente escolhido e não é clicável. Pontos de 5 min num dia com até 3 horas na régua, de 1 hora nas outras."
             ),
         ),
         Quadro(
@@ -787,10 +943,27 @@ SISTEMA = Tela(
         Tarefa(
             titulo="Investigar um momento lento",
             passos=(
-                "No topo, escolha o período: 1 h, 24 h, 7 dias, 14 dias ou um mês no calendário.",
+                "No topo, escolha o dia no calendário e, se quiser, só algumas horas na régua (até 3 horas num dia mostra de 5 em 5 minutos).",
                 "No gráfico dos pedidos, passe o mouse nos pedaços e procure a linha dourada perto do tracejado de 30 s.",
                 "Clique no pedaço: os cartões de CPU, memória e pedidos passam a ser só dele.",
                 "Clique de novo no mesmo pedaço, no x ou em Limpar para voltar.",
+            ),
+        ),
+        Tarefa(
+            titulo="Ver se uma mudança piorou a Maria",
+            passos=(
+                "Escolha o período em volta da mudança, por exemplo 7 dias.",
+                "No Filtro dos gráficos, clique em 'Marcos no tempo'.",
+                "Procure a linha numerada da publicação ou da renovação e compare o gráfico antes e depois dela.",
+                "Clique de novo em 'Marcos no tempo' para tirar as linhas.",
+            ),
+        ),
+        Tarefa(
+            titulo="Olhar a última hora de perto",
+            passos=(
+                "No botão do período, escolha Hoje.",
+                "No botão do horário, clique na hora de agora (ou arraste por até 3 horas).",
+                "Os gráficos passam a ser de 5 em 5 minutos.",
             ),
         ),
         Tarefa(
@@ -895,7 +1068,8 @@ SISTEMA = Tela(
         "O que aparece em cinza ([n], [data e hora], [imagem], falta a permissão) o Visor ainda não lê: a versão no ar, a troca do segredo, "
         "o disco e as cópias do banco, a falta de memória dos containers, as cotas, a segurança da conta, a demora do Verde, da IA e do email, e a Tykhe.",
         "A Visão geral, a Saúde de cada parte e os serviços de fora são do serviço de São Paulo do ambiente escolhido; a produção da Virgínia aparece só nas abas Ambientes e Servidores.",
-        "Os minutos fora do ar só existem para os últimos 15 dias; num mês mais antigo, o selo fica em cinza.",
+        "Os minutos fora do ar só existem para os últimos 15 dias; num período mais antigo, o selo fica em cinza.",
+        "A tela abre em hoje, desde 0h; antes de 11/12 abria nas últimas 24 horas.",
         "A aba Banco mostra sempre a última hora. As abas Implantações e a Linha do tempo não seguem o período nem o ambiente.",
         "A escolha de um pedaço do gráfico só vale na aba Visão geral.",
         "A aba Segurança fala em alertas de cada repositório, mas hoje conta só os alertas do código da Maria.",
@@ -907,7 +1081,8 @@ SISTEMA = Tela(
         "(PARTES_DA_INFRA, estado_da_parte, LIMITE_DA_CPU 80, LIMITE_DO_CORTE_S 30). ler() busca em paralelo (dados/telas.ler_ja) só as leituras "
         "da aba (PRECISA) mais as da linha do tempo: infra_da_janela, infra_por_hora, alarmes, servicos_no_ar, credencial (produção e release), "
         "chamadas_ao_verde, mudancas_nas_aplicacoes, renovacoes, incidentes_de_credencial, grupos_de_log e alertas_de_codigo. Janelas em "
-        "dados/fontes.py (JANELAS_DO_SISTEMA, limites_da_janela); validades em dados/consultas.py (5 min; a janela de um mês fecha e fica guardada). "
+        "dados/fontes.py (janela_de_dias, dias_da_janela, limites_da_janela, faixa_a_filtrar); validades em dados/consultas.py (5 min; a janela "
+        "de dias que já passaram fecha e fica guardada). "
         "Gráficos em SVG montados no servidor, com zonas HTML para a dica e o clique."
     ),
     apelidos=("Infra", "Infraestrutura", "tela Infra"),
@@ -1013,11 +1188,11 @@ TERMOS: dict[str, Termo] = {
     "periodo": Termo(
         nome="Período",
         simples="O intervalo de tempo que a tela mostra, escolhido no topo.",
-        tecnico="painel/periodo.py: Hoje, 7, 15 e 30 dias e mês. No Sistema: 1 h, 24 h, 7 e 14 dias e mês (fontes.JANELAS_DO_SISTEMA).",
+        tecnico="painel/periodo.py e componentes/intervalo.py: o calendário de dois meses, com Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado. No Sistema, vira a janela de dias de fontes.janela_de_dias.",
     ),
     "pedaco_do_grafico": Termo(
         nome="Pedaço do gráfico",
-        simples="Cada parte dos gráficos do Sistema: 5 minutos na última hora, uma hora em 24 horas e um dia em 7 ou 14 dias ou no mês.",
+        simples="Cada parte dos gráficos do Sistema: 5 minutos num dia com até 3 horas na régua, uma hora em um ou dois dias, e um dia em três dias ou mais.",
         tecnico="Pedaco em pages/sistema.py; pedacos() junta as horas por dia nas janelas de dias.",
     ),
     "filtro_de_dia": Termo(

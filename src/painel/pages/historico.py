@@ -10,6 +10,11 @@ a credencial são achados nos dados, como na Resultados (a maior sequência de d
 O que se clica, só nesta tela (`Escolha`): um dia (nas barras ou na linha), uma semana (na
 tabela) e um fluxo. Dia e semana não valem juntos. Clicar de novo no mesmo ponto, ou no x do
 filtro, tira a escolha. Passar o mouse num dia mostra os números dele, sem ida ao servidor.
+
+O período (calendário de dois meses) e o horário (régua de horas) ficam no topo, como na aba
+Resumo dos fluxos (11/12); o endereço guarda ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16. A régua
+recorta todos os números da tela (cada conversa conta na hora em que começou); a faixa do Verde
+olha o dia todo, porque marca dias.
 """
 
 from __future__ import annotations
@@ -25,19 +30,25 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import periodo
-from painel.componentes import abas_dos_fluxos, conversas
+from painel.componentes import abas_dos_fluxos, conversas, filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, lista_de_fontes, quadro_do_canvas, texto_de_falha
-from painel.componentes.cabecalho import registrar_calendario
+from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
+from painel.dados.fontes import DIAS_DO_REGISTRO
 from painel.dados.modelo import FUSO, NOME_DO_AMBIENTE, NOME_DO_FLUXO, Ambiente, Estado, Leitura, MariaPorHora
 from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path=abas_dos_fluxos.HISTORICO, name="Histórico dos fluxos", order=2, title="Histórico dos fluxos · Visor Maria")
 
+TELA = "historico"
 ID_DO_AMBIENTE = "historico-ambiente"
 ID_DO_PERIODO = "historico-periodo"
-registrar_calendario(ID_DO_PERIODO)
+PADRAO = periodo.Escolha.TRINTA_DIAS
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+# A régua de horas (11/12), a mesma da aba Resumo dos fluxos.
+ID_DAS_HORAS = "historico-horas"
+regua.registrar(ID_DAS_HORAS)
 CLIQUE = "historico-clique"
 PERGUNTA = "Onde as conversas travam e onde o atendimento funciona melhor"
 
@@ -72,7 +83,8 @@ class Escolha(NamedTuple):
 
 
 def proxima(atual: Escolha, gatilho: Any) -> Escolha:
-    """A escolha depois de um clique. O mesmo ponto de novo tira o filtro; dia e semana se excluem."""
+    """A escolha depois de um clique. O mesmo ponto de novo tira o filtro; dia e semana se excluem.
+    Tirar o período ou o horário não mexe na escolha: eles voltam ao padrão no callback escolher."""
     if not isinstance(gatilho, dict):
         return atual
     o, v = gatilho.get("o"), str(gatilho.get("v", ""))
@@ -83,6 +95,8 @@ def proxima(atual: Escolha, gatilho: Any) -> Escolha:
     if o == "fluxo":
         return atual._replace(fluxo=None if atual.fluxo == v else v)
     if o == "tirar":
+        if v in ("periodo", "horas"):
+            return atual
         return atual._replace(**{v: None}) if v in Escolha._fields else Escolha()
     return atual
 
@@ -95,6 +109,8 @@ class Leituras(NamedTuple):
     ambiente: Ambiente
     periodo: periodo.Periodo
     horas: Leitura[MariaPorHora]
+    # A faixa da régua de horas; None é o dia todo.
+    horas_do_dia: tuple[int, int] | None = None
 
     def todas(self) -> list[Leitura[Any]]:
         return [self.horas]
@@ -106,16 +122,27 @@ class Leituras(NamedTuple):
         return [d for d in self.periodo.dias if d in guardados]
 
     @property
+    def passa_dos_logs(self) -> bool:
+        """O período começa antes dos dias que os logs guardam."""
+        return (self.agora.astimezone(FUSO).date() - self.periodo.primeiro_dia).days >= DIAS_DO_REGISTRO
+
+    @property
     def valor(self) -> MariaPorHora:
+        """A leitura hora a hora inteira, o dia todo."""
         h = self.horas
         return h.valor if h.estado is Estado.OK and h.valor is not None else MariaPorHora((), (), ())
 
+    @property
+    def nas_horas(self) -> MariaPorHora:
+        """A leitura só na faixa da régua: as conversas que começaram nessas horas."""
+        return conversas.so_nas_horas(self.valor, self.horas_do_dia)
 
-def ler(ambiente: str | None, escolha: str | None, data: str | None, mes: str | None) -> Leituras:
+
+def ler(ambiente: str | None, escolha: str | None, data: str | None, mes: str | None, horas_do_dia: tuple[int, int] | None = None) -> Leituras:
     agora = datetime.now(FUSO)
     qual = Ambiente(ambiente) if ambiente in {a.value for a in Ambiente} else Ambiente.PRODUCAO
     horas = ler_ja(partial(obter_fonte().maria_por_hora, qual)).result()
-    return Leituras(agora, qual, periodo.montar(escolha or periodo.Escolha.TRINTA_DIAS, data, agora, mes), horas)
+    return Leituras(agora, qual, periodo.montar(escolha or PADRAO, data, agora, mes), horas, horas_do_dia)
 
 
 # ── As contas ────────────────────────────────────────────────────────────────
@@ -169,10 +196,10 @@ def recortar(dados: Leituras, escolha: Escolha) -> Recorte:
     dias = dados.dias
     dia = next((d for d in dias if d.isoformat() == escolha.dia), None)
     semana = None if dia else next((s for s in semanas(dias) if _chave(s) == escolha.semana), None)
-    valor = dados.valor
-    incidente = [d for d in conversas.maior_sequencia(conversas.dias_do_verde_recusando(valor)) if d in set(dias)]
+    # A faixa do Verde marca dias: olha o dia todo, mesmo com um horário escolhido.
+    incidente = [d for d in conversas.maior_sequencia(conversas.dias_do_verde_recusando(dados.valor)) if d in set(dias)]
     trecho = [dia] if dia else semana or dias
-    return Recorte(dias, trecho, dia, semana, escolha.fluxo, conversas.por_dia(valor, escolha.fluxo), incidente)
+    return Recorte(dias, trecho, dia, semana, escolha.fluxo, conversas.por_dia(dados.nas_horas, escolha.fluxo), incidente)
 
 
 def faixa(dias: list[date]) -> str:
@@ -222,8 +249,13 @@ def _pc(n: int, total: int) -> str:
 # ── O filtro dos gráficos ────────────────────────────────────────────────────
 
 
-def _filtro(r: Recorte) -> html.Section:
+def _filtro(dados: Leituras, r: Recorte) -> html.Section:
     tirar: list[tuple[str, str, str]] = []
+    no_padrao = dados.periodo.escolha is PADRAO
+    if not no_padrao:
+        tirar.append(("periodo", f"Período {periodo.curto(dados.periodo)}", "Tirar o filtro do período"))
+    if dados.horas_do_dia is not None:
+        tirar.append(("horas", f"Horário {regua.rotulo(dados.horas_do_dia)}", "Tirar o filtro do horário"))
     if r.dia:
         tirar.append(("dia", f"Dia {r.dia:%d/%m}", "Tirar o filtro do dia"))
     if r.semana:
@@ -244,10 +276,24 @@ def _filtro(r: Recorte) -> html.Section:
         chips.append(html.Button("Limpar", id={"tipo": CLIQUE, "o": "tirar", "v": "tudo", "k": ""}, n_clicks=0, className="flx-limpar"))
     dica = "Clique de novo no mesmo ponto, ou no x, para tirar." if tirar else "Clique num dia, numa semana ou num fluxo para filtrar a tela toda."
     return html.Section(
-        [html.Span("FILTRO DOS GRÁFICOS", className="flx-filtro-rotulo"), *chips, html.Span(dica, className="flx-filtro-dica")],
+        [
+            html.Span("FILTRO DOS GRÁFICOS", className="flx-filtro-rotulo"),
+            html.Strong(periodo.curto(dados.periodo), className="flx-filtro-periodo") if no_padrao else None,
+            *chips,
+            html.Span(dica, className="flx-filtro-dica"),
+            html.Span(intervalo.botao_copiar(ID_DO_PERIODO), className="result-filtros-acoes"),
+        ],
         className="flx-filtro",
         **aria(label="Filtro dos gráficos"),
     )
+
+
+def _aviso_dos_logs(dados: Leituras) -> html.P | None:
+    """Quando o período começa antes dos dias que os logs guardam (e algum dia ainda está neles:
+    sem nenhum, os quadros já dizem que o período fica fora)."""
+    if not dados.passa_dos_logs or not dados.dias:
+        return None
+    return html.P(f"O período passa dos {DIAS_DO_REGISTRO} dias que os logs guardam: os números cobrem só esses dias.", className="texto-aviso")
 
 
 # ── Os cartões ───────────────────────────────────────────────────────────────
@@ -417,7 +463,8 @@ def _barras(dados: Leituras, r: Recorte) -> html.Div:
 def _quadro_por_dia(dados: Leituras, r: Recorte) -> html.Section:
     lido = dados.horas.lido_em.astimezone(FUSO)
     fluxo = f"{abas_dos_fluxos.nome_curto(r.fluxo)} · " if r.fluxo else ""
-    sub = f"{NOME_DO_AMBIENTE[dados.ambiente]} · {fluxo}{faixa(r.dias)} · logs do CloudWatch, lidos às {lido:%H:%M}"
+    horario = f", {escrever_faixa(dados.horas_do_dia)}" if dados.horas_do_dia is not None else ""
+    sub = f"{NOME_DO_AMBIENTE[dados.ambiente]} · {fluxo}{faixa(r.dias)}{horario} · logs do CloudWatch, lidos às {lido:%H:%M}"
     titulo = "Conversas por dia, e como terminaram"
     if dados.horas.estado is Estado.INDISPONIVEL:
         return quadro_do_canvas(titulo, sub, _legenda(), texto_de_falha(dados.horas), [dados.horas], dados.agora, "flx-quadro hist-quadro hist-por-dia")
@@ -426,9 +473,11 @@ def _quadro_por_dia(dados: Leituras, r: Recorte) -> html.Section:
         return quadro_do_canvas(titulo, sub, _legenda(), vazio, [dados.horas], dados.agora, "flx-quadro hist-quadro hist-por-dia")
     hoje = dados.agora.date()
     ate = f" {hoje:%d/%m} vai até as {lido:%H:%M}." if r.dias[-1] == hoje else ""
+    verde = " A faixa do Verde olha o dia todo." if r.incidente and dados.horas_do_dia is not None else ""
     nota = html.P(
         "Os dias baixos são fins de semana e feriados. Passe o mouse num dia para ver os números; clique para ver a tela só dele e clique de novo para tirar."
-        + ate,
+        + ate
+        + verde,
         className="hist-nota",
     )
     return quadro_do_canvas(titulo, sub, _legenda(), [_barras(dados, r), nota], [dados.horas], dados.agora, "flx-quadro hist-quadro hist-por-dia")
@@ -559,8 +608,8 @@ def _quadro_por_fluxo(dados: Leituras, r: Recorte) -> html.Section:
     recorte = html.Span(faixa(r.trecho), className="flx-sub")
     if dados.horas.estado is Estado.INDISPONIVEL:
         return quadro_do_canvas("Por fluxo", None, recorte, texto_de_falha(dados.horas), [dados.horas], dados.agora, "flx-quadro hist-quadro hist-fluxos")
-    valor = dados.valor
-    por_fluxo = {f: conversas.por_dia(valor, f) for f in _fluxos(valor)}
+    valor = dados.nas_horas
+    por_fluxo = {f: conversas.por_dia(valor, f) for f in _fluxos(dados.valor)}
     contas = {f: Contas.de(conversas.somar(dias, r.trecho)).total for f, dias in por_fluxo.items()}
     todas = Contas.de(conversas.somar(conversas.por_dia(valor, None), r.trecho)).total
     maior = max(1, *contas.values())
@@ -636,7 +685,8 @@ def _quadro_das_semanas(dados: Leituras, r: Recorte) -> html.Section:
 def corpo(dados: Leituras, escolha: Escolha) -> list[Any]:
     r = recortar(dados, escolha)
     return [
-        _filtro(r),
+        _filtro(dados, r),
+        _aviso_dos_logs(dados),
         _cartoes(dados, r),
         _quadro_por_dia(dados, r),
         html.Div([_quadro_da_linha(dados, r), _quadro_por_fluxo(dados, r)], className="hist-par"),
@@ -644,13 +694,44 @@ def corpo(dados: Leituras, escolha: Escolha) -> list[Any]:
     ]
 
 
-def layout(**_: str) -> html.Div:
-    dados = ler(None, None, None, None)
+def _volume(dados: Leituras, escolha: Escolha) -> list[int]:
+    """As conversas de cada hora no recorte (o dia todo, do fluxo escolhido), para as barras da régua."""
+    return conversas.por_hora_do_dia(dados.valor, escolha.fluxo, recortar(dados, escolha).trecho)
+
+
+def _texto(dados: Leituras) -> str:
+    horario = f" · {escrever_faixa(dados.horas_do_dia)}" if dados.horas_do_dia is not None else ""
+    return f"{periodo.descrever(dados.periodo)}{horario} · {intervalo.FUSO_ESCRITO.lower()}"
+
+
+def layout(
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """O endereço guarda o filtro, como na aba Resumo dos fluxos: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."""
+    agora = datetime.now(FUSO)
+    inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    faixa_ = faixa_de_horas(horas)
+    dados = ler(None, *intervalo.argumentos(inicial, PADRAO), faixa_)
+    filtros = html.Div(
+        [
+            intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
+            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa_), _volume(dados, Escolha())),
+        ],
+        className="filtros-lado",
+    )
     return html.Div(
         [
-            abas_dos_fluxos.topo(["Maria", "Técnica", "Fluxos", "Histórico"], ID_DO_AMBIENTE, ID_DO_PERIODO, dados.agora),
+            abas_dos_fluxos.topo(["Maria", "Técnica", "Fluxos", "Histórico"], ID_DO_AMBIENTE, ID_DO_PERIODO, dados.agora, periodo_e_horas=filtros),
             abas_dos_fluxos.cabecalho(PERGUNTA, "hist-pergunta"),
             abas_dos_fluxos.abas(abas_dos_fluxos.HISTORICO),
+            # O calendário lê e grava o dia escolhido da tela; o Histórico guarda o dia dele no
+            # hist-escolha, e este fica vazio.
+            filtro_de_dia.armazem(TELA, None),
             dcc.Store(id="hist-escolha", data=Escolha().guardar()),
             html.Div(corpo(dados, Escolha()), id="hist-corpo", className="tela-corpo flx-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="hist-fontes"),
@@ -661,38 +742,46 @@ def layout(**_: str) -> html.Div:
 
 @callback(
     Output(f"{ID_DO_PERIODO}-texto", "children"),
-    Output(f"{ID_DO_PERIODO}-caixa-da-data", "hidden"),
-    Output(f"{ID_DO_PERIODO}-caixa-do-mes", "hidden"),
     Output("hist-corpo", "children"),
     Output("hist-fontes", "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
     Input(ID_DO_AMBIENTE, "value"),
-    Input(ID_DO_PERIODO, "value"),
-    Input(f"{ID_DO_PERIODO}-data", "value"),
-    Input(f"{ID_DO_PERIODO}-mes", "value"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
     Input("hist-escolha", "data"),
 )
-def atualizar(_: int | None, ambiente: str | None, escolha: str | None, data: str | None, mes: str | None, da_tela: Any) -> tuple[Any, ...]:
-    dados = ler(ambiente, escolha, data, mes)
+def atualizar(_: int | None, ambiente: str | None, escolhido: Any, horas: Any, da_tela: Any) -> tuple[Any, ...]:
+    faixa_ = faixa_de_horas(horas)
+    dados = ler(ambiente, *intervalo.argumentos(escolhido, PADRAO), faixa_)
+    esta = Escolha.de(da_tela)
     return (
-        periodo.descrever(dados.periodo),
-        escolha != "data",
-        escolha != "mes",
-        corpo(dados, Escolha.de(da_tela)),
+        _texto(dados),
+        corpo(dados, esta),
         lista_de_fontes(dados.todas(), dados.agora),
+        regua.miolo(ID_DAS_HORAS, faixa_, _volume(dados, esta)),
+        regua.rotulo(faixa_),
     )
 
 
 @callback(
     Output("hist-escolha", "data"),
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
     Input({"tipo": CLIQUE, "o": ALL, "v": ALL, "k": ALL}, "n_clicks"),
     State("hist-escolha", "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], guardado: Any) -> Any:
+def escolher(_cliques: list[Any], guardado: Any) -> tuple[Any, Any, Any]:
     gatilho = dash.ctx.triggered_id
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
     # Um botão que acabou de nascer na tela redesenhada também dispara, sem clique.
     if not isinstance(gatilho, dict) or not valor:
         raise PreventUpdate
-    return proxima(Escolha.de(guardado), gatilho).guardar()
+    tirar = gatilho.get("v") if gatilho.get("o") == "tirar" else None
+    return (
+        proxima(Escolha.de(guardado), gatilho).guardar(),
+        intervalo.valor(PADRAO) if tirar in ("periodo", "tudo") else dash.no_update,
+        None if tirar in ("horas", "tudo") else dash.no_update,
+    )

@@ -40,7 +40,7 @@ PASSOS: tuple[tuple[str, list[Any]], ...] = (
     ),
     ("Eventos no padrão", ["Os logs em JSON com os campos mínimos ao lado. Nunca nome, telefone, documento ou texto de conversa: só o que se conta."]),
     ("O que vence", ["Cada credencial, chave e certificado, com o prazo e quem renova. Entra em Credenciais e prazos."]),
-    ("Avisos", ["Quem recebe e por onde: Notificações, email e Telegram, com os mesmos níveis de todas."]),
+    ("Avisos", ["Quem recebe e por onde: email e Telegram, com os mesmos níveis de todas."]),
     ("Telas próprias, se precisar", ["Um módulo novo dentro do Visor, só para o que é dela. As telas comuns já estão prontas."]),
 )
 

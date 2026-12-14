@@ -11,7 +11,7 @@ from dash import Input, Output, clientside_callback, dcc, html
 
 from painel.componentes.blocos import aria, icone
 from painel.dados.modelo import FUSO, NOME_DO_AMBIENTE, Ambiente
-from painel.periodo import ROTULOS, Escolha, opcoes_de_data
+from painel.periodo import ESCOLHAS_DO_FILTRO, ROTULOS, Escolha, opcoes_de_data
 
 TEMAS = (("claro", "Claro", "sol"), ("escuro", "Escuro", "lua"), ("noturno", "Noturno", "noturno"))
 
@@ -215,7 +215,7 @@ def filtro_de_periodo(
     `{id_}-texto` (o período, refeito a cada minuto). `opcoes` troca os períodos de dias por
     outros, como (valor, rótulo): a tela Sistema usa 1 h, 24 h, 7 e 14 dias (Filtros com
     periodo="horas", 03/12)."""
-    escolhas = [e for e in ROTULOS if e is not Escolha.MES and (com_data or e is not Escolha.DATA)]
+    escolhas = [e for e in ESCOLHAS_DO_FILTRO if e is not Escolha.MES and (com_data or e is not Escolha.DATA)]
     lista = list(opcoes) if opcoes is not None else [(e.value, ROTULOS[e]) for e in escolhas]
     return html.Div(
         [

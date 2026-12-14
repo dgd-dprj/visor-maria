@@ -19,7 +19,7 @@ from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
 from painel import conector_ia, login, navegador
-from painel.componentes.menu import EM_BREVE, menu
+from painel.componentes.menu import EM_BREVE, menu, quem_mostrar, topo_da_tela
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.cache import pasta_padrao
 from painel.dados.telas import aquecer
@@ -41,7 +41,7 @@ PAGINA = (
 <head>
 {%metas%}
 <title>{%title%}</title>
-{%favicon%}
+<link rel="icon" type="image/svg+xml" href="/assets/visor-icone.svg">
 {%css%}
 <script>"""
     + navegador.NO_CABECALHO_DA_PAGINA
@@ -153,7 +153,13 @@ app.layout = html.Div(
         html.Div(id="sessao", hidden=True, **DADOS_DA_SESSAO),
         *menu(),
         html.Main(
-            [FAIXA_DE_SIMULADO if fonte_simulada_ligada() else None, FAIXA_SEM_AWS if sem_credencial_da_aws() else None, dash.page_container],
+            [
+                # 14/12: a barra do topo, com o sino e o perfil (componentes/menu.py).
+                topo_da_tela(),
+                FAIXA_DE_SIMULADO if fonte_simulada_ligada() else None,
+                FAIXA_SEM_AWS if sem_credencial_da_aws() else None,
+                dash.page_container,
+            ],
             id="conteudo",
             className="conteudo",
         ),
@@ -175,6 +181,28 @@ def registrar_a_tela(caminho: str | None) -> str | None:
     return caminho
 
 
+@callback(
+    Output("topo-perfil-nome", "children"),
+    Output("topo-perfil-email", "children"),
+    Output("topo-perfil-inicial", "children"),
+    Output("topo-perfil-foto", "children"),
+    Output("menu-app-usuario", "children"),
+    Output("menu-app-usuario", "title"),
+    Input("url", "pathname"),
+)
+def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
+    """O perfil do topo e o menu mostram quem entrou (14/12): o nome e o sobrenome, o e-mail e a foto da conta Google,
+    guardados na sessão pelo login; sem login, que não há conta."""
+    ligado = login.login_ligado()
+    email, nome, foto = (session.get(k) if ligado else None for k in ("email", "nome", "foto"))
+    quem, endereco, circulo, circulo_grande, lateral = quem_mostrar(
+        email if isinstance(email, str) and email else None,
+        nome if isinstance(nome, str) else "",
+        foto if isinstance(foto, str) else "",
+    )
+    return quem, endereco, circulo, circulo_grande, lateral, endereco or lateral
+
+
 clientside_callback(
     navegador.ALTERNAR_MENU,
     Output("menu", "className"),
@@ -184,6 +212,17 @@ clientside_callback(
     Input("menu-fundo", "n_clicks"),
     Input("url", "pathname"),
     State("menu", "className"),
+)
+
+# #92: recolher o menu aos símbolos (o estado vai para <html data-menu>, que o CSS lê).
+clientside_callback(
+    navegador.RECOLHER_MENU,
+    Output("menu-recolher", "aria-expanded"),
+    Output("menu-recolher", "title"),
+    Output("menu-recolher", "aria-label"),
+    Input("menu-recolher", "n_clicks"),
+    Input("menu-fundo", "n_clicks"),
+    Input("url", "pathname"),
 )
 
 clientside_callback(

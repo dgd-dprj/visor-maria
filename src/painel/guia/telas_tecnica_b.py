@@ -149,22 +149,19 @@ CREDENCIAIS = Tela(
                 "Informativo: renovou, com o novo vencimento. Atenção: faltam 6 dias ou menos (deveria ter renovado) ou a "
                 "rotina não rodou há mais de 30 horas. Urgente: 2 dias ou menos. Crítico: vencida, ou o Verde recusou (401 ou 403)."
             ),
-            de_onde=(
-                "Lista fixa no código. As mesmas regras valem na tela Notificações (Alertas). A própria rotina manda email "
-                "e Telegram quando renova ou quando a execução falha."
-            ),
+            de_onde=("Lista fixa no código. A própria rotina manda email e Telegram quando renova ou quando a execução falha."),
             por_dentro=(
                 "NIVEIS em pages/credencial.py, todos com existe=True (nenhum marcado 'ainda não avisa'). As regras repetem "
-                "as de pages/alertas.py desde 03/12; na Maria, scripts/avisar_token_verde.py (#571 email, #577 Telegram)."
+                "as de painel/alertas.py; na Maria, scripts/avisar_token_verde.py (#571 email, #577 Telegram)."
             ),
         ),
         Quadro(
             nome="Por onde avisa",
-            mostra="Os três canais de aviso: Notificações do Visor, Email da equipe e Grupo no Telegram, todos ligados.",
+            mostra="Os canais de aviso: Email da equipe e Grupo no Telegram, os dois ligados.",
             como_ler=("A mensagem leva só o ambiente, o resultado, o novo vencimento e o link da execução. Nunca leva o valor da credencial."),
             de_onde=(
-                "Lista fixa, conferida em 03/12: o email sai da própria rotina, o Telegram vai para o tópico de avisos da equipe "
-                "e as Notificações são a tela Alertas do Visor."
+                "Lista fixa, conferida em 03/12: o email sai da própria rotina, o Telegram vai para o tópico de avisos da equipe. "
+                "Desde 14/12 as Notificações do Visor falam só das novidades do Visor."
             ),
             por_dentro=(
                 "CANAIS é uma tupla fixa; o estado 'ligado' não é lido de fonte nenhuma. Email pelos segredos EMAIL_AVISO_*; "
@@ -1072,8 +1069,8 @@ TERMOS: dict[str, Termo] = {
     # ── Avisos ──
     "alerta": Termo(
         nome="Alerta",
-        simples="Um aviso de que algo precisa de atenção. Aparece em Notificações, por email ou no Telegram.",
-        tecnico="Tela Alertas (pages/alertas.py), aberta pelo item Notificações no topo do menu.",
+        simples="Um aviso de que algo precisa de atenção. Chega por email ou no grupo da equipe no Telegram.",
+        tecnico="Calculado em painel/alertas.py (o conector de IA responde com ele); avisado pelo tópico de avisos da equipe.",
     ),
     "telegram": Termo(
         nome="Telegram",

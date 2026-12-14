@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from dash.development.base_component import Component
 
 import painel.app  # noqa: F401  (registra as telas)
+from painel import periodo
+from painel.componentes import intervalo, regua
 from painel.dados.modelo import FUSO, Ambiente, Estado, IncidenteDeCredencial, Leitura
 from painel.pages import historico_publicacoes as hist
 from painel.pages.historico_publicacoes import Escolha
@@ -73,6 +75,81 @@ def test_o_erro_em_producao_entra_um_por_periodo_e_no_calendario() -> None:
     assert hist.dias_com_erro_no_mes(com_erro, mes) == 2
     calendario = " ".join(_textos(hist._calendario(com_erro, Escolha())))
     assert f"02/{mes:%m}:" in calendario and "erro" in calendario
+
+
+def test_abre_no_mes_corrente_como_antes() -> None:
+    dados = hist.ler()
+    hoje = dados.agora.astimezone(FUSO).date()
+    assert dados.periodo.escolha is periodo.Escolha.MES and dados.periodo.primeiro_dia == hoje.replace(day=1)
+    assert hist.no_padrao(dados.periodo)
+    filtro = " ".join(_textos(hist._filtro(dados.periodo, None)))
+    assert "Período" not in filtro and "Limpar" not in filtro
+
+
+def test_o_link_antigo_com_mes_continua_abrindo_o_mes() -> None:
+    agora = datetime.now(FUSO)
+    anterior = (agora.date().replace(day=1) - timedelta(days=1)).replace(day=1)
+    inicial = intervalo.da_url(agora, hist.PADRAO, mes=f"{anterior:%Y-%m}")
+    dados = hist.ler(inicial)
+    assert dados.periodo.primeiro_dia == anterior and not hist.no_padrao(dados.periodo)
+    assert anterior in dados.por_mes
+    assert all(anterior <= linha.dia < agora.date().replace(day=1) for linha in hist.linhas(dados, Escolha()))
+    filtro = " ".join(_textos(hist._filtro(dados.periodo, None)))
+    assert "Período" in filtro and "Limpar" in filtro
+
+
+def test_o_periodo_de_dois_meses_le_os_dois_e_mostra_os_dois() -> None:
+    agora = datetime.now(FUSO)
+    hoje = agora.date()
+    de = (hoje.replace(day=1) - timedelta(days=1)).replace(day=20)
+    dados = hist.ler(intervalo.intervalo(de, hoje))
+    assert hist.meses_do_periodo(dados.periodo) == [de.replace(day=1), hoje.replace(day=1)]
+    assert all(de <= linha.dia <= hoje for linha in hist.linhas(dados, Escolha()))
+    assert {p.quando.astimezone(FUSO).date().month for p in hist.publicacoes(dados)} <= {de.month, hoje.month}
+    calendario = " ".join(_textos(hist._calendario(dados, Escolha())))
+    assert hist._nome_do_mes(de) in calendario and hist._nome_do_mes(hoje) in calendario
+    assert f"{de - timedelta(days=1):%d/%m}:" not in calendario
+
+
+def test_a_regua_recorta_as_horas_e_conta_publicacoes() -> None:
+    dados = hist.ler()
+    todas = hist.publicacoes(dados)
+    assert todas
+    hora = todas[0].quando.astimezone(FUSO).hour
+    so_a_hora = hist.publicacoes(dados._replace(faixa=(hora, hora + 1)))
+    assert so_a_hora and all(p.quando.astimezone(FUSO).hour == hora for p in so_a_hora)
+    assert sum(hist.por_hora(dados)) == len(todas)
+    # As barras contam o período inteiro, mesmo com a régua ligada.
+    assert hist.por_hora(dados._replace(faixa=(hora, hora + 1))) == hist.por_hora(dados)
+    rotulos = " ".join(_textos(regua.miolo(hist.ID_DAS_HORAS, None, hist.por_hora(dados), hist.NOMES_DA_REGUA)))
+    assert "publicaç" in rotulos and "conversa" not in rotulos
+    filtro = " ".join(_textos(hist._filtro(dados.periodo, (hora, hora + 1))))
+    assert f"Horário {hora}h às {hora + 1}h" in filtro and "Limpar" in filtro
+
+
+def test_o_erro_em_producao_segue_a_regua() -> None:
+    dados = hist.ler()
+    hoje = dados.agora.astimezone(FUSO).date()
+    inicio = datetime.combine(hoje, datetime.min.time(), tzinfo=FUSO).replace(hour=1)
+    fim = inicio.replace(hour=2)
+    incidente = IncidenteDeCredencial(Ambiente.PRODUCAO, inicio, fim, 3, None)
+    com_erro = dados._replace(incidentes=Leitura([incidente], Estado.OK, dados.incidentes.fonte, dados.agora))
+
+    def erros(faixa: tuple[int, int] | None) -> list[hist.Linha]:
+        return [linha for linha in hist.linhas(com_erro._replace(faixa=faixa), Escolha()) if linha.resultado == "erro em produção"]
+
+    assert len(erros(None)) == 1 and len(erros((0, 6))) == 1
+    assert erros((12, 18)) == []
+
+
+def test_avisa_quando_o_periodo_passa_dos_logs() -> None:
+    agora = datetime.now(FUSO)
+    hoje = agora.date()
+    curto = hist.ler(intervalo.valor("7dias"))
+    assert not hist.antes_dos_logs(curto)
+    longo = hist.ler(intervalo.intervalo(hoje - timedelta(days=60), hoje))
+    assert hist.antes_dos_logs(longo)
+    assert "guardam só os últimos" in " ".join(_textos(hist._tabela(longo, Escolha())))
 
 
 def test_o_pe_escreve_de_onde_vem_com_setas() -> None:

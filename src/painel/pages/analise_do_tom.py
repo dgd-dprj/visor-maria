@@ -15,6 +15,10 @@ completa, mexer mais". Por isso a tela junta três coisas, sem gravar nada:
 - **A frase de cada conversa (#89):** na tabela por conversa, o emoticon da emoção principal e a frase da pessoa que mais
   pesou nela. A frase é texto da pessoa: fica só na memória da aba (some ao recarregar), fora do armazém da sessão.
 
+11/12: o período (calendário de dois meses) e o horário (régua de horas) escolhem as conversas do release que entram
+na rodada (até 30, das mais recentes) e as falhas da Maria contadas nos logs; o endereço guarda ?periodo=, ?de=&ate=,
+?mes= e ?horas=. A tabela por conversa mostra o código do caso (o mesmo da tela Conversas) no lugar do chatId.
+
 Só a administração (componentes/administracao.py). Cada rodada fica no log do Visor (`tom_em_lote`,
 `conversa_classificada`, `simulador_de_tom`), com o email e o chatId ou a contagem, sem texto.
 """
@@ -23,15 +27,18 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import dash
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
+from painel import periodo
+from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import data_e_hora_curta, hora_curta, numero
 from painel.componentes.graficos_do_tom import (
     EMOTICON_DA_EMOCAO,
@@ -53,12 +60,16 @@ from painel.dados import roteiro_da_maria as roteiro
 from painel.dados.conversas import (
     EVENTOS_DO_TOM,
     NAO_GRAVADA,
+    ConversaRecente,
     FalhaDaConversa,
     ler_conversa,
-    ler_conversas_recentes,
     ler_eventos_do_tom,
+    ler_historico_de_conversas,
+    no_periodo,
+    por_hora,
 )
-from painel.dados.modelo import FUSO, Estado, Leitura, nome_do_fluxo
+from painel.dados.conversas import codigo as codigo_do_caso
+from painel.dados.modelo import FUSO, Ambiente, Estado, Leitura, nome_do_fluxo
 
 ENDERECO = "/conversas/tom"
 dash.register_page(__name__, path=ENDERECO, name="Análise do tom", order=15, title="Análise do tom · Visor Maria")
@@ -77,6 +88,17 @@ ID_DAS_FRASES = "tom-frases"
 ID_DA_CONVERSA_DE_TESTE, ID_DO_NOVO, ID_DA_CONVERSA_DESENHADA = "tom-maria", "tom-maria-nova", "tom-maria-chat"
 ACAO_DA_MARIA, CAMPO_DA_MARIA = "tom-maria-acao", "tom-maria-campo"
 MAXIMO_DE_RODADAS = 30
+# 11/12: o período e o horário das conversas da rodada e das falhas contadas.
+TELA = "tom"
+ID_DO_PERIODO = "tom-periodo"
+PADRAO = periodo.Escolha.SETE_DIAS
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+ID_DAS_HORAS = "tom-horas"
+regua.registrar(ID_DAS_HORAS)
+TIRAR, ID_DOS_FILTROS, ID_DA_RODADA = "tom-tirar", "tom-filtros", "tom-rodada"
+ID_DO_SUB_DA_RODADA, ID_DO_QUE_A_MARIA_FEZ = "tom-rodar-sub", "tom-maria-fez"
+# Até quantas conversas uma rodada lê (as mais recentes do período): o custo fica perto do que era (30 recentes).
+CONVERSAS_POR_RODADA = fontes.CONVERSAS_NA_LISTA
 POR_VOLTA = 3
 INTERVALO_MS = 2500
 MAXIMO_NO_CHAT = 30
@@ -92,6 +114,79 @@ EXEMPLOS = (
     "Meu irmão foi preso e estou com muito medo do que pode acontecer.",
     "Ele está aqui na porta me ameaçando agora.",
 )
+
+
+# ── O período ────────────────────────────────────────────────────────────────
+
+
+def conversas_do_periodo(leitura: Leitura[list[ConversaRecente]] | None, p: periodo.Periodo, faixa: tuple[int, int] | None) -> list[ConversaRecente]:
+    """As conversas do release (a produção não grava o texto) cuja última linha cai no período e no horário, da mais
+    recente."""
+    lidas = leitura.valor if leitura is not None and leitura.estado is Estado.OK and leitura.valor else []
+    do_release = [c for c in lidas if c.ambiente is Ambiente.RELEASE]
+    return no_periodo(do_release, p.primeiro_dia, p.ultimo_dia, faixa)
+
+
+def nome_da_rodada(p: periodo.Periodo, faixa: tuple[int, int] | None) -> str:
+    """ "7 dias · 05/12 a 11/12", "11/12, das 14h às 16h"."""
+    return periodo.curto(p) + (f", {escrever_faixa(faixa)}" if faixa else "")
+
+
+def texto_do_botao(quantas: int) -> str:
+    if quantas > CONVERSAS_POR_RODADA:
+        return f"Rodar nas {numero(CONVERSAS_POR_RODADA)} mais recentes de {numero(quantas)} conversas do período"
+    if quantas == 0:
+        return "Nenhuma conversa do release no período"
+    if quantas == 1:
+        return "Rodar na conversa do período"
+    return f"Rodar nas {numero(quantas)} conversas do período"
+
+
+def limites_do_periodo(p: periodo.Periodo, agora: datetime) -> tuple[datetime, datetime]:
+    """Do começo do primeiro dia ao fim do último (ou agora), na hora de Brasília."""
+    inicio = datetime(p.primeiro_dia.year, p.primeiro_dia.month, p.primeiro_dia.day, tzinfo=FUSO)
+    ultimo = datetime(p.ultimo_dia.year, p.ultimo_dia.month, p.ultimo_dia.day, tzinfo=FUSO) + timedelta(days=1)
+    return inicio, min(ultimo, agora)
+
+
+def antes_dos_logs(p: periodo.Periodo, agora: datetime) -> bool:
+    return p.primeiro_dia < agora.astimezone(FUSO).date() - timedelta(days=fontes.DIAS_DO_HISTORICO - 1)
+
+
+def _filtro(p: periodo.Periodo, faixa: tuple[int, int] | None, agora: datetime) -> list[Any]:
+    """O filtro da rodada, como nas outras telas: o período e o horário escolhidos, com x, e Limpar."""
+    tirar: list[tuple[str, str, str]] = []
+    if p.escolha is not PADRAO:
+        tirar.append(("periodo", f"Período {periodo.curto(p)}", "Tirar o filtro do período"))
+    if faixa is not None:
+        tirar.append(("horas", f"Horário {regua.rotulo(faixa)}", "Tirar o filtro do horário"))
+    chips: list[Any] = [
+        html.Button(
+            [texto, html.Span("×", className="flx-chip-x", **aria(hidden="true"))],
+            id={"tipo": TIRAR, "v": campo},
+            n_clicks=0,
+            className="flx-chip",
+            **aria(label=rotulo),
+        )
+        for campo, texto, rotulo in tirar
+    ]
+    if tirar:
+        chips.append(html.Button("Limpar", id={"tipo": TIRAR, "v": "tudo"}, n_clicks=0, className="flx-limpar"))
+    dica = "A rodada lê as conversas do release cuja última linha cai no período e no horário; as falhas da Maria também."
+    if antes_dos_logs(p, agora):
+        dica = f"Os logs guardam só os últimos {fontes.DIAS_DO_HISTORICO} dias: antes disso, não há conversas nem falhas."
+    return [
+        html.Span("FILTRO DA RODADA", className="flx-filtro-rotulo"),
+        html.Strong(periodo.curto(p), className="flx-filtro-periodo") if p.escolha is PADRAO else None,
+        *chips,
+        html.Span(dica, className="flx-filtro-dica"),
+        html.Span(intervalo.botao_copiar(ID_DO_PERIODO), className="result-filtros-acoes"),
+    ]
+
+
+def _eventos(p: periodo.Periodo, faixa: tuple[int, int] | None, agora: datetime) -> Leitura[dict[str, int]]:
+    inicio, fim = limites_do_periodo(p, agora)
+    return ler_eventos_do_tom(inicio=inicio, fim=fim, faixa=faixa)
 
 
 # ── O que vem de cada conversa ──────────────────────────────────────────────
@@ -350,10 +445,17 @@ def emocao_e_frase(emocao: str | None, frase: str | None) -> list[Any] | str:
     return pecas
 
 
+def _caso(chat_id: str) -> str:
+    codigo_ = codigo_do_caso(chat_id)
+    if codigo_:
+        return codigo_
+    return chat_id if len(chat_id) <= 14 else f"{chat_id[:6]}…{chat_id[-6:]}"
+
+
 def _tabela_por_conversa(resultados: list[dict[str, Any]]) -> html.Div:
     v4 = com_risco(_itens(resultados))
     ultima = "Risco agora" if v4 else "Pior violência"
-    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Quando", "Fluxo", "Conversa", "Emoção principal e a frase", "Mensagens da pessoa, em ordem", ultima)]))
+    cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Quando", "Fluxo", "Caso", "Emoção principal e a frase", "Mensagens da pessoa, em ordem", ultima)]))
     linhas = []
     for r in resultados:
         itens = r.get("itens") or []
@@ -375,7 +477,8 @@ def _tabela_por_conversa(resultados: list[dict[str, Any]]) -> html.Div:
                 [
                     html.Td(data_e_hora_curta(quando) if quando else "", className="cnv-mono"),
                     html.Td(nome_do_fluxo(r["fluxo"]) if r.get("fluxo") else "Antes do fluxo"),
-                    html.Td(r["chat"] if len(r["chat"]) <= 14 else f"{r['chat'][:6]}…{r['chat'][-6:]}", className="cnv-mono", title=r["chat"]),
+                    # 11/12: o código do caso, o mesmo da tela Conversas; o chatId fica na dica, para abrir lá.
+                    html.Td(_caso(r["chat"]), className="cnv-mono", title=r["chat"]),
                     html.Td(principal, className="tom-frase"),
                     html.Td(sequencia),
                     html.Td(pior),
@@ -385,14 +488,16 @@ def _tabela_por_conversa(resultados: list[dict[str, Any]]) -> html.Div:
     return html.Div(html.Table([cabeca, html.Tbody(linhas)], className="cnv-tabela tom-tabela"), className="cnv-rolagem")
 
 
-def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora: datetime) -> list[Any]:
+def analise(resultados: list[dict[str, Any]], fila: list[Any], total: int, agora: datetime, rodada: str = "") -> list[Any]:
     """A parte que cresce enquanto o classificador lê: progresso, números, gráficos e as duas tabelas."""
     rodando = bool(fila)
     pecas: list[Any] = _progresso(len(resultados), total, rodando)
+    if rodada and resultados:
+        pecas.append(html.Span(f"Rodada de {rodada}.", className="cnv-sub tom-rodada"))
     if not resultados:
         pecas.append(
             html.P(
-                "Ainda não rodou. Rodar lê as conversas recentes do release, uma por vez, e o classificador lê cada mensagem da pessoa "
+                "Ainda não rodou. Rodar lê as conversas do release do período, uma por vez, e o classificador lê cada mensagem da pessoa "
                 "atendida (algumas centenas de tokens e cerca de 1 segundo cada; menos de US$ 0,001 por mensagem). Nada é gravado.",
                 className="cnv-vazio",
             )
@@ -432,7 +537,7 @@ def _rodar(total_disponivel: int) -> html.Div:
     return html.Div(
         [
             html.Button(
-                [icone("ia"), f"Rodar nas {numero(total_disponivel)} conversas recentes"],
+                [icone("ia"), texto_do_botao(total_disponivel)],
                 id=ID_DO_RODAR,
                 n_clicks=0,
                 className="cnv-botao cnv-botao-cls",
@@ -940,9 +1045,20 @@ def _fonte_do_classificador(agora: datetime) -> Leitura[int]:
     return Leitura(0, Estado.OK, fontes.fonte_classificador(), agora)
 
 
-def layout(**_: str) -> html.Div:
+def layout(
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """O endereço guarda o filtro, como nas outras telas: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."""
     ve = quem_ve()
     agora = datetime.now(FUSO)
+    inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    p = intervalo.montar(inicial, agora, PADRAO)
+    faixa = faixa_de_horas(horas)
     trilha: list[Any] = [
         "Maria",
         " ",
@@ -958,8 +1074,24 @@ def layout(**_: str) -> html.Div:
         " ",
         "Análise do tom",
     ]
+    cabeca_do_topo: list[Any] = [html.P(trilha, className="flx-trilha")]
+    historico = ler_historico_de_conversas() if ve.administracao else None
+    if ve.administracao:
+        filtros = html.Div(
+            [
+                intervalo.filtro_de_intervalo(ID_DO_PERIODO, agora, inicial),
+                regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), por_hora(conversas_do_periodo(historico, p, None))),
+            ],
+            className="filtros-lado",
+        )
+        cabeca_do_topo.append(
+            html.Div(
+                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
+                className="flx-filtros",
+            )
+        )
     topo: list[Any] = [
-        html.Div(html.P(trilha, className="flx-trilha"), className="flx-topo"),
+        html.Div(cabeca_do_topo, className="flx-topo"),
         dcc.Link([icone("voltar"), "Conversas"], href="/conversas", className="hpub-voltar tom-voltar"),
         html.Header(
             [
@@ -971,9 +1103,9 @@ def layout(**_: str) -> html.Div:
     ]
     if not ve.administracao:
         return html.Div([*topo, so_administracao(ve, "Análise do tom")], className="tela tela-larga tela-porapp flx-tela gov-tela cnv-tela")
-    recentes = ler_conversas_recentes()
-    eventos = ler_eventos_do_tom()
-    disponiveis = len(recentes.valor or []) if recentes.estado is Estado.OK else 0
+    recentes = historico if historico is not None else ler_historico_de_conversas()
+    eventos = _eventos(p, faixa, agora)
+    disponiveis = len(conversas_do_periodo(recentes, p, faixa))
     rodar = html.Section(
         [
             html.Div(
@@ -982,7 +1114,9 @@ def layout(**_: str) -> html.Div:
                         [
                             html.H2("Rodar nas conversas do release"),
                             html.Span(
-                                [f"últimos {fontes.DIAS_DAS_CONVERSAS} dias · ", html.Span(classificador.MODELO, className="cnv-mono")], className="cnv-sub"
+                                [f"{nome_da_rodada(p, faixa)} · ", html.Span(classificador.MODELO, className="cnv-mono")],
+                                id=ID_DO_SUB_DA_RODADA,
+                                className="cnv-sub",
                             ),
                         ],
                         className="cnv-titulo",
@@ -991,6 +1125,7 @@ def layout(**_: str) -> html.Div:
                 ],
                 className="cnv-quadro-topo",
             ),
+            html.Div(_filtro(p, faixa, agora), id=ID_DOS_FILTROS, className="flx-filtro tom-filtro", **aria(label="Filtro da rodada")),
             *([texto_de_falha(recentes)] if recentes.estado is Estado.INDISPONIVEL else []),
             html.Div(analise([], [], 0, agora), id=ID_DA_ANALISE, className="tom-analise"),
             html.Footer(nota_de_fonte([recentes, _fonte_do_classificador(agora)], agora), className="quadro-pe"),
@@ -1004,12 +1139,18 @@ def layout(**_: str) -> html.Div:
             dcc.Store(id=ID_DA_FILA, data=[]),
             dcc.Store(id=ID_DOS_RESULTADOS, data=[], storage_type="session"),
             dcc.Store(id=ID_DO_TOTAL, data=0, storage_type="session"),
+            dcc.Store(id=ID_DA_RODADA, data="", storage_type="session"),
+            # O calendário lê e grava o dia escolhido da tela; a Análise do tom não tem filtro de dia, e ele fica vazio.
+            filtro_de_dia.armazem(TELA, None),
             dcc.Store(id=ID_DO_SIMULADO, data=[], storage_type="session"),
             # #89: as frases das conversas reais e a conversa com a Maria ficam só na memória da aba (somem ao recarregar).
             dcc.Store(id=ID_DAS_FRASES, data={}),
             dcc.Store(id=ID_DA_CONVERSA_DE_TESTE, data=None),
             dcc.Interval(id=ID_DO_PASSO, interval=INTERVALO_MS, disabled=True),
-            html.Div([_o_que_a_maria_fez(eventos, [], agora), rodar, _conversa_com_a_maria(), _simulador()], className="cnv-corpo"),
+            html.Div(
+                [html.Div(_o_que_a_maria_fez(eventos, [], agora), id=ID_DO_QUE_A_MARIA_FEZ), rodar, _conversa_com_a_maria(), _simulador()],
+                className="cnv-corpo",
+            ),
             html.Footer(html.Span(rodape()), className="geral-rodape"),
             html.Div(lista_de_fontes([recentes, eventos, _fonte_do_classificador(agora)], agora)),
         ],
@@ -1025,26 +1166,83 @@ def _so_para_a_administracao() -> QuemVe:
 
 
 @callback(
+    Output(f"{ID_DO_PERIODO}-texto", "children"),
+    Output(ID_DOS_FILTROS, "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
+    Output(ID_DO_RODAR, "children"),
+    Output(ID_DO_RODAR, "disabled"),
+    Output(ID_DO_SUB_DA_RODADA, "children"),
+    Output(ID_DO_QUE_A_MARIA_FEZ, "children"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
+    prevent_initial_call=True,
+)
+def atualizar_o_periodo(escolhido: Any, horas: Any) -> tuple[Any, ...]:
+    """O período ou o horário mudou: o texto, o filtro, a régua, o botão da rodada e as falhas da Maria."""
+    _so_para_a_administracao()
+    agora = datetime.now(FUSO)
+    p = intervalo.montar(escolhido, agora, PADRAO)
+    faixa = faixa_de_horas(horas)
+    historico = ler_historico_de_conversas()
+    quantas = len(conversas_do_periodo(historico, p, faixa))
+    return (
+        f"{periodo.descrever(p)}{', ' + escrever_faixa(faixa) if faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}",
+        _filtro(p, faixa, agora),
+        regua.miolo(ID_DAS_HORAS, faixa, por_hora(conversas_do_periodo(historico, p, None))),
+        regua.rotulo(faixa),
+        [icone("ia"), texto_do_botao(quantas)],
+        not quantas,
+        [f"{nome_da_rodada(p, faixa)} · ", html.Span(classificador.MODELO, className="cnv-mono")],
+        _o_que_a_maria_fez(_eventos(p, faixa, agora), [], agora),
+    )
+
+
+@callback(
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
+    Input({"tipo": TIRAR, "v": ALL}, "n_clicks"),
+    prevent_initial_call=True,
+)
+def tirar(_cliques: list[Any]) -> tuple[Any, Any]:
+    """O x de cada filtro e o Limpar: o período volta aos 7 dias, o horário ao dia todo."""
+    gatilho = dash.ctx.triggered_id
+    valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
+    if not isinstance(gatilho, dict) or not valor:
+        raise PreventUpdate
+    v = gatilho.get("v")
+    return (
+        intervalo.valor(PADRAO) if v in ("periodo", "tudo") else dash.no_update,
+        None if v in ("horas", "tudo") else dash.no_update,
+    )
+
+
+@callback(
     Output(ID_DA_FILA, "data"),
     Output(ID_DOS_RESULTADOS, "data"),
     Output(ID_DO_TOTAL, "data"),
     Output(ID_DO_PASSO, "disabled"),
+    Output(ID_DA_RODADA, "data"),
     Input(ID_DO_RODAR, "n_clicks"),
     Input(ID_DO_PARAR, "n_clicks"),
+    State(ID_DO_PERIODO, "data"),
+    State(ID_DAS_HORAS, "data"),
     prevent_initial_call=True,
 )
-def comecar_ou_parar(rodar: Any, parar: Any) -> tuple[Any, Any, Any, bool]:
+def comecar_ou_parar(rodar: Any, parar: Any, escolhido: Any = None, horas: Any = None) -> tuple[Any, Any, Any, bool, Any]:
     ve = _so_para_a_administracao()
     if dash.ctx.triggered_id == ID_DO_PARAR:
         if not parar:
             raise PreventUpdate
-        return [], dash.no_update, dash.no_update, True
+        return [], dash.no_update, dash.no_update, True, dash.no_update
     if not rodar:
         raise PreventUpdate
-    recentes = ler_conversas_recentes()
-    fila = [[c.chat_id, c.fluxo, c.fim.isoformat()] for c in (recentes.valor or [])]
+    p = intervalo.montar(escolhido, datetime.now(FUSO), PADRAO)
+    faixa = faixa_de_horas(horas)
+    conversas = conversas_do_periodo(ler_historico_de_conversas(), p, faixa)[:CONVERSAS_POR_RODADA]
+    fila = [[c.chat_id, c.fluxo, c.fim.isoformat()] for c in conversas]
     registrar("tom_em_lote", str(len(fila)), ve)
-    return fila, [], len(fila), not fila
+    return fila, [], len(fila), not fila, nome_da_rodada(p, faixa)
 
 
 @callback(
@@ -1083,11 +1281,12 @@ def ler_a_proxima(_: Any, fila: Any, resultados: Any, frases: Any = None) -> tup
     Input(ID_DA_FILA, "data"),
     Input(ID_DAS_FRASES, "data"),
     State(ID_DO_TOTAL, "data"),
+    State(ID_DA_RODADA, "data"),
 )
-def desenhar(resultados: Any, fila: Any, frases: Any, total: Any) -> list[Any]:
+def desenhar(resultados: Any, fila: Any, frases: Any, total: Any, rodada: Any = "") -> list[Any]:
     _so_para_a_administracao()
     com_frase = [{**r, "frase": (frases or {}).get(r.get("chat"))} for r in list(resultados or [])]
-    return analise(com_frase, list(fila or []), int(total or 0), datetime.now(FUSO))
+    return analise(com_frase, list(fila or []), int(total or 0), datetime.now(FUSO), str(rodada or ""))
 
 
 @callback(

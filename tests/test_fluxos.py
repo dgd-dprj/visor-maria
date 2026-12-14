@@ -406,3 +406,74 @@ def test_a_consulta_do_historico_converte_o_horario_antes_da_conta() -> None:
     from painel.dados.real import CONSULTA_DO_HISTORICO
 
     assert "floor((toMillis(ini) - 10800000) / 86400000) as dia" in CONSULTA_DO_HISTORICO
+
+
+# ── O calendário novo, a régua de horas e o mapa dia × hora (11/12) ───────
+
+
+def test_tirar_o_periodo_as_horas_ou_o_dia_nao_mexe_na_escolha_e_limpar_mantem_o_mapa() -> None:
+    tela = _tela()
+    Escolha, proxima, clique = tela["Escolha"], tela["proxima"], tela["CLIQUE"]
+
+    def em(o: str, v: Any) -> dict[str, Any]:
+        return {"tipo": clique, "o": o, "v": str(v), "k": ""}
+
+    cheia = Escolha(PESSOA_PRESA, 2, "sim")
+    for campo in ("periodo", "horas", "dia"):
+        assert proxima(cheia, em("tirar", campo)) == cheia
+    assert proxima(cheia, em("tirar", "tudo")) == Escolha(mapa="sim")
+    assert proxima(cheia, em("tirar", "fluxo")) == Escolha(mapa="sim")
+    assert proxima(cheia, em("fluxo", PLANO_DE_SAUDE)) == Escolha(PLANO_DE_SAUDE, None, "sim")
+    assert proxima(Escolha(), em("mapa", "sim")).mapa == "sim"
+    assert proxima(cheia, em("mapa", "sim")).mapa is None
+    assert Escolha.de(cheia.guardar()) == cheia
+    assert Escolha.de({"mapa": "talvez"}) == Escolha()
+
+
+def test_o_quadrado_do_mapa_escolhe_o_dia_e_a_hora_e_o_mesmo_tira() -> None:
+    no_mapa = _tela()["no_mapa"]
+    dia = date(2026, 12, 9)
+    assert no_mapa(None, None, "2026-12-09:14") == (dia, (14, 15))
+    assert no_mapa(dia, (14, 15), "2026-12-09:14") == (None, None)
+    # Outro quadrado, ou o mesmo dia com outra faixa: escolhe o novo.
+    assert no_mapa(dia, (14, 15), "2026-12-09:15") == (dia, (15, 16))
+    assert no_mapa(dia, (12, 18), "2026-12-09:14") == (dia, (14, 15))
+    for ruim in ("", "2026-12-09", "2026-12-09:24", "x:1"):
+        assert no_mapa(None, None, ruim) is None
+
+
+@pytest.mark.parametrize("faixa", [None, (14, 16), (18, 24)], ids=["dia todo", "14-16", "noite"])
+def test_a_tela_com_horas_e_mapa_segue_as_regras(faixa: tuple[int, int] | None, cenario: str) -> None:
+    tela = _tela()
+    ontem = (datetime.now(FUSO) - timedelta(days=1)).date()
+    for dia in (None, ontem):
+        dados = tela["ler"]("producao", "7dias", None, None, dia, faixa)
+        montado = tela["corpo"](dados, tela["Escolha"](mapa="sim"))
+        textos = list(_textos(montado))
+        _sem_hifen(textos)
+        assert not [t for t in textos if "sem dados" in t.lower()]
+        if cenario == "normal":
+            assert "Quando as conversas começam" in " ".join(textos)
+            celulas = [c for c in _componentes(montado) if isinstance(_props(c).get("id"), dict) and _props(c)["id"].get("o") == "celula"]
+            assert len(celulas) == 24 * len(dados.dias_do_periodo)
+
+
+def test_as_horas_recortam_os_cartoes_e_o_funil() -> None:
+    """As partes da régua somam o todo: madrugada, manhã, tarde e noite dão o dia todo."""
+    tela = _tela()
+    if tela["ler"]("producao", "7dias", None, None).horas.estado is not Estado.OK:
+        pytest.skip("sem a leitura hora a hora")
+
+    def funil(faixa: tuple[int, int] | None) -> list[int]:
+        dados = tela["ler"]("producao", "7dias", None, None, None, faixa)
+        return tela["_funil"](tela["_total"](tela["_nas_horas"](dados, dados.horas), None, dados.dias))
+
+    todo = funil(None)
+    partes = [funil(f) for f in ((0, 6), (6, 12), (12, 18), (18, 24))]
+    assert [sum(p[i] for p in partes) for i in range(4)] == todo
+
+
+def test_o_endereco_abre_a_tela_filtrada() -> None:
+    layout = next(p for p in dash.page_registry.values() if p["name"] == "Fluxos")["layout"]
+    texto = " ".join(_textos(layout(periodo="7dias", horas="14-16")))
+    assert "Horário 14h às 16h" in texto and "Período 7 dias" in texto

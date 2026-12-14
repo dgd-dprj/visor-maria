@@ -33,13 +33,38 @@ DESEMPENHO = Tela(
             por_dentro="desempenho._selo: olha dados.horas.estado (Estado.OK). Refeito a cada volta do relógio pelo callback atualizar.",
         ),
         Quadro(
-            nome="PERÍODO",
-            mostra="O filtro no canto direito: Hoje, 7 dias, 15 dias, 30 dias ou um mês no calendário. A tela abre em 30 dias.",
-            como_ler="Muda os indicadores, os motivos e o funil. O gráfico de 30 dias e as regras do atendimento não mudam com ele.",
+            nome="PERÍODO E HORÁRIO",
+            mostra=(
+                "Dois botões no canto direito. O do período ('30 dias · 12/11 a 11/12') abre o calendário de dois meses, com os atalhos "
+                "Hoje, Ontem, 7, 15 e 30 dias, Este mês e Mês passado; clique no primeiro dia e depois no último. O do horário ('Dia todo') "
+                "abre a régua de horas. A tela abre em 30 dias, o dia todo."
+            ),
+            como_ler=(
+                "O período muda os indicadores, os motivos e o funil. O gráfico de 30 dias e as regras do atendimento não mudam com ele. "
+                "As horas são de Brasília."
+            ),
             de_onde="Só recorta a mesma leitura de 30 dias: os logs guardam 30 dias.",
             por_dentro=(
-                "componentes/cabecalho.filtro_de_periodo(ID_DO_PERIODO, inicial=TRINTA_DIAS) e painel/periodo.montar. Período que passa de "
+                "componentes/intervalo.filtro_de_intervalo(ID_DO_PERIODO) e intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False), "
+                "como na Resultados. O endereço guarda o filtro: ?periodo=7dias, ?de=&ate=, ?mes=, ?dia= e ?horas=14-16. Período que passa de "
                 "DIAS_DO_REGISTRO (30) ganha o aviso 'O período passa dos 30 dias que os logs guardam'."
+            ),
+        ),
+        Quadro(
+            nome="Régua de horas (botão do horário)",
+            mostra=(
+                "As 24 horas lado a lado, cada uma com uma barra clara da quantidade de conversas que começaram nela no período, e os atalhos "
+                "Dia todo, Madrugada (0h às 6h), Manhã (6h às 12h), Tarde (12h às 18h) e Noite (18h às 24h)."
+            ),
+            como_ler=(
+                "Clique numa hora para ver só ela, ou arraste por várias (das 14h às 16h, por exemplo). A faixa vale para todos os dias do "
+                "período. Muda os indicadores, o gráfico de 30 dias, os motivos e o funil; as regras do atendimento olham sempre o dia todo, "
+                "e a faixa vermelha do 401 do Verde também. As barras são só para orientar: o número de cada hora aparece ao passar o mouse."
+            ),
+            de_onde="A mesma leitura hora a hora dos logs de produção: as conversas e os motivos contam na hora em que a conversa começou; o Verde, na hora em que aconteceu.",
+            por_dentro=(
+                "componentes/regua.py (filtro_de_horas, miolo, REGUA_JS no navegador) e conversas.so_nas_horas, faixa_de_horas e "
+                "por_hora_do_dia. O valor fica no dcc.Store desemp-horas como '14-16' (a hora do fim fora) ou None."
             ),
         ),
         Quadro(
@@ -69,7 +94,9 @@ DESEMPENHO = Tela(
             ),
             como_ler=(
                 "Os cartões contam só o fluxo escolhido no quadro de 30 dias (a tela abre em Pessoa presa), menos o do Verde. Todos dizem "
-                "'meta a definir': ainda não há meta, por isso o topo diz '0 com meta'."
+                "'meta a definir': ainda não há meta, por isso o topo diz '0 com meta'. Conversas, Verde e maior motivo olham o último dia; "
+                "com um horário que hoje ainda não começou (Noite às 15h), olham o dia anterior do período, e com o período só de hoje "
+                "dizem 'ainda não'."
             ),
             de_onde=(
                 "Dos logs de produção no CloudWatch, contados hora a hora pelo Logs Insights: os eventos de conversa criada, resposta "
@@ -123,7 +150,7 @@ DESEMPENHO = Tela(
             nome="MAIOR MOTIVO DO ATEND. HUMANO",
             mostra="O motivo de atendimento humano mais comum no último dia do recorte, com a parte dele nos encaminhamentos do dia.",
             como_ler="Mostra para onde olhar primeiro. 'Nenhum' quer dizer que nenhuma conversa foi para o atendimento humano no dia.",
-            de_onde="Dos motivos (motivoHandoff) dos atendimentos finalizados, no dia em que terminaram.",
+            de_onde="Dos motivos (motivoHandoff) dos atendimentos finalizados, no dia em que a conversa começou, como o cartão de atendimento humano.",
             por_dentro="motivos_por_dia(valor, fluxo).most_common(1); nome pelo NOME_DO_DESENHO ou nome_do_desfecho.",
         ),
         Quadro(
@@ -146,11 +173,22 @@ DESEMPENHO = Tela(
             ),
         ),
         Quadro(
-            nome="FILTRO DOS GRÁFICOS",
-            mostra="Aparece com um dia ou um trecho do funil escolhido: um botão para cada um, com o x para tirar, e o botão Limpar.",
-            como_ler="O x tira só aquele filtro; Limpar tira o dia e o trecho de uma vez. Clicar de novo no gráfico também tira.",
-            de_onde="Do que foi clicado na tela.",
-            por_dentro="desempenho._filtros; cliques com o='tirar' e v='dia', 'trecho' ou 'tudo' tratados em proxima.",
+            nome="FILTROS ATIVOS",
+            mostra=(
+                "A linha logo abaixo dos tipos, como na Resultados: o período (com x quando não é o de 30 dias), o horário, o dia e o "
+                "trecho do funil escolhidos, cada um com x, e Limpar. À direita, 'Comparar com o período anterior' e 'Copiar link'."
+            ),
+            como_ler=(
+                "O x tira só aquele filtro; Limpar tira todos e volta aos 30 dias, o dia todo. 'Comparar com o período anterior' (desligado "
+                "por padrão) mostra nos cartões de concluídas, atendimento humano e paradas a diferença, em pontos percentuais, para o mesmo "
+                "número de dias logo antes, na mesma faixa de horas. Só funciona com até 15 dias, porque o registro guarda 30. 'Copiar link' "
+                "copia o endereço, que guarda os filtros."
+            ),
+            de_onde="Do que foi escolhido na tela.",
+            por_dentro=(
+                "desempenho._filtros e _botao_comparar; conversas.anterior e variacao (as mesmas da Resultados). Cliques com o='tirar' e "
+                "v='periodo', 'horas', 'dia', 'trecho' ou 'tudo'; o período e as horas voltam ao padrão em escolher."
+            ),
         ),
         Quadro(
             nome="Por que não concluíram",
@@ -273,8 +311,17 @@ DESEMPENHO = Tela(
             "Ver um dia só",
             (
                 "No gráfico de 30 dias, clique na barra do dia.",
-                "A faixa no topo diz 'Filtrado em' o dia, e aparece o botão 'Dia' em FILTRO DOS GRÁFICOS.",
+                "A faixa no topo diz 'Filtrado em' o dia, e aparece o botão 'Dia' em FILTROS ATIVOS.",
                 "Para voltar, clique de novo no mesmo dia, no x do botão, em Limpar ou em Tirar o filtro.",
+            ),
+        ),
+        Tarefa(
+            "Ver só um horário (por exemplo, das 14h às 16h)",
+            (
+                "No canto direito do topo, clique no botão do horário ('Dia todo').",
+                "Na régua, clique na hora das 14h e arraste até a das 15h; solte. Para uma hora só, clique nela. Os atalhos escolhem Madrugada, Manhã, Tarde ou Noite.",
+                "Os números passam a contar só essa faixa, em todos os dias do período. 'Horário 14h às 16h' aparece em FILTROS ATIVOS.",
+                "Para voltar, clique no x do horário, em Limpar, ou em 'Dia todo' na régua.",
             ),
         ),
         Tarefa(
@@ -395,6 +442,20 @@ CUSTOS = Tela(
             por_dentro="cabecalho.filtro_de_mes(ID_DO_MES) e custos.mes_padrao (corrente, ou o mês de CustosDaConta.ate se ele ainda não chegou).",
         ),
         Quadro(
+            nome="TENDÊNCIA",
+            mostra=(
+                "O botão ao lado do mês, desligado por padrão (Todos os serviços). Escolhe uma lente para a lista dos maiores gastos: Subindo, Caindo ou Novos."
+            ),
+            como_ler=(
+                "Compara o gasto por dia de cada serviço no mês com o gasto por dia do mês anterior inteiro. Por dia, o mês corrente, ainda "
+                "pela metade, fica justo com o anterior: um serviço pode estar subindo mesmo com o total do mês ainda abaixo do traço cinza. "
+                "Subindo e Caindo pedem 15% de diferença ou mais; Novos são os serviços sem gasto no mês anterior. Menos de 5 centavos não "
+                "conta. A lente aparece no filtro dos gráficos, com o x, e cada serviço da lista ganha o sinal (seta ou novo)."
+            ),
+            de_onde="Do mesmo Cost Explorer da lista: a lente não faz consulta nova.",
+            por_dentro="custos.tendencia(item, mes), com DoMes.dias_lidos e dias_antes; Escolha.tend; filtro_de_tendencia no alto.",
+        ),
+        Quadro(
             nome="Abas das aplicações",
             mostra=(
                 "Todas (a conta inteira), Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web. O ponto de cada aba diz "
@@ -409,8 +470,8 @@ CUSTOS = Tela(
         ),
         Quadro(
             nome="FILTRO DOS GRÁFICOS",
-            mostra="Aparece com um mês clicado nos 12 meses ou uma categoria escolhida: um botão para cada um, com o x, e o botão Limpar.",
-            como_ler="O x tira só aquele filtro; Limpar tira o mês clicado e a categoria. Clicar de novo no mesmo ponto do gráfico também tira.",
+            mostra="Aparece com um mês clicado nos 12 meses, uma categoria escolhida ou uma tendência: um botão para cada um, com o x, e o botão Limpar.",
+            como_ler="O x tira só aquele filtro; Limpar tira o mês clicado, a categoria e a tendência. Clicar de novo no mesmo ponto do gráfico também tira.",
             de_onde="Do que foi clicado na tela.",
             por_dentro="custos._filtros_dos_graficos e proxima (o='tirar', v='mes', 'cat' ou 'tudo').",
         ),
@@ -549,7 +610,10 @@ CUSTOS = Tela(
             ),
             como_ler=(
                 "Texto lido é o que a IA recebe; texto escrito é o que ela responde. O escrito custa cerca de 5 vezes o lido por token. "
-                "O custo por conversa inclui os testes de modelos da equipe na mesma região."
+                "O custo por conversa inclui os testes de modelos da equipe na mesma região. A régua de horas no canto do quadro escolhe "
+                "uma faixa, como a Tarde: o quadro passa a mostrar só a IA gasta nessas horas, somando todos os dias do mês, e as barras "
+                "da régua contam o gasto de cada hora. O custo por conversa fica só no dia todo. O resto da tela não tem régua: banco, "
+                "máquinas e rede custam o mesmo a qualquer hora."
             ),
             de_onde=(
                 "Das métricas do Bedrock (o serviço de IA da AWS), que contam os tokens de cada modelo por dia nas duas regiões, vezes "

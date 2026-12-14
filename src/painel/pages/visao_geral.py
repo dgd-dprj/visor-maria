@@ -26,9 +26,9 @@ from dash import Input, Output, callback, dcc, html
 
 from painel import aplicacoes, periodo
 from painel.aplicacoes import ESTADOS, ICONES, NOMES, ORDEM, TIPOS, Cartao, Leituras, codigo, ler
-from painel.componentes import filtro_de_dia
+from painel.componentes import filtro_de_dia, intervalo
 from painel.componentes.blocos import Valor, aria, icone, indicador, lista_de_fontes
-from painel.componentes.cabecalho import cabecalho, filtro_de_periodo, registrar_calendario
+from painel.componentes.cabecalho import cabecalho
 from painel.componentes.formato import MESES, numero
 from painel.dados.fontes import DIAS_DAS_APLICACOES, DIAS_DO_REGISTRO
 from painel.dados.modelo import (
@@ -38,8 +38,10 @@ from painel.dados.modelo import (
 dash.register_page(__name__, path="/visao-geral", name="Visão geral", order=0, title="Visão geral · Visor")
 
 ID_DO_PERIODO = "geral-periodo"
-registrar_calendario(ID_DO_PERIODO)
 TELA = "geral"
+PADRAO = periodo.Escolha.TRINTA_DIAS
+# O filtro novo (etapa 1 dos filtros, 11/12): calendário de dois meses, filtros ligados e link.
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO)
 FILTRADO = "Os números da Maria passam a ser só daquele dia."
 DE_AGORA = "As outras aplicações seguem com os últimos 7 dias, e a API, o banco e o Verde, com agora."
 filtro_de_dia.registrar(TELA, FILTRADO, DE_AGORA)
@@ -239,18 +241,21 @@ def corpo(dados: Leituras, tema: str | None = None) -> list[Any]:
     ]
 
 
-def layout(dia: str | None = None, **_: str) -> html.Div:
+def layout(dia: str | None = None, periodo: str | None = None, de: str | None = None, ate: str | None = None, mes: str | None = None, **_: str) -> html.Div:
+    """O endereço guarda o filtro: ?periodo=7dias, ?de=2026-11-02&ate=2026-11-15, ?mes=2026-11 e ?dia=."""
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
-    dados = ler(None, None, None, escolhido)
+    inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    dados = ler(*intervalo.argumentos(inicial, PADRAO), escolhido)
     return html.Div(
         [
             html.P("GESTÃO · TODAS AS APLICAÇÕES", className="tela-sobretitulo"),
             cabecalho(
                 "Visão geral",
                 "Todas as aplicações da DGD num só lugar: o que está funcionando, o que pede atenção e quanto a conta gasta. Abra cada aplicação para ver o detalhe.",
-                filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS),
+                filtro=intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
             ),
+            intervalo.ligados(ID_DO_PERIODO, inicial, filtro_de_dia.Filtro(escolhido), dados.agora, PADRAO),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),
             html.Div(corpo(dados), id="geral-corpo", className="tela-corpo"),
@@ -261,16 +266,13 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
 
 @callback(
     Output(f"{ID_DO_PERIODO}-texto", "children"),
-    Output(f"{ID_DO_PERIODO}-caixa-da-data", "hidden"),
-    Output(f"{ID_DO_PERIODO}-caixa-do-mes", "hidden"),
     Output("geral-corpo", "children"),
     Input("relogio", "n_intervals"),
-    Input(ID_DO_PERIODO, "value"),
-    Input(f"{ID_DO_PERIODO}-data", "value"),
-    Input(f"{ID_DO_PERIODO}-mes", "value"),
+    Input(ID_DO_PERIODO, "data"),
     Input("tema", "data"),
     filtro_de_dia.entrada(TELA),
 )
-def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | None, tema: str | None, guardado: Any) -> tuple[Any, ...]:
-    dados = ler(escolha, data, mes, filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando))
-    return periodo.descrever(dados.periodo), escolha != "data", escolha != "mes", corpo(dados, tema)
+def atualizar(_: int | None, escolhido: Any, tema: str | None, guardado: Any) -> tuple[Any, ...]:
+    dados = ler(*intervalo.argumentos(escolhido, PADRAO), filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando))
+    texto = f"{periodo.descrever(dados.periodo)} · {intervalo.FUSO_ESCRITO.lower()}"
+    return texto, corpo(dados, tema)

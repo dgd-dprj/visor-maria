@@ -9,6 +9,7 @@ sem arquivo .js é mais simples de manter.
 from __future__ import annotations
 
 from painel.componentes.cabecalho import TEMAS
+from painel.componentes.menu import EXPANDIR, RECOLHER
 
 _LISTA_DE_TEMAS = "[" + ", ".join(f'"{valor}"' for valor, _, _ in TEMAS) + "]"
 
@@ -21,6 +22,22 @@ function (_botao, _fundo, _caminho, classeAtual) {
   return [abrir ? "menu aberto" : "menu", abrir ? "menu-fundo aberto" : "menu-fundo", abrir ? "true" : "false"];
 }
 """
+
+# #92: o menu recolhido aos símbolos, como no VS Code. O estado fica em <html data-menu="recolhido|cheio">,
+# que o CSS lê (de 600 px para cima; no celular vale o botão "Menu" de cima). No computador (1280 px ou
+# mais), a escolha fica guardada no navegador; no tablet (600 a 1279 px), o menu começa recolhido, abre
+# por cima da tela e volta a recolher ao trocar de tela ou ao tocar no fundo escuro. A conta de qual
+# estado vale mora em `window.visorMenu` (NO_CABECALHO_DA_PAGINA), que roda antes da primeira pintura.
+RECOLHER_MENU = """
+function (_botao, _fundo, _caminho) {
+  var origem = window.dash_clientside.callback_context.triggered_id;
+  var menu = window.visorMenu;
+  var recolhido = menu ? menu.estado(origem) : false;
+  var texto = recolhido ? "EXPANDIR" : "RECOLHER";
+  return [recolhido ? "false" : "true", texto, texto];
+}
+"""
+
 
 # O dcc.Link não marca a tela aberta; a classe "atual" faz esse papel. Desde 02/12 a entrada
 # "/" é marcada no item fixo "Todas as aplicações"; o botão da aplicação aberta ("trocar de
@@ -92,24 +109,76 @@ NO_CABECALHO_DA_PAGINA = (
   // Um tema só, o claro do canvas (30/11): o escolhido antes, guardado no navegador, sai.
   try { window.localStorage.removeItem("tema"); } catch (e) {}
   document.documentElement.dataset.tema = "claro";
+  // #92: o menu recolhido. Computador: a escolha guardada; tablet: começa recolhido; celular: não se aplica.
+  var raiz = document.documentElement;
+  var GUARDA = "menu-recolhido";
+  function largo() { return window.matchMedia("(min-width: 1280px)").matches; }
+  function guardado() { try { return window.localStorage.getItem(GUARDA) === "1"; } catch (e) { return false; } }
+  function aplicar(recolhido) { raiz.dataset.menu = recolhido ? "recolhido" : "cheio"; return recolhido; }
+  window.visorMenu = {
+    // origem: o id do que disparou (o botão, o fundo escuro ou a troca de tela).
+    estado: function (origem) {
+      if (origem === "menu-recolher") {
+        var recolher = raiz.dataset.menu !== "recolhido";
+        if (largo()) { try { window.localStorage.setItem(GUARDA, recolher ? "1" : "0"); } catch (e) {} }
+        return aplicar(recolher);
+      }
+      if (origem === "menu-fundo") return aplicar(largo() ? raiz.dataset.menu === "recolhido" : true);
+      return aplicar(largo() ? guardado() : true);
+    }
+  };
+  aplicar(largo() ? guardado() : true);
+  var eraLargo = largo();
+  window.addEventListener("resize", function () {
+    fecharTopo(null, false);
+    if (largo() === eraLargo) return;
+    eraLargo = largo();
+    aplicar(eraLargo ? guardado() : true);
+    var botao = document.getElementById("menu-recolher");
+    if (botao) {
+      var texto = raiz.dataset.menu === "recolhido" ? "EXPANDIR" : "RECOLHER";
+      botao.setAttribute("aria-expanded", raiz.dataset.menu === "recolhido" ? "false" : "true");
+      botao.setAttribute("aria-label", texto);
+      botao.setAttribute("title", texto);
+    }
+  });
   // O calendário do período (01/12) é um <details>: fecha no X, ao clicar fora dele e com o Esc.
   function fecharCalendarios(menos) {
     document.querySelectorAll("details.periodo-calendario[open]").forEach(function (d) { if (d !== menos) d.removeAttribute("open"); });
   }
+  // A barra do topo (14/12): o sino e o perfil são <details>; abrir um fecha o outro, e os dois fecham ao clicar
+  // fora, ao escolher um link e com o Esc.
+  function fecharTopo(menos, focar) {
+    var fechou = false;
+    document.querySelectorAll(".topo-pop[open]").forEach(function (d) {
+      if (d === menos) return;
+      d.removeAttribute("open");
+      fechou = true;
+      if (focar) { var s = d.querySelector("summary"); if (s) s.focus(); }
+    });
+    return fechou;
+  }
   document.addEventListener("click", function (evento) {
     var alvo = evento.target instanceof Element ? evento.target : null;
+    if (alvo && alvo.closest(".topo-painel a")) fecharTopo(null, false);
+    else fecharTopo(alvo ? alvo.closest(".topo-pop") : null, false);
     if (alvo && alvo.closest(".periodo-mes-fechar")) { fecharCalendarios(null); return; }
     fecharCalendarios(alvo ? alvo.closest("details.periodo-calendario") : null);
   });
   document.addEventListener("keydown", function (evento) {
     if (evento.key !== "Escape") return;
     fecharCalendarios(null);
+    if (fecharTopo(null, true)) return;
     var fundo = document.getElementById("menu-fundo");
-    if (fundo && fundo.classList.contains("aberto")) fundo.click();
+    // No tablet, o menu aberto por cima da tela também fecha com o Esc (#92).
+    var tabletAberto = !largo() && window.matchMedia("(min-width: 600px)").matches && raiz.dataset.menu === "cheio";
+    if (fundo && (fundo.classList.contains("aberto") || tabletAberto)) fundo.click();
   });
 })();
 """
 ).replace("LISTA_DE_TEMAS", _LISTA_DE_TEMAS)
+NO_CABECALHO_DA_PAGINA = NO_CABECALHO_DA_PAGINA.replace('"EXPANDIR"', f'"{EXPANDIR}"').replace('"RECOLHER"', f'"{RECOLHER}"')
+RECOLHER_MENU = RECOLHER_MENU.replace('"EXPANDIR"', f'"{EXPANDIR}"').replace('"RECOLHER"', f'"{RECOLHER}"')
 
 # O gráfico acompanha a caixa, não só a janela (30/11). Quando só a caixa muda (a grade passa
 # de uma para duas colunas, o menu aparece), o gráfico guardava a largura antiga e vazava para o

@@ -28,9 +28,9 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import periodo
-from painel.componentes import filtro_de_dia
+from painel.componentes import conversas, filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, nota_de_fonte, quadro, quadro_do_canvas, texto_de_falha
-from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
+from painel.componentes.conversas import anterior, faixa_de_horas, variacao
 from painel.componentes.formato import DIAS_DA_SEMANA, MESES, data_curta, numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DO_REGISTRO
@@ -56,7 +56,11 @@ dash.register_page(__name__, path="/por-aplicacao", name="Por aplicação", orde
 
 TELA = "porapp"
 ID_DO_PERIODO = "porapp-periodo"
-registrar_calendario(ID_DO_PERIODO)
+PADRAO = periodo.Escolha.TRINTA_DIAS
+intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
+# A régua de horas (11/12): a mesma faixa que o clique numa barra do "Hora a hora" escolhe.
+ID_DAS_HORAS = "porapp-horas"
+regua.registrar(ID_DAS_HORAS)
 CLIQUE = "porapp-clique"
 SANKEY = "porapp-sankey"
 filtro_de_dia.registrar(TELA, "A tela toda passa a ser só daquele dia.", "A credencial do Verde e o mapa da Maria seguem com agora.")
@@ -214,21 +218,21 @@ class Escolha(NamedTuple):
 
     app: str = "maria"
     fluxo: str | None = None
-    hora: int | None = None
     sem: int | None = None
     motivo: str | None = None
+    comparar: str | None = None  # "sim": os medidores mostram a diferença para o período anterior
 
     @staticmethod
     def de(guardado: Any) -> Escolha:
         if not isinstance(guardado, dict):
             return Escolha()
-        app, fluxo, hora, sem, motivo = (guardado.get(c) for c in Escolha._fields)
+        app, fluxo, sem, motivo, comparar = (guardado.get(c) for c in Escolha._fields)
         return Escolha(
             app if app in ORDEM else "maria",
             fluxo if isinstance(fluxo, str) and fluxo else None,
-            hora if isinstance(hora, int) and 0 <= hora < 24 else None,
             sem if isinstance(sem, int) and 0 <= sem < 7 else None,
             motivo if isinstance(motivo, str) and motivo else None,
+            "sim" if comparar == "sim" else None,
         )
 
     def guardar(self) -> dict[str, Any]:
@@ -236,7 +240,7 @@ class Escolha(NamedTuple):
 
     @property
     def tem_filtro(self) -> bool:
-        return any(v is not None for v in (self.fluxo, self.hora, self.sem, self.motivo))
+        return any(v is not None for v in (self.fluxo, self.sem, self.motivo))
 
 
 def _trocar[T](atual: T | None, novo: T) -> T | None:
@@ -244,8 +248,9 @@ def _trocar[T](atual: T | None, novo: T) -> T | None:
     return None if atual == novo else novo
 
 
-def proxima(atual: Escolha, gatilho: Any, valor: Any) -> tuple[Escolha, bool]:
-    """A escolha depois de um clique, e se o dia escolhido também sai."""
+def proxima(atual: Escolha, gatilho: Any, valor: Any, faixa: tuple[int, int] | None = None) -> tuple[Escolha, bool]:
+    """A escolha depois de um clique, e se o dia escolhido também sai. A hora fica na régua
+    (`horas_depois`); `faixa` é a da régua agora, para o clique de novo na mesma célula tirar."""
     if not isinstance(gatilho, dict):
         return atual, False
     if gatilho.get("tipo") == SANKEY:
@@ -262,17 +267,17 @@ def proxima(atual: Escolha, gatilho: Any, valor: Any) -> tuple[Escolha, bool]:
         return Escolha(v) if v in ORDEM else atual, False
     if o == "fluxo":
         return atual._replace(fluxo=None if v == "todos" else _trocar(atual.fluxo, v)), False
-    if o == "hora" and v.isdigit():
-        return atual._replace(hora=_trocar(atual.hora, int(v))), False
     if o == "sem" and v.isdigit():
         return atual._replace(sem=_trocar(atual.sem, int(v))), False
     if o == "celula":
         sem, hora = (int(p) for p in v.split(":"))
-        if atual.sem == sem and atual.hora == hora:
-            return atual._replace(sem=None, hora=None), False
-        return atual._replace(sem=sem, hora=hora), False
+        if atual.sem == sem and faixa == (hora, hora + 1):
+            return atual._replace(sem=None), False
+        return atual._replace(sem=sem), False
     if o == "motivo":
         return atual._replace(motivo=_trocar(atual.motivo, v)), False
+    if o == "comparar":
+        return atual._replace(comparar=_trocar(atual.comparar, "sim")), False
     if o == "tirar":
         if v == "tudo":
             return Escolha(atual.app), True
@@ -280,12 +285,29 @@ def proxima(atual: Escolha, gatilho: Any, valor: Any) -> tuple[Escolha, bool]:
             return atual, True
         sem_ele = {
             "fluxo": atual._replace(fluxo=None),
-            "hora": atual._replace(hora=None),
             "sem": atual._replace(sem=None),
             "motivo": atual._replace(motivo=None),
         }
         return sem_ele.get(v, atual), False
     return atual, False
+
+
+def horas_depois(atual: tuple[int, int] | None, escolha: Escolha, gatilho: Any) -> tuple[bool, tuple[int, int] | None]:
+    """(muda, nova faixa) da régua depois de um clique: uma barra do "Hora a hora" escolhe aquela
+    hora, e clicar de novo tira; a célula do mapa escolhe o dia da semana e a hora juntos; o x do
+    horário e Limpar tiram a faixa (11/12)."""
+    if not isinstance(gatilho, dict):
+        return False, atual
+    o, v = gatilho.get("o"), str(gatilho.get("v", ""))
+    if o == "hora" and v.isdigit():
+        h = int(v)
+        return True, None if atual == (h, h + 1) else (h, h + 1)
+    if o == "celula":
+        sem, h = (int(p) for p in v.split(":"))
+        return True, None if (escolha.sem == sem and atual == (h, h + 1)) else (h, h + 1)
+    if o == "tirar" and v in ("horas", "tudo"):
+        return True, None
+    return False, atual
 
 
 def dia_escolhido(atual: date | None, clicado: str) -> dict[str, Any] | None:
@@ -310,6 +332,7 @@ class Leituras(NamedTuple):
     erros_da_ia: Leitura[list[ErroDaIA]]
     whatsapp: Leitura[list[EnvioDoWhatsapp]]
     dia: date | None = None
+    horas_do_dia: tuple[int, int] | None = None  # a faixa da régua; None é o dia todo
 
     def todas(self) -> list[Leitura[Any]]:
         return [self.horas, self.credencial, self.saude, self.hoje, self.aplicacoes, self.erros_da_ia, self.whatsapp]
@@ -318,7 +341,7 @@ class Leituras(NamedTuple):
         return [self.saude, self.hoje, self.aplicacoes, self.erros_da_ia, self.whatsapp, self.horas]
 
 
-def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None = None) -> Leituras:
+def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None = None, horas_do_dia: tuple[int, int] | None = None) -> Leituras:
     agora = datetime.now(FUSO)
     fonte = obter_fonte()
     hoje = agora.date()
@@ -341,6 +364,7 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
         erros.result(),
         whatsapp.result(),
         dia,
+        horas_do_dia,
     )
 
 
@@ -350,7 +374,7 @@ def ler(escolha: str | None, data: str | None, mes: str | None, dia: date | None
 class Recorte(NamedTuple):
     dias: frozenset[date]
     dia: date | None
-    hora: int | None
+    faixa: tuple[int, int] | None
     sem: int | None
 
     def passa(self, momento: datetime, *, com_hora: bool = True, com_dia: bool = True) -> bool:
@@ -359,7 +383,7 @@ class Recorte(NamedTuple):
             return False
         if self.sem is not None and d.weekday() != self.sem:
             return False
-        return not (com_hora and self.hora is not None and momento.astimezone(FUSO).hour != self.hora)
+        return not (com_hora and self.faixa is not None and not self.faixa[0] <= momento.astimezone(FUSO).hour < self.faixa[1])
 
 
 class Totais(NamedTuple):
@@ -374,7 +398,7 @@ class Totais(NamedTuple):
 
 
 def _recorte(dados: Leituras, escolha: Escolha) -> Recorte:
-    return Recorte(frozenset(dados.periodo.dias), dados.dia, escolha.hora, escolha.sem)
+    return Recorte(frozenset(dados.periodo.dias), dados.dia, dados.horas_do_dia, escolha.sem)
 
 
 def _do_fluxo(fluxo: str, escolha: Escolha) -> bool:
@@ -442,8 +466,8 @@ def _quando(dados: Leituras, escolha: Escolha) -> str:
     texto = f"{dados.dia:%d/%m}" if dados.dia else periodo.curto(dados.periodo).split(" · ")[0]
     if escolha.sem is not None:
         texto += f", só {SEMANA_NO_PLURAL[escolha.sem]}"
-    if escolha.hora is not None:
-        texto += f", às {escolha.hora:02d}h"
+    if dados.horas_do_dia is not None:
+        texto += f", {conversas.escrever_faixa(dados.horas_do_dia)}"
     return texto
 
 
@@ -510,6 +534,32 @@ def _abas(escolha: Escolha) -> html.Section:
     )
 
 
+def _dias_do_recorte(dados: Leituras) -> list[date]:
+    """Os dias que os medidores contam e que a comparação usa: o dia escolhido, ou os dias do
+    período que os logs ainda guardam."""
+    if dados.dia:
+        return [dados.dia]
+    guardados = set(conversas.trinta(dados.agora))
+    return [d for d in dados.periodo.dias if d in guardados]
+
+
+def _botao_comparar(dados: Leituras, escolha: Escolha) -> html.Button:
+    """ "Comparar com o período anterior", como na Resultados e na Desempenho."""
+    antes = anterior(_dias_do_recorte(dados), dados.agora)
+    if antes is None:
+        return html.Button(
+            "Comparar com o período anterior",
+            type="button",
+            disabled=True,
+            className="result-comparar",
+            title=f"Só para períodos de até {DIAS_DO_REGISTRO // 2} dias: o registro guarda {DIAS_DO_REGISTRO}, e o período anterior precisa caber nele.",
+        )
+    rotulo = f"{antes[0]:%d/%m}" if len(antes) == 1 else f"{antes[0]:%d/%m} a {antes[-1]:%d/%m}"
+    if escolha.comparar:
+        return _botao("comparar", "sim", [f"Comparando com {rotulo}", icone("fechar")], "result-comparar", True, "Tirar a comparação")
+    return _botao("comparar", "sim", "Comparar com o período anterior", "result-comparar", False, f"Mostrar nos medidores a diferença para {rotulo}")
+
+
 def _filtros(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None) -> html.Section:
     por_fluxo: Counter[str] = Counter()
     dias = set(dados.periodo.dias)
@@ -532,12 +582,14 @@ def _filtros(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None) -> h
         for fluxo in fluxos
     ]
     tirar: list[tuple[str, str]] = []
+    if dados.periodo.escolha is not PADRAO:
+        tirar.append(("periodo", f"Período {periodo.curto(dados.periodo)}"))
+    if dados.horas_do_dia is not None:
+        tirar.append(("horas", f"Horário {regua.rotulo(dados.horas_do_dia)}"))
     if escolha.motivo:
         tirar.append(("motivo", f"Só: {nome_do_motivo(escolha.motivo)}"))
     if dados.dia:
         tirar.append(("dia", f"Dia {dados.dia:%d/%m}"))
-    if escolha.hora is not None:
-        tirar.append(("hora", f"Às {escolha.hora:02d}h"))
     if escolha.sem is not None:
         tirar.append(("sem", f"Só {SEMANA_NO_PLURAL[escolha.sem]}"))
     chips = [
@@ -565,9 +617,10 @@ def _filtros(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None) -> h
             html.Div(
                 [
                     html.Span("FILTROS ATIVOS", className="porapp-rotulo"),
-                    html.Strong(periodo.curto(dados.periodo)),
+                    html.Strong(periodo.curto(dados.periodo)) if dados.periodo.escolha is PADRAO else None,
                     *chips,
                     html.Span(dica, className="porapp-dica"),
+                    html.Span([_botao_comparar(dados, escolha), intervalo.botao_copiar(ID_DO_PERIODO)], className="result-filtros-acoes"),
                 ],
                 className="porapp-linha",
             ),
@@ -581,7 +634,17 @@ def _filtros(dados: Leituras, escolha: Escolha, valor: MariaPorHora | None) -> h
 
 
 def _medidor(
-    titulo: str, valor: str, unidade: str, fracao: float, tom: str, detalhe: str, nota: str, tom_da_nota: str, leituras: list[Leitura[Any]], agora: datetime
+    titulo: str,
+    valor: str,
+    unidade: str,
+    fracao: float,
+    tom: str,
+    detalhe: str,
+    nota: str,
+    tom_da_nota: str,
+    leituras: list[Leitura[Any]],
+    agora: datetime,
+    compara: Any = None,
 ) -> html.Div:
     return html.Div(
         [
@@ -597,6 +660,7 @@ def _medidor(
                     html.Span(titulo, className="porapp-medidor-titulo"),
                     html.Span(detalhe, className="porapp-medidor-detalhe"),
                     html.Span(nota, className=f"porapp-medidor-nota tom-{tom_da_nota}"),
+                    compara,
                     nota_de_fonte(leituras, agora),
                 ],
                 className="porapp-medidor-texto",
@@ -614,7 +678,37 @@ def _medidores(dados: Leituras, escolha: Escolha, valor: MariaPorHora, recorte: 
     recorde_dia, recorde = max(por_dia.items(), key=lambda par: par[1], default=(None, 0))
     quando = _quando(dados, escolha)
     leitura = [dados.horas]
-    conversas = _medidor(
+    verde = _verde(valor, recorte)
+    total_verde = sum(verde.values())
+    # Comparar com o período anterior (desligado por padrão): os mesmos filtros, nos dias logo antes.
+    antes = anterior(_dias_do_recorte(dados), dados.agora) if escolha.comparar else None
+    rotulo_antes = "" if not antes else f"{antes[0]:%d/%m}" if len(antes) == 1 else f"{antes[0]:%d/%m} a {antes[-1]:%d/%m}"
+    recorte_antes = Recorte(frozenset(antes), None, recorte.faixa, recorte.sem) if antes else None
+    t_antes = _totais(valor, escolha, recorte_antes) if recorte_antes else None
+    verde_antes = _verde(valor, recorte_antes) if recorte_antes else None
+
+    def compara(texto_tom: tuple[str, str] | None) -> html.Span | None:
+        if texto_tom is None:
+            return None
+        texto, tom_ = texto_tom
+        return html.Span(
+            [html.Strong(texto, className=f"tom-{tom_}"), html.Span(f"vs {rotulo_antes}", className="desemp-compara-quando")],
+            className="result-compara desemp-compara",
+        )
+
+    compara_conversas = compara(variacao(t.comecaram, t_antes.comecaram, False, None)) if t_antes and (t.comecaram or t_antes.comecaram) else None
+    compara_concluidas = (
+        compara(variacao(_pc(t.concluidas, t.comecaram), _pc(t_antes.concluidas, t_antes.comecaram), True, True))
+        if t_antes and (t.comecaram or t_antes.comecaram)
+        else None
+    )
+    total_antes = sum(verde_antes.values()) if verde_antes else 0
+    compara_verde = (
+        compara(variacao(_pc(verde["aceitas"], total_verde), _pc(verde_antes["aceitas"], total_antes), True, True))
+        if verde_antes is not None and (total_verde or total_antes)
+        else None
+    )
+    de_conversas = _medidor(
         "CONVERSAS",
         numero(t.comecaram),
         "no recorte",
@@ -625,9 +719,8 @@ def _medidores(dados: Leituras, escolha: Escolha, valor: MariaPorHora, recorte: 
         "suave",
         leitura,
         dados.agora,
+        compara_conversas,
     )
-    verde = _verde(valor, recorte)
-    total_verde = sum(verde.values())
     aceitas = verde["aceitas"] / total_verde if total_verde else 0.0
     verde_ok = aceitas >= VERDE_NORMAL
     consultas = _medidor(
@@ -641,6 +734,7 @@ def _medidores(dados: Leituras, escolha: Escolha, valor: MariaPorHora, recorte: 
         "bom" if verde_ok or not total_verde else "atencao",
         leitura,
         dados.agora,
+        compara_verde,
     )
     concluidas = _medidor(
         "CONCLUÍDAS NA MARIA",
@@ -653,8 +747,9 @@ def _medidores(dados: Leituras, escolha: Escolha, valor: MariaPorHora, recorte: 
         "suave",
         leitura,
         dados.agora,
+        compara_concluidas,
     )
-    return html.Section([conversas, consultas, concluidas, _medidor_da_credencial(dados)], className="porapp-medidores", **aria(label="Indicadores"))
+    return html.Section([de_conversas, consultas, concluidas, _medidor_da_credencial(dados)], className="porapp-medidores", **aria(label="Indicadores"))
 
 
 def _medidor_da_credencial(dados: Leituras) -> html.Div:
@@ -1089,7 +1184,7 @@ def _grade_do_calendario(dados: Leituras, por_dia: Counter[date], recusando: set
 
 
 def _calendario(dados: Leituras, escolha: Escolha, valor: MariaPorHora, base: dict[datetime, int]) -> html.Section:
-    recorte = Recorte(frozenset(dados.periodo.dias), None, escolha.hora, escolha.sem)
+    recorte = Recorte(frozenset(dados.periodo.dias), None, dados.horas_do_dia, escolha.sem)
     filtrada = {h: n for h, n in base.items() if recorte.passa(h, com_dia=False)}
     por_dia = _por_dia(filtrada)
     total = sum(n for d, n in por_dia.items() if d in set(dados.periodo.dias))
@@ -1121,7 +1216,8 @@ def _calendario(dados: Leituras, escolha: Escolha, valor: MariaPorHora, base: di
 
 
 def _hora_a_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int]) -> html.Section:
-    recorte = Recorte(frozenset(dados.periodo.dias), dados.dia, escolha.hora, escolha.sem)
+    faixa = dados.horas_do_dia
+    recorte = Recorte(frozenset(dados.periodo.dias), dados.dia, faixa, escolha.sem)
     por_hora = [0] * 24
     dias_do_recorte: set[date] = set()
     media = [0.0] * 24
@@ -1143,13 +1239,15 @@ def _hora_a_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int]) -
         filhos: list[Any] = [html.Span(className="porapp-barra", style={"height": f"{100 * v / maior:.1f}%"})]
         if comparar:
             filhos.append(html.Span(className="porapp-media", style={"bottom": f"{100 * media[i] / maior:.1f}%"}))
-        colunas.append(_botao("hora", i, filhos, "porapp-coluna", escolha.hora == i, f"{i:02d}h: {texto} conversas"))
+        na_faixa = faixa is not None and faixa[0] <= i < faixa[1]
+        colunas.append(_botao("hora", i, filhos, "porapp-coluna", na_faixa, f"{i:02d}h: {texto} conversas"))
     pico = max(range(24), key=lambda i: por_hora[i])
-    nota = (
-        f"Hora {escolha.hora:02d}h escolhida: a tela toda mostra só essa hora. Clique de novo para tirar."
-        if escolha.hora is not None
-        else "Clique numa barra para ver a tela só daquela hora."
-    )
+    if faixa is None:
+        nota = "Clique numa barra para ver a tela só daquela hora, ou escolha várias horas no botão do horário, no alto."
+    elif faixa[1] - faixa[0] == 1:
+        nota = f"Horário {regua.rotulo(faixa)} escolhido: a tela toda mostra só ele. Clique de novo na barra, ou no x, para tirar."
+    else:
+        nota = f"Horário {regua.rotulo(faixa)} escolhido: a tela toda mostra só ele. Clique numa barra para ficar só com aquela hora, ou no x para tirar."
     if por_hora[pico]:
         nota += f" Pico: {pico:02d}h."
     legenda = [
@@ -1167,7 +1265,7 @@ def _hora_a_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int]) -
         ),
         html.P(nota, className="porapp-nota"),
     ]
-    sub = _quando(dados, escolha._replace(hora=None))
+    sub = _quando(dados._replace(horas_do_dia=None), escolha)
     return quadro_do_canvas("Hora a hora", sub, html.Div(legenda, className="porapp-legenda"), corpo, [dados.horas], dados.agora)
 
 
@@ -1178,6 +1276,7 @@ def _semana_e_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int])
     """Como no canvas: o mês do filtro (ou o mês de hoje), dia da semana por hora, só nos dias
     do período (e no dia escolhido) que caem nele."""
     hoje = dados.agora.date()
+    horas = dados.horas_do_dia
     mes = dados.periodo.primeiro_dia if dados.periodo.escolha is periodo.Escolha.MES else hoje
     nome_do_mes = f"{MESES[mes.month - 1]} de {mes.year}"
     primeiro_do_registro = hoje - timedelta(days=DIAS_DO_REGISTRO - 1)
@@ -1204,11 +1303,12 @@ def _semana_e_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int])
     ]
     linhas: list[Any] = []
     for w in range(7):
-        linhas.append(_botao("sem", w, SEMANA[w], "porapp-grade-dia", escolha.sem == w and escolha.hora is None, f"Só {SEMANA_NO_PLURAL[w]}"))
+        linhas.append(_botao("sem", w, SEMANA[w], "porapp-grade-dia", escolha.sem == w and horas is None, f"Só {SEMANA_NO_PLURAL[w]}"))
         for i in range(24):
             v = grade[w][i]
-            escolhida = escolha.sem == w and escolha.hora == i
-            marcada = (escolha.sem == w and escolha.hora is None) or (escolha.hora == i and escolha.sem is None)
+            na_faixa = horas is not None and horas[0] <= i < horas[1]
+            escolhida = escolha.sem == w and horas == (i, i + 1)
+            marcada = not escolhida and ((escolha.sem == w and (horas is None or na_faixa)) or (na_faixa and escolha.sem is None))
             linhas.append(
                 _botao(
                     "celula",
@@ -1402,19 +1502,51 @@ def _calendario_vazio(dados: Leituras, tema: str | None) -> html.Section:
     return _calendario(dados, Escolha(), vazio, {})
 
 
-def layout(dia: str | None = None, app: str | None = None, **_: str) -> html.Div:
+def _volume(dados: Leituras, escolha: Escolha) -> list[int]:
+    """O que a régua mostra em cada hora: o mesmo que as barras do "Hora a hora", sem a faixa."""
+    valor = dados.horas.valor if dados.horas.estado is Estado.OK else None
+    if valor is None:
+        return [0] * 24
+    recorte = Recorte(frozenset(dados.periodo.dias), dados.dia, None, escolha.sem)
+    volume = [0] * 24
+    for h, n in _base(valor, escolha).items():
+        if recorte.passa(h, com_hora=False):
+            volume[h.astimezone(FUSO).hour] += n
+    return volume
+
+
+def layout(
+    dia: str | None = None,
+    app: str | None = None,
+    periodo: str | None = None,
+    de: str | None = None,
+    ate: str | None = None,
+    mes: str | None = None,
+    horas: str | None = None,
+    **_: str,
+) -> html.Div:
+    """O endereço guarda o filtro, como nas outras telas da Gestão: ?periodo=, ?de=&ate=, ?mes=,
+    ?dia=, ?horas=14-16 e ?app=."""
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
     escolha = Escolha(app if app in ORDEM else "maria")
-    dados = ler(None, None, None, escolhido)
-    filtro = filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS)
+    inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
+    faixa = faixa_de_horas(horas)
+    dados = ler(*intervalo.argumentos(inicial, PADRAO), escolhido, faixa)
+    filtro = html.Div(
+        [
+            intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
+            regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), _volume(dados, escolha)),
+        ],
+        className="filtros-lado",
+    )
     return html.Div(
         [
             # Como no canvas (MariaGeral, 01/12): o rosto, o sobretítulo, o nome e o selo; o período à direita.
             html.Header(
                 [
                     html.Div(_titulo(escolha), id="porapp-titulo", className="app-titulo"),
-                    html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro"),
+                    html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtro], className="tela-filtro"),
                 ],
                 className="tela-cabecalho app-cabecalho",
             ),
@@ -1433,44 +1565,52 @@ def layout(dia: str | None = None, app: str | None = None, **_: str) -> html.Div
     )
 
 
+def _texto(dados: Leituras) -> str:
+    horas = f" · {conversas.escrever_faixa(dados.horas_do_dia)}" if dados.horas_do_dia is not None else ""
+    return f"{periodo.descrever(dados.periodo)}{horas} · {intervalo.FUSO_ESCRITO.lower()}"
+
+
 @callback(
     Output(f"{ID_DO_PERIODO}-texto", "children"),
-    Output(f"{ID_DO_PERIODO}-caixa-da-data", "hidden"),
-    Output(f"{ID_DO_PERIODO}-caixa-do-mes", "hidden"),
     Output("porapp-corpo", "children"),
     Output("porapp-fontes", "children"),
     Output("porapp-titulo", "children"),
+    Output(f"{ID_DAS_HORAS}-miolo", "children"),
+    Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
-    Input(ID_DO_PERIODO, "value"),
-    Input(f"{ID_DO_PERIODO}-data", "value"),
-    Input(f"{ID_DO_PERIODO}-mes", "value"),
+    Input(ID_DO_PERIODO, "data"),
+    Input(ID_DAS_HORAS, "data"),
     Input("tema", "data"),
     filtro_de_dia.entrada(TELA),
     Input("porapp-escolha", "data"),
 )
-def atualizar(_: int | None, escolha: str | None, data: str | None, mes: str | None, tema: str | None, guardado: Any, da_tela: Any) -> tuple[Any, ...]:
-    dados = ler(escolha, data, mes, filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando))
+def atualizar(_: int | None, escolhido: Any, horas: Any, tema: str | None, guardado: Any, da_tela: Any) -> tuple[Any, ...]:
+    faixa = faixa_de_horas(horas)
+    dados = ler(*intervalo.argumentos(escolhido, PADRAO), filtro_de_dia.dia_de(filtro_de_dia.filtro(guardado).quando), faixa)
     esta = Escolha.de(da_tela)
     return (
-        periodo.descrever(dados.periodo),
-        escolha != "data",
-        escolha != "mes",
+        _texto(dados),
         corpo(dados, esta, tema),
         lista_de_fontes(dados.todas(), dados.agora),
         _titulo(esta),
+        regua.miolo(ID_DAS_HORAS, faixa, _volume(dados, esta)),
+        regua.rotulo(faixa),
     )
 
 
 @callback(
     Output("porapp-escolha", "data"),
     Output({"tipo": filtro_de_dia.ARMAZEM, "tela": TELA}, "data", allow_duplicate=True),
+    Output(ID_DO_PERIODO, "data", allow_duplicate=True),
+    Output(ID_DAS_HORAS, "data", allow_duplicate=True),
     Input({"tipo": CLIQUE, "o": ALL, "v": ALL}, "n_clicks"),
     Input({"tipo": SANKEY, "n": ALL}, "clickData"),
     State("porapp-escolha", "data"),
     State({"tipo": filtro_de_dia.ARMAZEM, "tela": TELA}, "data"),
+    State(ID_DAS_HORAS, "data"),
     prevent_initial_call=True,
 )
-def escolher(_cliques: list[Any], _sankey: list[Any], guardado: Any, filtro_guardado: Any) -> tuple[Any, Any]:
+def escolher(_cliques: list[Any], _sankey: list[Any], guardado: Any, filtro_guardado: Any, horas: Any) -> tuple[Any, Any, Any, Any]:
     gatilho = dash.ctx.triggered_id
     valor = dash.ctx.triggered[0].get("value") if dash.ctx.triggered else None
     # Um botão ou gráfico que acabou de nascer na tela redesenhada também dispara, sem clique.
@@ -1478,6 +1618,15 @@ def escolher(_cliques: list[Any], _sankey: list[Any], guardado: Any, filtro_guar
         raise PreventUpdate
     if gatilho.get("o") == "dia":
         # O dia do calendário é o filtro de dia de todas as telas; clicar no mesmo dia tira.
-        return dash.no_update, dia_escolhido(filtro_de_dia.filtro(filtro_guardado).dia, str(gatilho.get("v", "")))
-    nova, tirar_o_dia = proxima(Escolha.de(guardado), gatilho, valor)
-    return nova.guardar(), (None if tirar_o_dia else dash.no_update)
+        return dash.no_update, dia_escolhido(filtro_de_dia.filtro(filtro_guardado).dia, str(gatilho.get("v", ""))), dash.no_update, dash.no_update
+    atual = Escolha.de(guardado)
+    faixa = faixa_de_horas(horas)
+    nova, tirar_o_dia = proxima(atual, gatilho, valor, faixa)
+    muda, nova_faixa = horas_depois(faixa, atual, gatilho)
+    tirar = gatilho.get("v") if gatilho.get("o") == "tirar" else None
+    return (
+        nova.guardar(),
+        (None if tirar_o_dia else dash.no_update),
+        (intervalo.valor(PADRAO) if tirar in ("periodo", "tudo") else dash.no_update),
+        (regua.valor(nova_faixa) if muda else dash.no_update),
+    )

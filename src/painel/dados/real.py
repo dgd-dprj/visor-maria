@@ -278,9 +278,19 @@ CONVERSAS_POR_HORA = (
     " | stats count(*) as comecaram, sum(fim) as terminaram, sum(hum) as humano, sum(sem) as sem_resposta, sum(par) as pararam,"
     " sum(par2) as pararam_ate2, sum(par4) as pararam_ate4 by datefloor(tl, 1h) as hora, fluxoId"
 )
+# Os motivos do atendimento humano na hora em que a conversa começou (11/12), como o atendimento
+# humano de CONVERSAS_POR_HORA: a mesma conversa (chatId) com o mesmo filtro (f > 0 e e > 0), e o
+# motivo do último encaminhamento. Antes contava na hora em que terminou, e com a régua de horas os
+# motivos e o cartão de atendimento humano não batiam (noite +9%, meia-noite -18%). Conferido na
+# AWS em 11/12: a soma dá o atendimento humano, hora a hora, e toda conversa sai com motivo.
 MOTIVOS_POR_HORA = (
-    'filter evento = "atendimento_finalizado" and ispresent(motivoHandoff)'
-    " | stats count(*) as n by datefloor(fromMillis(toMillis(@timestamp) - 10800000), 1h) as hora, fluxoId, motivoHandoff"
+    'filter evento in ["atendimento_criado", "resposta_recebida", "atendimento_finalizado"]'
+    ' | fields (evento = "atendimento_criado") as cri, (evento = "atendimento_finalizado") as fin,'
+    ' (evento = "atendimento_finalizado" and ispresent(motivoHandoff)) as enc'
+    " | stats sum(cri) as c, sum(fin) as f, sum(enc) as e, min(@timestamp) as t, latest(motivoHandoff) as motivo by fluxoId, chatId"
+    " | filter c > 0 and f > 0 and e > 0"
+    " | fields fromMillis(t - 10800000) as tl"
+    " | stats count(*) as n by datefloor(tl, 1h) as hora, fluxoId, motivo"
 )
 VERDE_POR_HORA = (
     'filter evento = "verde_chamada"'
@@ -731,6 +741,8 @@ class FonteReal:
         self._conferencias_lidas: tuple[float, dict[Ambiente, list[_LinhasDaConferencia]]] | None = None
         self._dimensoes: dict[Ambiente, list[dict[str, str]]] = {}
         self._bedrock: tuple[float, dict[date, GastoDeIA]] | None = None
+        # O gasto de IA por hora de Brasília (Custos, régua do quadro de IA, 11/12): 1 minuto na memória, por mês.
+        self._bedrock_por_hora: dict[date, tuple[float, dict[int, GastoDeIA]]] = {}
         # QA: uma execução do CI que terminou não muda; o que ela disse fica guardado pelo id.
         self._ponta_a_ponta_lido: dict[int, tuple[RodadaDoQA, list[DefeitoDoQA]] | None] = {}
         self._trava_do_qa = threading.Lock()
@@ -1567,6 +1579,56 @@ class FonteReal:
         # Dia sem ponto na métrica é dia sem gasto: a AWS não grava zero.
         return self._ler(fontes.fonte_gasto_de_ia(), lambda _: self._bedrock_por_dia().get(dia, GastoDeIA(dia, 0, 0, 0)))
 
+    def gasto_da_ia_por_hora(self, mes: date) -> Leitura[dict[int, GastoDeIA]]:
+        """Os tokens do mês somados por hora de Brasília (0 a 23), de todos os dias. A métrica guarda o dado
+        de 1 hora por 455 dias: uma chamada por região, com até 744 pontos por série."""
+
+        def gerar(agora: datetime) -> dict[int, GastoDeIA]:
+            primeiro = mes.replace(day=1)
+            with self._trava:
+                guardado = self._bedrock_por_hora.get(primeiro)
+                if guardado is not None and relogio.monotonic() - guardado[0] < 60:
+                    return guardado[1]
+            inicio = inicio_do_dia(primeiro)
+            seguinte = date(primeiro.year + primeiro.month // 12, primeiro.month % 12 + 1, 1)
+            fim = min(inicio_do_dia(seguinte), agora)
+            por_hora: dict[int, dict[tuple[str, str], list[int]]] = {}
+            for regiao in fontes.REGIOES_DO_BEDROCK:
+                modelos = self._modelos_do_bedrock(regiao)
+                consultas = [
+                    {
+                        "Id": f"m{i}_{lado}",
+                        "MetricStat": {
+                            "Metric": {"Namespace": "AWS/Bedrock", "MetricName": metrica, "Dimensions": [{"Name": "ModelId", "Value": modelo}]},
+                            "Period": 3600,
+                            "Stat": "Sum",
+                        },
+                    }
+                    for i, modelo in enumerate(modelos)
+                    for lado, metrica in (("e", "InputTokenCount"), ("s", "OutputTokenCount"))
+                ]
+                if not consultas or fim <= inicio:
+                    continue
+                paginas = self._metricas_em[regiao].get_paginator("get_metric_data").paginate(MetricDataQueries=consultas, StartTime=inicio, EndTime=fim)
+                for pagina in paginas:
+                    for serie in pagina["MetricDataResults"]:
+                        indice, lado = serie["Id"][1:].split("_")
+                        chave = (regiao, modelos[int(indice)])
+                        for instante, valor in zip(serie["Timestamps"], serie["Values"], strict=True):
+                            tokens = por_hora.setdefault(instante.astimezone(FUSO).hour, {}).setdefault(chave, [0, 0])
+                            tokens[0 if lado == "e" else 1] += int(valor)
+            horas = {}
+            for hora, modelos_da_hora in por_hora.items():
+                lista = tuple(TokensDoModelo(r, m, e, s) for (r, m), (e, s) in sorted(modelos_da_hora.items()))
+                busca = sum(t.entrada for t in lista if "embed" in t.modelo)
+                conversa = [t for t in lista if "embed" not in t.modelo]
+                horas[hora] = GastoDeIA(primeiro, sum(t.entrada for t in conversa), sum(t.saida for t in conversa), busca, lista)
+            with self._trava:
+                self._bedrock_por_hora[primeiro] = (relogio.monotonic(), horas)
+            return horas
+
+        return self._ler(fontes.fonte_gasto_de_ia(), gerar)
+
     def gasto_do_mes(self, mes: date) -> Leitura[GastoDeIA]:
         def gerar(_: datetime) -> GastoDeIA:
             primeiro = mes.replace(day=1)
@@ -1874,7 +1936,7 @@ class FonteReal:
 
     def maria_por_hora(self, ambiente: Ambiente) -> Leitura[MariaPorHora]:
         """Os 30 dias da Maria hora a hora (tela Por aplicação), em três consultas ao mesmo tempo:
-        as conversas pela hora em que começaram, os motivos e o Verde pela hora em que aconteceram."""
+        as conversas e os motivos pela hora em que a conversa começou, e o Verde pela hora em que aconteceu."""
 
         def gerar(agora: datetime) -> MariaPorHora | None:
             inicio = inicio_do_dia(fontes.primeiro_dia_nos_logs(agora))
@@ -1901,7 +1963,7 @@ class FonteReal:
             if not horas:
                 return None
             por_motivo = tuple(
-                ContagemNaHora(_hora_no_fuso(linha["hora"]), linha.get("motivoHandoff", ""), _inteiro(linha, "n"), linha.get("fluxoId", ""))
+                ContagemNaHora(_hora_no_fuso(linha["hora"]), linha.get("motivo", ""), _inteiro(linha, "n"), linha.get("fluxoId", ""))
                 for linha in motivos
                 if linha.get("hora")
             )
@@ -3129,7 +3191,9 @@ class FonteReal:
     def infra_da_janela(self, ambiente: Ambiente, janela: str) -> Leitura[list[HoraDaInfra]]:
         def gerar(agora: datetime) -> list[HoraDaInfra] | None:
             inicio, fim, passo = fontes.limites_da_janela(janela, agora)
-            return self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True) or None
+            faixa = fontes.faixa_a_filtrar(janela)
+            horas = self._horas_da_infra(ambiente, inicio, fim, passo, com_minutos=True)
+            return [h for h in horas if fontes.na_faixa(h.hora, faixa)] or None
 
         return self._ler(fontes.fonte_infra_da_janela(ambiente, janela), gerar)
 
@@ -3142,7 +3206,8 @@ class FonteReal:
             inicio, fim, _ = fontes.limites_da_janela(janela, agora)
             dimensoes = [{"Name": "ClusterName", "Value": cluster}, {"Name": "ServiceName", "Value": servico}]
             # Hora a hora (de 5 em 5 minutos na última hora): a AWS só guarda pontos de hora depois de 63 dias.
-            segundos = 300 if janela == "1h" else 3600
+            segundos = int(fontes.passo_da_janela(janela).total_seconds())
+            faixa = fontes.faixa_a_filtrar(janela)
             # As cópias de agora: o último ponto de 1 minuto dos últimos 10 minutos.
             copias = self._varias_series(
                 {
@@ -3167,10 +3232,15 @@ class FonteReal:
             )
             entrada = [{"Name": "DistributionId", "Value": distribuicao}, {"Name": "Region", "Value": "Global"}]
             pedidos = self._varias_series({"p": ("AWS/CloudFront", "Requests", entrada, "Sum")}, segundos, inicio, fim, fontes.REGIAO_GLOBAL)["p"]
+            if faixa is not None:
+                # A régua de horas em vários dias: só os pontos das horas escolhidas.
+                uso = {k: {m: v for m, v in serie.items() if fontes.na_faixa(m, faixa)} for k, serie in uso.items()}
+                pedidos = {m: v for m, v in pedidos.items() if fontes.na_faixa(m, faixa)}
             subida = "filter @message like /Application startup complete/ | stats max(@timestamp) as ultima, count(*) as vezes"
             linha = self._consultar_em(regiao, [grupo], agora - timedelta(days=fontes.DIAS_DO_REGISTRO), agora, subida)
             ultima = linha[0].get("ultima") if linha else None
-            na_janela = self._consultar_em(regiao, [grupo], inicio, fim, subida)
+            subida_na_faixa = "filter @message like /Application startup complete/" + fontes.filtro_da_faixa_no_logs(faixa) + " | stats count(*) as vezes"
+            na_janela = self._consultar_em(regiao, [grupo], inicio, fim, subida_na_faixa)
 
             def ultimo(serie: dict[datetime, float]) -> int | None:
                 return round(serie[max(serie)]) if serie else None
@@ -3204,9 +3274,9 @@ class FonteReal:
     def chamadas_ao_verde(self, ambiente: Ambiente, janela: str) -> Leitura[ChamadasAoVerde]:
         def gerar(agora: datetime) -> ChamadasAoVerde | None:
             inicio, fim, _ = fontes.limites_da_janela(janela, agora)
-            linhas = self._consultar(
-                [ambiente], inicio, fim, 'filter evento = "verde_chamada" | stats count(*) as n by resultado, status, tipoErro', limite=10_000
-            )
+            faixa = fontes.faixa_a_filtrar(janela)
+            consulta = 'filter evento = "verde_chamada"' + fontes.filtro_da_faixa_no_logs(faixa) + " | stats count(*) as n by resultado, status, tipoErro"
+            linhas = self._consultar([ambiente], inicio, fim, consulta, limite=10_000)
             if not linhas:
                 return None
             por_status: dict[str, int] = {}

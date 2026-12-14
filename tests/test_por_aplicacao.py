@@ -44,25 +44,48 @@ def _clique(o: str, v: Any) -> dict[str, Any]:
 def test_o_mesmo_clique_tira_o_filtro() -> None:
     t = _tela()
     Escolha, proxima = t["Escolha"], t["proxima"]
-    escolha, _ = proxima(Escolha(), _clique("hora", 14), 1)
-    assert escolha.hora == 14
-    assert proxima(escolha, _clique("hora", 14), 1)[0].hora is None
-    escolha, _ = proxima(Escolha(), _clique("celula", "1:10"), 1)
-    assert (escolha.sem, escolha.hora) == (1, 10)
-    assert proxima(escolha, _clique("celula", "1:10"), 1)[0] == Escolha()
+    escolha, _ = proxima(Escolha(), _clique("sem", 1), 1)
+    assert escolha.sem == 1
+    assert proxima(escolha, _clique("sem", 1), 1)[0].sem is None
     escolha, _ = proxima(Escolha(), _clique("motivo", "rg_nao_encontrado"), 1)
     assert escolha.motivo == "rg_nao_encontrado"
     assert proxima(escolha, _clique("tirar", "motivo"), 1)[0].motivo is None
+    escolha, _ = proxima(Escolha(), _clique("comparar", "sim"), 1)
+    assert escolha.comparar == "sim"
+    assert proxima(escolha, _clique("comparar", "sim"), 1)[0].comparar is None
+
+
+def test_a_hora_fica_na_regua() -> None:
+    """Desde 11/12 a hora não é mais da escolha: a barra do "Hora a hora" e a célula do mapa
+    mexem na régua, e o mesmo clique tira."""
+    t = _tela()
+    Escolha, proxima, horas_depois = t["Escolha"], t["proxima"], t["horas_depois"]
+    assert horas_depois(None, Escolha(), _clique("hora", 14)) == (True, (14, 15))
+    assert horas_depois((14, 15), Escolha(), _clique("hora", 14)) == (True, None)
+    assert horas_depois((6, 12), Escolha(), _clique("hora", 14)) == (True, (14, 15))
+    # A célula escolhe o dia da semana e a hora juntos; clicar de novo tira os dois.
+    escolha, _ = proxima(Escolha(), _clique("celula", "1:10"), 1, None)
+    assert escolha.sem == 1
+    assert horas_depois(None, Escolha(), _clique("celula", "1:10")) == (True, (10, 11))
+    assert proxima(escolha, _clique("celula", "1:10"), 1, (10, 11))[0] == Escolha()
+    assert horas_depois((10, 11), escolha, _clique("celula", "1:10")) == (True, None)
+    # O x do horário e Limpar tiram a faixa; os outros cliques não mexem nela.
+    assert horas_depois((6, 12), Escolha(), _clique("tirar", "horas")) == (True, None)
+    assert horas_depois((6, 12), Escolha(), _clique("tirar", "tudo")) == (True, None)
+    assert horas_depois((6, 12), Escolha(), _clique("motivo", "parou")) == (False, (6, 12))
+    assert horas_depois((6, 12), Escolha(), None) == (False, (6, 12))
 
 
 def test_limpar_tira_tudo_e_o_dia_e_trocar_de_aplicacao_recomeca() -> None:
     t = _tela()
     Escolha, proxima = t["Escolha"], t["proxima"]
-    cheia = Escolha("maria", "pessoa_presa", 9, 2, "parou")
+    cheia = Escolha("maria", "pessoa_presa", 2, "parou", "sim")
     assert proxima(cheia, _clique("tirar", "tudo"), 1) == (Escolha("maria"), True)
     assert proxima(cheia, _clique("tirar", "dia"), 1) == (cheia, True)
     assert proxima(cheia, _clique("app", "email"), 1)[0] == Escolha("email")
     assert proxima(cheia, _clique("app", "nao_existe"), 1)[0] == cheia
+    assert Escolha.de(cheia.guardar()) == cheia
+    assert Escolha.de({"app": "maria", "hora": 9, "sem": 9, "comparar": "x"}) == Escolha("maria")
 
 
 def test_o_clique_no_sankey_escolhe_o_motivo_pelo_codigo_ou_pelo_nome() -> None:
@@ -99,26 +122,43 @@ def _componentes(no: Any) -> Iterator[Component]:
         yield from _componentes(getattr(no, "children", None))
 
 
-ESCOLHAS = [
-    {},
-    {"hora": 10},
-    {"sem": 1},
-    {"sem": 1, "hora": 10},
-    {"motivo": "rg_nao_encontrado"},
-    {"motivo": "concluiu"},
-    {"motivo": "parou"},
-    {"fluxo": "3df874f2-675a-4c43-9ec7-480f7c702f50"},
+ESCOLHAS: list[tuple[dict[str, Any], tuple[int, int] | None]] = [
+    ({}, None),
+    ({}, (10, 11)),
+    ({}, (18, 24)),
+    ({"sem": 1}, None),
+    ({"sem": 1}, (10, 11)),
+    ({"motivo": "rg_nao_encontrado"}, None),
+    ({"motivo": "concluiu"}, (6, 12)),
+    ({"motivo": "parou"}, None),
+    ({"fluxo": "3df874f2-675a-4c43-9ec7-480f7c702f50"}, None),
+    ({"comparar": "sim"}, None),
+    ({"comparar": "sim"}, (12, 18)),
 ]
 
 
-@pytest.mark.parametrize("escolha", ESCOLHAS, ids=lambda e: ",".join(e) or "nada")
-def test_cada_recorte_monta_a_tela_sem_hifen(escolha: dict[str, Any], cenario: str) -> None:
+@pytest.mark.parametrize(
+    ("escolha", "faixa"), ESCOLHAS, ids=lambda e: (",".join(e) or "nada") if isinstance(e, dict) else (f"{e[0]}-{e[1]}h" if e else "dia_todo")
+)
+def test_cada_recorte_monta_a_tela_sem_hifen(escolha: dict[str, Any], faixa: tuple[int, int] | None, cenario: str) -> None:
     t = _tela()
-    dados = t["ler"]("30dias", None, None, (datetime.now(FUSO) - timedelta(days=1)).date())
+    dados = t["ler"]("30dias", None, None, (datetime.now(FUSO) - timedelta(days=1)).date(), faixa)
     textos = list(_textos(t["corpo"](dados, t["Escolha"](**escolha))))
     assert textos
     assert not [x for x in textos if any(h in x for h in "-‐‑‒–—−")]
     assert not [x for x in textos if "sem dados" in x.lower()]
+
+
+def test_o_recorte_respeita_a_faixa_da_regua() -> None:
+    t = _tela()
+    Recorte = t["Recorte"]
+    hoje = datetime.now(FUSO).replace(minute=30, second=0, microsecond=0)
+    dias = frozenset({hoje.date()})
+    assert Recorte(dias, None, (14, 16), None).passa(hoje.replace(hour=14))
+    assert Recorte(dias, None, (14, 16), None).passa(hoje.replace(hour=15))
+    assert not Recorte(dias, None, (14, 16), None).passa(hoje.replace(hour=16))
+    assert Recorte(dias, None, (14, 16), None).passa(hoje.replace(hour=16), com_hora=False)
+    assert Recorte(dias, None, None, None).passa(hoje.replace(hour=3))
 
 
 @pytest.mark.parametrize("app", ["email", "autoriza", "paineis", "coilab"])

@@ -153,7 +153,7 @@ def test_eventos_do_tom_contam_as_falhas_da_maria(monkeypatch: pytest.MonkeyPatc
 
 def test_a_tela_abre_com_o_chat_de_teste(layout_da_tela: Callable[[str], Any]) -> None:
     texto = " ".join(_textos(layout_da_tela("Análise do tom")))
-    assert "O que a Maria já fez" in texto and "Rodar nas 8 conversas recentes" in texto and "Chat de teste" in texto
+    assert "O que a Maria já fez" in texto and "Rodar nas 6 conversas do período" in texto and "Chat de teste" in texto
 
 
 def test_o_lote_registra_quem_rodou(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
