@@ -158,6 +158,22 @@ def _svg(texto: str) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(texto.encode()).decode()
 
 
+# ── A tendência (11/12) ───────────────────────────────────────────────────
+# Uma lente, desligada por padrão: o gasto por dia de cada serviço no mês, comparado ao gasto por dia
+# do mês anterior inteiro. Comparar por dia deixa o mês corrente (ainda pela metade) justo com o anterior.
+
+TENDENCIAS = {"todos": "Todos os serviços", "subindo": "Subindo", "caindo": "Caindo", "novos": "Novos"}
+SINAIS = {"subindo": "↑", "caindo": "↓", "novos": "novo"}
+DICAS_DA_TENDENCIA = {
+    "todos": "Sem lente: todos os serviços do mês.",
+    "subindo": "O gasto por dia passou do anterior em 15% ou mais.",
+    "caindo": "O gasto por dia ficou 15% ou mais abaixo do anterior.",
+    "novos": "Serviços sem gasto no mês anterior.",
+}
+VARIACAO_MINIMA = 0.15
+GASTO_MINIMO = 0.05  # menos de 5 centavos no mês é ruído, não tendência
+
+
 # ── A escolha ─────────────────────────────────────────────────────────────
 
 
@@ -166,6 +182,7 @@ class Escolha(NamedTuple):
     mes: str | None = None  # o mês do calendário ("2026-11"); nenhum é o último mês com gasto
     clicado: str | None = None  # o mês clicado nos 12 meses: vale por cima do calendário
     cat: str = "todas"
+    tend: str = "todos"  # a lente da tendência (11/12): todos, subindo, caindo ou novos
 
     @staticmethod
     def de(guardado: Any) -> Escolha:
@@ -175,12 +192,13 @@ class Escolha(NamedTuple):
         def mes(v: Any) -> str | None:
             return v if isinstance(v, str) and len(v) == 7 else None
 
-        app, cat = guardado.get("app"), guardado.get("cat")
+        app, cat, tend = guardado.get("app"), guardado.get("cat"), guardado.get("tend")
         return Escolha(
             app if app in ("todas", *ORDEM) else "todas",
             mes(guardado.get("mes")),
             mes(guardado.get("clicado")),
             cat if cat in CATEGORIAS else "todas",
+            tend if tend in TENDENCIAS else "todos",
         )
 
     def guardar(self) -> dict[str, Any]:
@@ -197,13 +215,21 @@ def proxima(atual: Escolha, gatilho: Any) -> Escolha:
         if v != "todas" and v not in CATEGORIAS:
             return atual
         return atual._replace(cat="todas" if atual.cat == v else v)
+    if o == "tend":
+        if v not in TENDENCIAS:
+            return atual
+        return atual._replace(tend="todos" if atual.tend == v else v)
     if o == "mes":
         return atual._replace(clicado=None if atual.clicado == v else v, cat="todas")
     if o == "tirar":
         if v == "cat":
             return atual._replace(cat="todas")
-        if v in ("mes", "tudo"):
+        if v == "tend":
+            return atual._replace(tend="todos")
+        if v == "mes":
             return atual._replace(clicado=None, cat="todas")
+        if v == "tudo":
+            return atual._replace(clicado=None, cat="todas", tend="todos")
     return atual
 
 
@@ -271,6 +297,8 @@ class DoMes(NamedTuple):
     dias: list[tuple[date, float]]
     rotulo: str  # "NOVEMBRO ATÉ 25/11" ou "OUTUBRO DE 2026 · MÊS INTEIRO"
     parcial: bool
+    dias_lidos: int = 0  # os dias do mês que o Cost Explorer já tem
+    dias_antes: int = 0  # os dias do mês anterior inteiro
 
     def da_categoria(self, cat: str) -> float:
         return sum(i.valor for i in self.itens if i.cat == cat)
@@ -310,7 +338,23 @@ def do_mes(c: CustosDaConta, mes: date) -> DoMes:
         dias,
         rotulo,
         parcial,
+        max(0, (min(c.ate, fim) - mes).days + 1),
+        gasto.ultimo_do_mes(anterior).day,
     )
+
+
+def tendencia(i: Item, m: DoMes) -> str | None:
+    """subindo, caindo ou novos, pelo gasto por dia; None quando o serviço anda igual ou é pequeno demais."""
+    if not i.antes or i.antes < 0.005:
+        return "novos" if i.valor >= GASTO_MINIMO else None
+    if m.dias_lidos <= 0 or m.dias_antes <= 0 or max(i.valor, i.antes) < GASTO_MINIMO:
+        return None
+    razao = (i.valor / m.dias_lidos) / (i.antes / m.dias_antes)
+    if razao >= 1 + VARIACAO_MINIMA:
+        return "subindo"
+    if razao <= 1 - VARIACAO_MINIMA:
+        return "caindo"
+    return None
 
 
 def _orcamento(dados: Leituras) -> OrcamentoDaConta | None:
@@ -400,6 +444,9 @@ def _filtros_dos_graficos(escolha: Escolha, mes: date) -> html.Div | None:
     if escolha.cat != "todas":
         nome = CATEGORIAS[escolha.cat].nome
         chips.append(_chip_de_tirar("cat", f"Categoria: {nome}", f"Tirar o filtro da categoria {nome}"))
+    if escolha.tend != "todos":
+        nome = TENDENCIAS[escolha.tend]
+        chips.append(_chip_de_tirar("tend", f"Tendência: {nome}", f"Tirar a lente {nome}"))
     if not chips:
         return None
     return html.Div(
@@ -407,7 +454,10 @@ def _filtros_dos_graficos(escolha: Escolha, mes: date) -> html.Div | None:
             html.Span("FILTRO DOS GRÁFICOS", className="cus-filtros-rotulo"),
             *chips,
             html.Button("Limpar", id={"tipo": CLIQUE, "o": "tirar", "v": "tudo", "k": ""}, n_clicks=0, type="button", className="cus-limpar"),
-            html.Span("clique de novo no gráfico para tirar", className="porapp-nota"),
+            html.Span(
+                "clique de novo no gráfico para tirar" if escolha.clicado or escolha.cat != "todas" else "a tendência vale para a lista dos maiores gastos",
+                className="porapp-nota",
+            ),
         ],
         className="cus-filtros",
         role="group",
@@ -641,8 +691,8 @@ def _blocos(dados: Leituras, m: DoMes, escolha: Escolha) -> html.Section:
 
 
 def _detalhe(dados: Leituras, m: DoMes, escolha: Escolha) -> html.Section:
-    cat = escolha.cat
-    lista = [i for i in m.itens if cat == "todas" or i.cat == cat]
+    cat, tend = escolha.cat, escolha.tend
+    lista = [i for i in m.itens if (cat == "todas" or i.cat == cat) and (tend == "todos" or tendencia(i, m) == tend)]
     top = sorted(lista, key=lambda i: -i.valor)[:10]
     maximo = max([0.01, *(max(i.valor, i.antes or 0) for i in top)])
     linhas = []
@@ -661,7 +711,14 @@ def _detalhe(dados: Leituras, m: DoMes, escolha: Escolha) -> html.Section:
                 _botao(
                     "cat",
                     i.cat,
-                    [html.Span(i.nome, className="cus-detalhe-nome"), barra, html.Strong(_d(i.valor))],
+                    [
+                        html.Span(
+                            [i.nome, html.Span(SINAIS[tend], className="cus-sinal") if tend != "todos" else None],
+                            className="cus-detalhe-nome",
+                        ),
+                        barra,
+                        html.Strong(_d(i.valor)),
+                    ],
                     "cus-detalhe-linha",
                     escolhido,
                     dica,
@@ -671,12 +728,18 @@ def _detalhe(dados: Leituras, m: DoMes, escolha: Escolha) -> html.Section:
         )
     titulo = "Os 10 maiores gastos" if cat == "todas" else CATEGORIAS[cat].nome
     total = m.total if cat == "todas" else m.da_categoria(cat)
-    nota = f"serviço a serviço · traço cinza = {MESES[gasto.mes_anterior(m.mes).month - 1]} inteiro, quando havia uso"
+    antes = MESES[gasto.mes_anterior(m.mes).month - 1]
+    nota = f"serviço a serviço · traço cinza = {antes} inteiro, quando havia uso"
+    if tend != "todos":
+        titulo = f"{TENDENCIAS[tend]} em {MESES[m.mes.month - 1]}" + ("" if cat == "todas" else f" · {CATEGORIAS[cat].nome}")
+        total = sum(i.valor for i in lista)
+        nota = f"gasto por dia comparado ao de {antes} inteiro · traço cinza = {antes}"
+    vazio = html.P(f"Nenhum serviço {TENDENCIAS[tend].lower()} neste mês.", className="texto-vazio") if not linhas else None
     return quadro_do_canvas(
         titulo,
         None,
         html.Span(_d(total), className="cus-total"),
-        [html.Span(nota, className="porapp-nota"), html.Ul(linhas, className="cus-detalhe")],
+        [html.Span(nota, className="porapp-nota"), html.Ul(linhas, className="cus-detalhe") if linhas else vazio],
         [dados.custos],
         dados.agora,
         "cus-quadro cus-quadro-detalhe",
@@ -1327,6 +1390,48 @@ def corpo(dados: Leituras, escolha: Escolha) -> list[Any]:
     ]
 
 
+ID_DA_TENDENCIA = "custos-tend"
+
+
+def opcoes_da_tendencia(escolha: Escolha) -> list[Any]:
+    botoes = [
+        html.Button(
+            nome,
+            id={"tipo": CLIQUE, "o": "tend", "v": chave, "k": "topo"},
+            n_clicks=0,
+            type="button",
+            className="regua-atalho" + (" ativo" if escolha.tend == chave else ""),
+            title=DICAS_DA_TENDENCIA[chave],
+            **aria(pressed="true" if escolha.tend == chave else "false"),
+        )
+        for chave, nome in TENDENCIAS.items()
+    ]
+    return [
+        html.Div(botoes, className="regua-atalhos"),
+        html.P("Gasto por dia de cada serviço, comparado ao do mês anterior inteiro.", className="regua-dica"),
+    ]
+
+
+def filtro_de_tendencia(escolha: Escolha) -> html.Details:
+    return html.Details(
+        [
+            html.Summary(
+                [icone("atividade"), html.Span(TENDENCIAS[escolha.tend], id=f"{ID_DA_TENDENCIA}-rotulo"), icone("abaixo")],
+                className="intervalo-botao regua-botao",
+                title="Escolher a tendência",
+            ),
+            html.Div(
+                html.Div(opcoes_da_tendencia(escolha), id=f"{ID_DA_TENDENCIA}-miolo", className="regua-miolo cus-tend-miolo"),
+                className="intervalo-painel regua-painel",
+                role="dialog",
+                **aria(label="Escolher a tendência"),
+            ),
+        ],
+        id=f"{ID_DA_TENDENCIA}-caixa",
+        className="regua-caixa cus-tend-caixa",
+    )
+
+
 def _pergunta(dados: Leituras) -> str:
     orcamento = _orcamento(dados)
     cabe = f"de {_d0(orcamento.limite)}" if orcamento else "da conta"
@@ -1347,8 +1452,14 @@ def layout(app: str | None = None, **_: str) -> html.Div:
                         className="app-titulo",
                     ),
                     html.Div(
-                        [html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, mes_padrao(dados.custos, dados.agora))],
-                        className="tela-filtro",
+                        [
+                            html.Div(
+                                [html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, mes_padrao(dados.custos, dados.agora))],
+                                className="tela-filtro",
+                            ),
+                            html.Div([html.P("TENDÊNCIA", className="tela-filtro-rotulo"), filtro_de_tendencia(escolha)], className="tela-filtro"),
+                        ],
+                        className="cus-filtros-topo",
                     ),
                 ],
                 className="tela-cabecalho app-cabecalho",
@@ -1366,13 +1477,46 @@ def layout(app: str | None = None, **_: str) -> html.Div:
     Output("custos-corpo", "children"),
     Output("custos-fontes", "children"),
     Output("custos-pergunta", "children"),
+    Output(f"{ID_DA_TENDENCIA}-rotulo", "children"),
+    Output(f"{ID_DA_TENDENCIA}-miolo", "children"),
     Input("relogio", "n_intervals"),
     Input("custos-escolha", "data"),
 )
 def atualizar(_: int | None, guardado: Any) -> tuple[Any, ...]:
     escolha = Escolha.de(guardado)
     dados = ler(escolha)
-    return corpo(dados, escolha), lista_de_fontes(dados.todas(), dados.agora), _pergunta(dados)
+    return (
+        corpo(dados, escolha),
+        lista_de_fontes(dados.todas(), dados.agora),
+        _pergunta(dados),
+        TENDENCIAS[escolha.tend],
+        opcoes_da_tendencia(escolha),
+    )
+
+
+# Fecha o quadro da tendência depois da escolha, e com clique fora ou Esc (o <details> é do navegador).
+dash.clientside_callback(
+    """
+    function (_escolha) {
+      if (!window.visorTendencia) {
+        window.visorTendencia = true;
+        document.addEventListener("click", function (ev) {
+          var caixa = document.getElementById("custos-tend-caixa");
+          if (caixa && caixa.open && !caixa.contains(ev.target)) caixa.removeAttribute("open");
+        });
+        document.addEventListener("keydown", function (ev) {
+          var caixa = document.getElementById("custos-tend-caixa");
+          if (ev.key === "Escape" && caixa && caixa.open) { caixa.removeAttribute("open"); var b = caixa.querySelector("summary"); if (b) b.focus(); }
+        });
+      }
+      var caixa = document.getElementById("custos-tend-caixa");
+      if (caixa) caixa.removeAttribute("open");
+      return window.dash_clientside.no_update;
+    }
+    """,
+    Output(f"{ID_DA_TENDENCIA}-caixa", "className"),
+    Input("custos-escolha", "data"),
+)
 
 
 @callback(

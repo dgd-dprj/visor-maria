@@ -3613,3 +3613,12 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .cnv-trilho-ponto { grid-column: 1; grid-row: 1 / span 2; }
   .cnv-trilho-texto { grid-column: 2; }
 }
+
+/* Custos (11/12): o mês e a tendência lado a lado no alto; o sinal da lente na lista dos maiores gastos. */
+.cus-filtros-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+.cus-tend-miolo { width: 340px; }
+.cus-filtros-topo .tela-filtro { align-items: flex-start; }
+.cus-filtros-topo .tela-filtro-rotulo { text-align: left; }
+.cus-sinal { margin-left: 6px; padding: 0 6px; border: 1px solid #e3e6de; border-radius: 6px; font-size: 0.7rem; font-weight: 700; color: #114e2f; }
+@media (max-width: 1099px) { .cus-filtros-topo { justify-content: flex-start; } }
+@media (max-width: 599px) { .cus-tend-miolo { width: auto; } }

@@ -442,6 +442,20 @@ CUSTOS = Tela(
             por_dentro="cabecalho.filtro_de_mes(ID_DO_MES) e custos.mes_padrao (corrente, ou o mês de CustosDaConta.ate se ele ainda não chegou).",
         ),
         Quadro(
+            nome="TENDÊNCIA",
+            mostra=(
+                "O botão ao lado do mês, desligado por padrão (Todos os serviços). Escolhe uma lente para a lista dos maiores gastos: Subindo, Caindo ou Novos."
+            ),
+            como_ler=(
+                "Compara o gasto por dia de cada serviço no mês com o gasto por dia do mês anterior inteiro. Por dia, o mês corrente, ainda "
+                "pela metade, fica justo com o anterior: um serviço pode estar subindo mesmo com o total do mês ainda abaixo do traço cinza. "
+                "Subindo e Caindo pedem 15% de diferença ou mais; Novos são os serviços sem gasto no mês anterior. Menos de 5 centavos não "
+                "conta. A lente aparece no filtro dos gráficos, com o x, e cada serviço da lista ganha o sinal (seta ou novo)."
+            ),
+            de_onde="Do mesmo Cost Explorer da lista: a lente não faz consulta nova.",
+            por_dentro="custos.tendencia(item, mes), com DoMes.dias_lidos e dias_antes; Escolha.tend; filtro_de_tendencia no alto.",
+        ),
+        Quadro(
             nome="Abas das aplicações",
             mostra=(
                 "Todas (a conta inteira), Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web. O ponto de cada aba diz "
@@ -456,8 +470,8 @@ CUSTOS = Tela(
         ),
         Quadro(
             nome="FILTRO DOS GRÁFICOS",
-            mostra="Aparece com um mês clicado nos 12 meses ou uma categoria escolhida: um botão para cada um, com o x, e o botão Limpar.",
-            como_ler="O x tira só aquele filtro; Limpar tira o mês clicado e a categoria. Clicar de novo no mesmo ponto do gráfico também tira.",
+            mostra="Aparece com um mês clicado nos 12 meses, uma categoria escolhida ou uma tendência: um botão para cada um, com o x, e o botão Limpar.",
+            como_ler="O x tira só aquele filtro; Limpar tira o mês clicado, a categoria e a tendência. Clicar de novo no mesmo ponto do gráfico também tira.",
             de_onde="Do que foi clicado na tela.",
             por_dentro="custos._filtros_dos_graficos e proxima (o='tirar', v='mes', 'cat' ou 'tudo').",
         ),
