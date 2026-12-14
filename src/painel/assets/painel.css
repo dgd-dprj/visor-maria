@@ -3925,7 +3925,12 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 }
 /* A busca encolhe para a busca, o mês, o tipo e a situação caberem numa linha no computador. */
 .nvt-barra { flex-wrap: wrap; }
-.nvt-barra .nvt-busca { flex: 1 1 200px; min-width: 200px; max-width: 360px; }
+/* 14/12: a busca maior (pedido da Nicole); cresce para ocupar o que sobra da linha. */
+.nvt-barra { gap: 8px; }
+.nvt-barra .nvt-busca { flex: 1 1 360px; min-width: 300px; max-width: none; }
+.nvt-barra .nvt-busca .nov-busca-campo { font-size: 0.95rem; }
+.nvt-barra .intervalo-botao { gap: 6px; padding: 0 12px; }
+.nvt-barra .nvt-segmento { gap: 6px; padding: 0 10px; }
 @media (max-width: 760px) { .nvt-barra .nvt-busca { flex: 1 1 100%; max-width: none; } }
 /* O quadro do tipo abre alinhado pela direita do botão (em 768 px, alinhado pela esquerda, passava da borda). */
 @media (min-width: 600px) { .nvt-barra .nvt-tipo-caixa .intervalo-painel { left: auto; right: 0; } }
