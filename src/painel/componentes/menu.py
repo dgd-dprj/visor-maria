@@ -162,7 +162,8 @@ def conta() -> html.Div:
 
 
 def sino() -> html.Details:
-    """O sino do menu (14/12): abre as últimas novidades do Visor, com "Ver todas" no fim. A lista e o número são
+    """O sino do menu (14/12): abre as últimas novidades do Visor, com "Ver todas" no fim (a página Todas as
+    novidades, a mesma do link da tela Notificações). A lista e o número são
     de cada pessoa e vêm de pages/notificacoes.py (`contar_no_menu`). O resumo mantém o id de item do menu, para
     acender quando a tela Notificações está aberta."""
     return html.Details(
@@ -180,11 +181,15 @@ def sino() -> html.Details:
             html.Div(
                 [
                     html.Div(
-                        [html.Strong("Notificações"), html.Span(id="menu-sino-resumo", className="menu-sino-resumo")],
+                        [
+                            # O título leva à tela Notificações (as últimas); "Ver todas", à página Todas as novidades.
+                            dcc.Link(html.Strong("Notificações"), href="/notificacoes", className="menu-sino-tela", title="Abrir a tela Notificações"),
+                            html.Span(id="menu-sino-resumo", className="menu-sino-resumo"),
+                        ],
                         className="menu-sino-topo",
                     ),
                     html.Div(id="menu-sino-lista", className="menu-sino-lista"),
-                    dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes", className="menu-sino-todas"),
+                    dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes/todas", className="menu-sino-todas"),
                 ],
                 className="menu-sino-painel",
                 role="dialog",

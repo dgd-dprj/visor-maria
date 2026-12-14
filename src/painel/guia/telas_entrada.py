@@ -310,7 +310,7 @@ TODAS = Tela(
 NOTIFICACOES = Tela(
     chave="/notificacoes",
     nome="Notificações",
-    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. O clique abre as últimas novidades e, no fim, Ver todas, que leva a esta tela. Abre sem trocar a visão do menu.',
+    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. O clique abre o quadro com as últimas novidades: o título Notificações abre esta tela, e Ver todas, a página Todas as novidades. Abre sem trocar a visão do menu.',
     em_uma_frase="As novidades do próprio Visor: telas novas, botões novos e mudanças, cada uma com o passo a passo e a foto.",
     para_quem="Para toda a equipe que usa o Visor, da gestão à técnica.",
     quando_usar="Quando o sino do menu mostrar um número: é novidade que você ainda não leu.",
@@ -318,20 +318,27 @@ NOTIFICACOES = Tela(
         Quadro(
             "O sino do menu",
             "Um quadro que abre ao clicar em Notificações no menu: quantas novidades faltam ler, as cinco mais novas (a não lida com um ponto verde e o título em negrito) e, no fim, Ver todas.",
-            "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre esta tela inteira, com os filtros e a busca. O quadro fecha ao clicar fora dele ou com o Esc.",
+            "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre a página Todas as novidades, com os filtros e a busca. O quadro fecha ao clicar fora dele ou com o Esc.",
             "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
             "sino() em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_menu em pages/notificacoes.py (menu-sino-lista e menu-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha e se posiciona pelo navegador.py.",
         ),
         Quadro(
+            "Últimas novidades",
+            "A lista da tela: quantas faltam ler, as 8 novidades mais novas (o tipo, o título e a data) e, no fim, o link Ver todas as novidades, como Todas as mudanças em Acessos e mudanças.",
+            "A não lida tem um ponto verde e o título em negrito; a salva, uma estrela. Clique numa para ler ao lado: ela fica como lida, e o número do sino diminui. Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades.",
+            "As 8 primeiras da lista de novidades, a mais nova primeiro.",
+            "montar_ultimas e ULTIMAS_NA_TELA em pages/notificacoes.py; o modo ultimas fica no store notif-escolha.",
+        ),
+        Quadro(
             "Filtros MÊS e TIPO",
-            "No topo, à direita: MÊS (cada mês que teve novidade, o mês atual e Todos os meses) e TIPO (Todos os tipos, Telas novas, Botões novos e Mudanças).",
-            "A tela abre sempre no mês atual. Para rever o que entrou antes, escolha outro mês ou Todos os meses. O quadro fecha sozinho depois da escolha.",
+            "Na página Todas as novidades, no topo, à direita: MÊS (cada mês que teve novidade, o mês atual e Todos os meses) e TIPO (Todos os tipos, Telas novas, Botões novos e Mudanças).",
+            "A página abre sempre no mês atual. Para rever o que entrou antes, escolha outro mês ou Todos os meses. O quadro fecha sozinho depois da escolha. A volta para as Notificações fica no alto.",
             "Os meses vêm das datas das novidades; o mês atual aparece mesmo sem novidade.",
             "filtros_do_topo, opcoes_do_mes e opcoes_do_tipo em pages/notificacoes.py; o mês e o tipo ficam no store notif-escolha.",
         ),
         Quadro(
-            "Lista das novidades",
-            "Em cima, a busca. Embaixo dela, as abas Não lidas, Lidas e Salvas, com quantas tem cada uma dentro dos filtros, e a lista: o tipo (Tela nova, Botão novo ou Mudança), o título e a data. Acima da lista, o link Marcar todas como lidas.",
+            "Lista de todas as novidades",
+            "Na página Todas as novidades: em cima, a busca. Embaixo dela, as abas Não lidas, Lidas e Salvas, com quantas tem cada uma dentro dos filtros, e a lista: o tipo (Tela nova, Botão novo ou Mudança), o título e a data. Acima da lista, o link Marcar todas como lidas.",
             "A busca procura no título, no texto e no passo a passo, sem depender de acento nem de maiúscula. A novidade não lida tem um ponto verde e o título em negrito; a salva, uma estrela. A lista vem separada por mês, a mais nova primeiro. Só o clique numa novidade a marca como lida, e o número do sino diminui; trocar de aba ou de filtro não marca nada. Sem resultado, a tela oferece Buscar em todos os meses ou Limpar busca e filtros.",
             "Lista escrita no código a cada mudança do Visor, desde novembro de 2026, com a foto tirada com dados simulados.",
             "NOVIDADES em painel/novidades.py; filtradas, bate_com_a_busca, lista_e_aberta e da_aba em pages/notificacoes.py. Sem aba escolhida, abre em Não lidas se houver alguma, senão em Lidas.",
@@ -345,10 +352,10 @@ NOTIFICACOES = Tela(
         ),
         Quadro(
             "Grupo do Telegram: Monitoramento Maria CRC",
-            "Embaixo da lista: uma frase dizendo que os alertas das aplicações chegam no grupo, e não nesta tela; três blocos (Avisos, Resumos e Comandos); a linha Como ler; e, no fim, que para entrar no grupo é só pedir à equipe técnica.",
-            "Avisos chegam sozinhos: token do Verde, Verde fora do ar, conversa enviada ao atendimento humano por erro, publicação, infraestrutura, versão nova de fluxo e Terraform diferente da AWS. Resumos: todo dia às 9h e todo dia 1º às 10h. No grupo, /status, /hoje, /ontem e /mes respondem com uma imagem.",
-            "Texto fixo, escrito no código: o Visor não lê nada do grupo.",
-            "_telegram(), AVISOS_DO_GRUPO, RESUMOS_DO_GRUPO e COMANDOS_DO_GRUPO em pages/notificacoes.py. Sem link de entrada (14/12): quem usa o Visor já está no grupo.",
+            "Embaixo da lista: uma frase dizendo que os alertas das aplicações chegam no grupo, e não nesta tela; três blocos (Avisos, Resumos e Comandos); a linha Como ler; e o botão Entrar no grupo do Telegram.",
+            "Avisos chegam sozinhos: token do Verde, Verde fora do ar, conversa enviada ao atendimento humano por erro, publicação, infraestrutura, versão nova de fluxo e Terraform diferente da AWS. Resumos: todo dia às 9h e todo dia 1º às 10h. No grupo, /status, /hoje, /ontem e /mes respondem com uma imagem. Sem o link cadastrado, a tela pede o link à equipe técnica.",
+            "O link fica fora do código, porque o repositório é público.",
+            "_telegram(), AVISOS_DO_GRUPO, RESUMOS_DO_GRUPO e COMANDOS_DO_GRUPO em pages/notificacoes.py; notificacoes.link_do_telegram lê PAINEL_TELEGRAM_GRUPO ou, com o login ligado, o parâmetro /visor-maria/telegram-grupo. Só mostra link https.",
         ),
     ),
     tarefas=(
@@ -356,7 +363,7 @@ NOTIFICACOES = Tela(
             "Ler uma novidade",
             (
                 "Clique em Notificações no menu: abre o quadro com as últimas novidades.",
-                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e procure na aba Não lidas.",
+                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas as novidades e procure na aba Não lidas.",
                 "Leia COMO USAR e clique em Ir para, com o nome da tela, para experimentar.",
                 "Para seguir, clique em Próxima não lida.",
             ),
@@ -364,6 +371,7 @@ NOTIFICACOES = Tela(
         Tarefa(
             "Achar uma novidade antiga",
             (
+                "Em Notificações, clique em Ver todas as novidades, no fim da lista.",
                 "No topo, em MÊS, escolha Todos os meses (ou o mês que quer rever).",
                 "Se quiser, escolha em TIPO só as telas novas, os botões novos ou as mudanças.",
                 "Escreva na busca uma palavra, como custos ou filtro: a lista mostra só as que falam disso.",
@@ -374,7 +382,7 @@ NOTIFICACOES = Tela(
             (
                 "Abra a novidade.",
                 'Clique em "☆ Salvar para ler depois".',
-                "Ela aparece na aba Salvas. Para tirar, abra e clique em ★ Salva.",
+                "Ela aparece na aba Salvas, em Ver todas as novidades. Para tirar, abra e clique em ★ Salva.",
             ),
         ),
     ),
@@ -389,7 +397,7 @@ NOTIFICACOES = Tela(
         ),
         Pergunta(
             "Onde estão as novidades dos meses anteriores?",
-            "A tela abre no mês atual. Os meses anteriores ficam no filtro MÊS, em Todos os meses ou em cada mês, para quem quiser rever o que mudou desde novembro.",
+            "A tela mostra as 8 mais novas. As outras ficam em Ver todas as novidades, no fim da lista: lá, o filtro MÊS mostra cada mês ou Todos os meses, desde novembro.",
         ),
     ),
     termos=("telegram",),
@@ -398,8 +406,9 @@ NOTIFICACOES = Tela(
         "As fotos das novidades usam dados simulados: os números delas não são os de hoje.",
     ),
     codigo=(
-        "pages/notificacoes.py (path /notificacoes; /alertas abre esta tela). Lista em painel/novidades.py, fotos em assets/novidades/. "
-        "Stores: notif-escolha (aba, novidade aberta, mês e tipo), notif-marcou e notif-lido; a busca é o campo notif-busca. No menu, notificacoes-versao. "
+        "pages/notificacoes.py (path /notificacoes, as últimas; /notificacoes/todas, Todas as novidades, registrada no mesmo arquivo; /alertas abre esta tela). "
+        "Lista em painel/novidades.py, fotos em assets/novidades/. "
+        "Stores: notif-escolha (aba, novidade aberta, mês, tipo e modo), notif-marcou e notif-lido; a busca é o campo notif-busca. No menu, notificacoes-versao. "
         "contar_no_menu escreve o número de menu-alertas-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
     ),
     apelidos=("Notificações", "novidades", "sino", "alertas", "avisos"),

@@ -58,6 +58,22 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "notificacoes-ultimas-e-todas",
+        _d(14, DEZ),
+        "mudanca",
+        "Notificações mostram as últimas, e Ver todas abre o resto",
+        "A tela Notificações ficou mais curta: as 8 novidades mais novas e, no fim da lista, Ver todas as novidades, como em Acessos e mudanças.",
+        "No menu, Notificações. Ver todas as novidades fica no fim da lista.",
+        (
+            "Abra Notificações: a lista mostra as 8 mais novas, com quantas faltam ler.",
+            "Clique numa novidade para ler ao lado. Ela fica lida, e o número do sino diminui.",
+            "Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades.",
+            "Na página Todas as novidades, use MÊS, TIPO, a busca e as abas. Para voltar, clique em Novidades do Visor, no alto.",
+        ),
+        "/notificacoes",
+        "A tela Notificações com as últimas novidades à esquerda, o detalhe de uma à direita e o link Ver todas as novidades no fim da lista.",
+    ),
+    _n(
         "sino-com-as-ultimas",
         _d(14, DEZ),
         "botao",
@@ -67,7 +83,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         (
             "Clique em Notificações no menu: o quadro abre ao lado do menu.",
             "Clique numa novidade para abrir nas Notificações. Ela fica lida, e o número do sino diminui.",
-            "Ver todas, no fim do quadro, abre a lista inteira, com os filtros e a busca.",
+            "Ver todas, no fim do quadro, abre a página Todas as novidades, com os filtros e a busca.",
             "Para fechar sem escolher, clique fora do quadro ou aperte Esc.",
         ),
         "/notificacoes",
@@ -79,8 +95,9 @@ NOVIDADES: tuple[Novidade, ...] = (
         "botao",
         "Novidades: filtro de mês e de tipo, e busca",
         "As Notificações abrem no mês atual e ganharam os filtros MÊS e TIPO e uma busca, para achar qualquer novidade, inclusive as antigas.",
-        "Notificações, no topo à direita: MÊS e TIPO. A busca fica em cima da lista.",
+        "Notificações, Ver todas as novidades: no topo à direita, MÊS e TIPO. A busca fica em cima da lista.",
         (
+            "Em Notificações, clique em Ver todas as novidades, no fim da lista.",
             "Para ver outro mês, clique em MÊS e escolha o mês ou Todos os meses.",
             "Em TIPO, escolha Telas novas, Botões novos ou Mudanças.",
             "Escreva na busca uma palavra, como custos: não precisa de acento nem de maiúscula.",
@@ -97,11 +114,11 @@ NOVIDADES: tuple[Novidade, ...] = (
         "O sino do menu avisa quando o Visor ganha tela nova, botão novo ou muda o jeito de usar, com o passo a passo e a foto.",
         'No menu, no topo, o item "Notificações". O número ao lado conta as novidades que você ainda não abriu.',
         (
-            "Clique em Notificações no menu e, no fim do quadro, em Ver todas.",
+            "Clique em Notificações no menu.",
             "Clique numa novidade para ver o passo a passo e a foto. Ela fica como lida, e o número do sino diminui.",
             'Para ler depois, clique em "☆ Salvar para ler depois": ela vai para a aba Salvas.',
             "Lido e salvo ficam guardados para você, em qualquer computador em que entrar no Visor.",
-            "Os alertas das aplicações, como credencial e banco, chegam no grupo da equipe no Telegram, explicado embaixo da lista.",
+            "Os alertas das aplicações, como credencial e banco, chegam no grupo da equipe no Telegram. O link para entrar fica embaixo da lista.",
         ),
         "/notificacoes",
         "A tela Notificações: a lista de novidades à esquerda, com as abas Não lidas, Lidas e Salvas, e o detalhe de uma novidade à direita.",

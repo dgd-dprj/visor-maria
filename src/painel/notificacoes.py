@@ -39,9 +39,11 @@ from painel import login
 registro = logging.getLogger(__name__)
 
 PREFIXO = "/visor-maria/notificacoes/"
+PARAMETRO_DO_TELEGRAM = "/visor-maria/telegram-grupo"  # o link de entrada no grupo; "-": ainda sem link
 LIMITE_DO_PARAMETRO = 4000  # o parâmetro padrão guarda até 4 KB
 MAXIMO_DE_SALVOS = 50
 GUARDAR_NA_MEMORIA_S = 30  # a leitura do parâmetro vale este tempo; o clique grava na hora
+GUARDAR_O_LINK_S = 600
 LOCAL = "local"  # quem é a pessoa sem login, na máquina
 
 
@@ -233,3 +235,28 @@ def alternar_salvo(g: Guarda, pessoa: str, chave: str) -> bool:
     atual = g.marcas(pessoa, fresco=True)
     salvos = tuple(c for c in atual.salvos if c != chave) if chave in atual.salvos else (*atual.salvos, chave)
     return g.gravar(pessoa, atual._replace(salvos=salvos))
+
+
+# ── O link do grupo do Telegram ──────────────────────────────────────────────
+
+_LINK: tuple[float, str | None] | None = None
+
+
+def link_do_telegram(relogio: Callable[[], float] = time.monotonic) -> str | None:
+    """O link de entrada no grupo: `PAINEL_TELEGRAM_GRUPO` na máquina; com login, o parâmetro.
+    Fica fora do código porque o repositório é público."""
+    global _LINK
+    if (valor := os.environ.get("PAINEL_TELEGRAM_GRUPO", "").strip()) or login.modo_do_login() != "cognito":
+        return valor if valor.startswith("https://") else None
+    if _LINK is not None and relogio() - _LINK[0] < GUARDAR_O_LINK_S:
+        return _LINK[1]
+    link: str | None = None
+    try:
+        import boto3
+
+        lido = str(boto3.client("ssm", region_name=_regiao()).get_parameter(Name=PARAMETRO_DO_TELEGRAM)["Parameter"]["Value"]).strip()
+        link = lido if lido.startswith("https://") else None
+    except Exception as erro:  # noqa: BLE001
+        registro.warning("Notificações: não li o link do Telegram (%s)", type(erro).__name__)
+    _LINK = (relogio(), link)
+    return link

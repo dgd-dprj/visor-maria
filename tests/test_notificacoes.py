@@ -285,20 +285,20 @@ def test_a_aberta_continua_na_lista_de_nao_lidas_depois_de_lida() -> None:
     assert n not in visiveis
 
 
-def test_o_telegram_so_explica_o_grupo_sem_link(monkeypatch: pytest.MonkeyPatch) -> None:
-    """14/12: sem link nem botão de entrada; quem não está no grupo pede à equipe técnica."""
+def test_o_telegram_tem_o_link_e_diz_que_os_alertas_estao_la(monkeypatch: pytest.MonkeyPatch) -> None:
     tela = _tela()
-    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "https://t.me/+exemplo")  # mesmo com a variável antiga, nada de link
-    montado = tela["_telegram"]()
-    texto = " ".join(_textos(montado))
-    assert "Os alertas das aplicações chegam no grupo da equipe, e não nesta tela." in texto
-    assert "Grupo do Telegram: Monitoramento Maria CRC" in texto and "Como ler" in texto
-    assert "Para entrar no grupo, peça à equipe técnica." in texto and "Entrar no grupo do Telegram" not in texto
-    comandos = [_props(c).get("children") for c in _componentes(montado) if isinstance(c, dash.html.Code)]
+    monkeypatch.delenv("PAINEL_TELEGRAM_GRUPO", raising=False)
+    sem_link = " ".join(_textos(tela["_telegram"]()))
+    assert "Os alertas das aplicações chegam no grupo da equipe, e não nesta tela." in sem_link and "Peça o link de entrada" in sem_link
+    assert "Grupo do Telegram: Monitoramento Maria CRC" in sem_link and "Como ler" in sem_link
+    comandos = [_props(c).get("children") for c in _componentes(tela["_telegram"]()) if isinstance(c, dash.html.Code)]
     assert comandos == ["/status", "/hoje", "/ontem", "/mes"]
-    assert "handoff" not in texto.lower() and "atendimento humano" in texto
-    assert not [c for c in _componentes(montado) if _props(c).get("href")]
-    assert not hasattr(notificacoes, "link_do_telegram")
+    assert "handoff" not in sem_link.lower() and "atendimento humano" in sem_link
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "https://t.me/+exemplo")
+    links = [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href") == "https://t.me/+exemplo"]
+    assert links and "Entrar no grupo do Telegram" in " ".join(_textos(links[0]))
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "javascript:alert(1)")
+    assert not [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href")]
 
 
 class _Ctx:
@@ -384,22 +384,77 @@ def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) 
     assert not [x for x in lista if "nao-lida" in str(_props(x)["className"])]
 
 
+def _store(montado: Any, id_: Any) -> Any:
+    return next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == id_)
+
+
 def test_a_novidade_do_sino_abre_na_tela_e_fica_lida(monkeypatch: pytest.MonkeyPatch) -> None:
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    antiga = next(n for n in NOVIDADES if n.quando.month == 11)
-    montado = tela["layout"](n=antiga.chave)
-    escolha = next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == "notif-escolha")
-    assert escolha["aberta"] == antiga.chave and escolha["mes"] == "2026-11"
-    assert antiga.chave in g.marcas(notificacoes.LOCAL).lidos
-    lido = next(_props(c)["data"] for c in _componentes(montado) if _props(c).get("id") == tela["LIDO"])
-    assert lido  # o sino conta de novo
-    assert antiga.titulo in list(_textos(montado))
+    recente = NOVIDADES[2]
+    montado = tela["layout"](n=recente.chave)
+    escolha = _store(montado, "notif-escolha")
+    assert escolha["aberta"] == recente.chave and escolha["modo"] == "ultimas"
+    assert recente.chave in g.marcas(notificacoes.LOCAL).lidos and _store(montado, tela["LIDO"])  # o sino conta de novo
+    assert recente.titulo in list(_textos(montado))
     # Aberta de novo, já lida: não marca nada; chave que não existe abre a tela como sempre.
-    assert tela["abrir_pelo_endereco"](antiga.chave)[1] is False
+    assert tela["abrir_pelo_endereco"](recente.chave)[1] is False
     assert tela["abrir_pelo_endereco"]("nao-existe") == (tela["Escolha"](), False)
     assert tela["abrir_pelo_endereco"](None) == (tela["Escolha"](), False)
+    # A antiga, fora das últimas, não é marcada pela tela das últimas; na página Todas as novidades, abre no mês dela.
+    antiga = next(n for n in NOVIDADES if n.quando.month == 11)
+    tela["layout"](n=antiga.chave)
+    assert antiga.chave not in g.marcas(notificacoes.LOCAL).lidos
+    montado = tela["layout_todas"](n=antiga.chave)
+    escolha = _store(montado, "notif-escolha")
+    assert escolha["aberta"] == antiga.chave and escolha["mes"] == "2026-11" and escolha["modo"] == ""
+    assert antiga.chave in g.marcas(notificacoes.LOCAL).lidos and antiga.titulo in list(_textos(montado))
+
+
+def test_a_tela_mostra_as_ultimas_e_ver_todas_leva_a_pagina_inteira(monkeypatch: pytest.MonkeyPatch) -> None:
+    """14/12, como Acessos e mudanças: as 8 mais novas e, no fim da lista, "Ver todas as novidades"."""
+    tela = _tela()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: Guarda())
+    montado = tela["layout"]()
+    textos = list(_textos(montado))
+    assert "Novidades do Visor" in textos and "Últimas novidades" in textos and f"{len(NOVIDADES)} não lidas" in textos
+    itens = [c for c in _componentes(montado) if "alr-item" in str(_props(c).get("className", "")).split()]
+    assert len(itens) == tela["ULTIMAS_NA_TELA"] == 8
+    assert [_props(i)["id"]["v"] for i in itens] == [n.chave for n in NOVIDADES[:8]]
+    link = next(c for c in _componentes(montado) if "nov-ver-todas" in str(_props(c).get("className", "")).split())
+    assert _props(link)["href"] == "/notificacoes/todas" and "ver-historico" in _props(link)["className"]
+    assert "Ver todas as novidades" in list(_textos(link))
+    # Sem abas, sem busca nem filtros à vista (existem escondidos, para os callbacks), e com o quadro do Telegram.
+    assert not [c for c in _componentes(montado) if "alr-aba" in str(_props(c).get("className", "")).split()]
+    busca = next(c for c in _componentes(montado) if _props(c).get("className") == "nov-busca")
+    assert _props(busca).get("hidden") is True
+    filtros = next(c for c in _componentes(montado) if isinstance(c, dash.html.Div) and _props(c).get("hidden") is True)
+    assert "notif-mes-caixa" in [_props(c).get("id") for c in _componentes(filtros)]
+    assert "Grupo do Telegram: Monitoramento Maria CRC" in textos
+    # A página Todas as novidades: a volta, o nome, os filtros e as abas; sem o Telegram.
+    pagina = next(p for p in dash.page_registry.values() if p["path"] == "/notificacoes/todas")
+    assert pagina["name"] == "Todas as novidades"
+    todas = pagina["layout"]()
+    textos = list(_textos(todas))
+    voltar = next(c for c in _componentes(todas) if _props(c).get("className") == "hpub-voltar")
+    assert _props(voltar)["href"] == "/notificacoes" and "Todas as novidades" in textos and "MÊS" in textos
+    assert [c for c in _componentes(todas) if "alr-aba" in str(_props(c).get("className", "")).split()]
+    assert "Grupo do Telegram: Monitoramento Maria CRC" not in textos
+
+
+def test_o_clique_nas_ultimas_marca_como_lida(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    monkeypatch.setattr(dash, "ctx", _Ctx("notif-escolha"))
+    n = NOVIDADES[3]
+    saida = tela["atualizar"]({"modo": "ultimas", "aberta": n.chave}, 0, "")
+    assert saida[-1] is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos
+    lista = saida[0]
+    assert len([c for c in _componentes(lista) if "alr-item" in str(_props(c).get("className", "")).split()]) == 8
+    # A escolha guarda o modo: trocar de novidade não leva para a página inteira.
+    assert tela["proxima"]({"modo": "ultimas"}, {"o": "abrir", "v": n.chave})["modo"] == "ultimas"
 
 
 def test_o_menu_tem_o_quadro_do_sino_com_ver_todas() -> None:
@@ -410,4 +465,32 @@ def test_o_menu_tem_o_quadro_do_sino_com_ver_todas() -> None:
     assert {"tipo": "menu-link", "caminho": "/notificacoes"} in ids and "menu-alertas-n" in ids
     assert "menu-sino-lista" in ids and "menu-sino-resumo" in ids
     todas = [c for c in _componentes(quadro) if _props(c).get("className") == "menu-sino-todas"]
-    assert todas and _props(todas[0])["href"] == "/notificacoes" and "Ver todas" in list(_textos(todas[0]))
+    assert todas and _props(todas[0])["href"] == "/notificacoes/todas" and "Ver todas" in list(_textos(todas[0]))
+    tela = [c for c in _componentes(quadro) if _props(c).get("className") == "menu-sino-tela"]
+    assert tela and _props(tela[0])["href"] == "/notificacoes"
+
+
+def _ids(montado: Any) -> list[str]:
+    import json
+
+    return [json.dumps(i, sort_keys=True) if isinstance(i, dict) else str(i) for c in _componentes(montado) if (i := _props(c).get("id")) is not None]
+
+
+def test_nenhum_id_repetido_nas_duas_paginas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Com id repetido o Dash não dispara o clique: o item da lista e "Próxima não lida" da mesma novidade
+    tinham o mesmo id, e clicar nela na lista não abria nada (achado em 14/12)."""
+    tela = _tela()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: Guarda())
+    lida = Marcas((NOVIDADES[0].chave,))
+    montados = [
+        tela["layout"](),
+        tela["layout_todas"](),
+        tela["corpo"]({"modo": "ultimas"}, lida),
+        tela["corpo"](TODOS, lida),
+        tela["corpo"]({}, Marcas(), "palavra que não existe", DEZ_14),  # o vazio com "Buscar em todos os meses"
+        dash.html.Div([tela["filtros_do_topo"](tela["Escolha"]()), tela["corpo"]({"tipo": "tela", "mes": "2027-01"}, Marcas())]),
+    ]
+    for montado in montados:
+        ids = _ids(montado)
+        repetidos = {i for i in ids if ids.count(i) > 1}
+        assert not repetidos, repetidos
