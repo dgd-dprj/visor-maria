@@ -1,18 +1,17 @@
-"""Lido, não lido e salvo nas Notificações (14/12): por pessoa, valendo em qualquer computador."""
+"""Notificações (14/12): as novidades do Visor, com lido, não lido e salvo por pessoa, valendo em qualquer computador."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import dash
 import pytest
 
 from painel import notificacoes
-from painel.dados.modelo import FUSO
 from painel.notificacoes import Guarda, Marcas
+from painel.novidades import NOVIDADES, TIPOS
 from tests.test_regras_de_texto import _componentes, _props, _textos
-from tests.test_tela_de_alertas import AGORA, HOJE, _dados, _tela
 
 # ── O módulo ──────────────────────────────────────────────────────────────────
 
@@ -73,58 +72,97 @@ def test_sem_login_a_pessoa_e_local() -> None:
     assert notificacoes.quem() == notificacoes.LOCAL
 
 
+# ── A lista de novidades ──────────────────────────────────────────────────────
+
+ASSETS = Path(__file__).resolve().parents[1] / "src" / "painel" / "assets"
+
+
+def test_cada_novidade_tem_passo_a_passo_e_foto() -> None:
+    chaves = [n.chave for n in NOVIDADES]
+    assert len(chaves) == len(set(chaves))
+    assert [n.quando for n in NOVIDADES] == sorted((n.quando for n in NOVIDADES), reverse=True)
+    for n in NOVIDADES:
+        assert n.tipo in TIPOS and n.titulo and n.resumo and n.onde and n.passos and n.tela.startswith("/")
+        if n.foto:
+            assert n.descricao_da_foto and (ASSETS / "novidades" / n.foto).is_file(), n.foto
+    # Novembro e dezembro de 2026, puxados dos PRs do visor-maria (14/12); a maioria com foto.
+    assert {n.mes for n in NOVIDADES} >= {"Novembro de 2026", "Dezembro de 2026"}
+    assert sum(bool(n.foto) for n in NOVIDADES) > len(NOVIDADES) / 2
+
+
+def test_a_lista_vem_separada_por_mes() -> None:
+    textos = list(_textos(_tela()["corpo"]({}, Marcas())))
+    assert textos.index("Dezembro de 2026") < textos.index("Novembro de 2026")
+    sem_foto = next(n for n in NOVIDADES if not n.foto)
+    montado = _tela()["corpo"]({"aberta": sem_foto.chave}, Marcas())
+    assert not [c for c in _componentes(montado) if "nov-foto" in str(_props(c).get("className", ""))]
+
+
 # ── Na tela ───────────────────────────────────────────────────────────────────
 
 
-def _alertas() -> tuple[dict[str, Any], Any, list[Any]]:
+def _tela() -> dict[str, Any]:
+    return next(p for p in dash.page_registry.values() if p["path"] == "/notificacoes")["layout"].__globals__
+
+
+def test_o_endereco_antigo_abre_as_notificacoes() -> None:
+    import painel.app
+
+    servidor = getattr(painel.app, "server", None) or painel.app.app.server
+    # Chama a regra direto: outros testes deixam ganchos de login no servidor compartilhado.
+    with servidor.test_request_context("/alertas"):
+        resposta = servidor.view_functions["/alertas"]()
+    assert resposta.status_code == 301
+    assert resposta.headers["Location"].endswith("/notificacoes")
+
+
+def test_as_abas_sao_nao_lidas_lidas_e_salvas() -> None:
     tela = _tela()
-    dados = _dados(vazias=("alarmes",), **HOJE)
-    return tela, dados, tela["todos_os_alertas"](dados)
+    primeira, segunda = NOVIDADES[0], NOVIDADES[1]
+    marcas = Marcas((primeira.chave,), (segunda.chave,))
+    textos = list(_textos(tela["corpo"]({}, marcas)))
+    n = len(NOVIDADES)
+    assert f"Não lidas {n - 1}" in textos and "Lidas 1" in textos and "Salvas 1" in textos
+    # Sem escolha, abre em Não lidas; sem nenhuma não lida, em Lidas.
+    assert tela["lista_e_aberta"](tela["Escolha"](), marcas)[2] == "naolidas"
+    todas = Marcas(tuple(x.chave for x in NOVIDADES))
+    assert tela["lista_e_aberta"](tela["Escolha"](), todas)[2] == "lidas"
+    assert "Tudo lido." in list(_textos(tela["corpo"]({"aba": "naolidas"}, todas)))
+    assert "Nenhuma novidade salva. Abra uma e use ☆ para salvar." in list(_textos(tela["corpo"]({"aba": "salvas"}, Marcas())))
 
 
-def test_a_identidade_muda_quando_o_alerta_piora_ou_volta() -> None:
-    tela, _, todos = _alertas()
-    a = todos[0]
-    assert tela["identidade"](a) != tela["identidade"](a._replace(nivel="critico"))
-    assert tela["identidade"](a) != tela["identidade"](a._replace(inicio=datetime(2026, 12, 1, tzinfo=FUSO) + timedelta(days=3)))
-
-
-def test_o_sino_conta_so_os_ativos_nao_lidos() -> None:
-    tela, _, todos = _alertas()
-    ativos = [a for a in todos if a.ativo]
-    assert len(tela["nao_lidos"](todos, Marcas())) == len(ativos) >= 1
-    lido = Marcas(tuple(tela["identidade"](a) for a in ativos))
-    assert tela["nao_lidos"](todos, lido) == []
-
-
-def test_abas_ponto_e_estrela() -> None:
-    tela, dados, todos = _alertas()
-    f = tela["filtros"](None, None, None, None, AGORA)
-    base = [a for a in todos if tela["da_tela"](a, f)]
-    ativo = next(a for a in base if a.ativo)
-    resolvido = next(a for a in base if not a.ativo)
-    marcas = Marcas((tela["identidade"](ativo),), (resolvido.chave,))
-    n = len(base) - 1
-    montado = tela["corpo"](dados, f, {}, None, marcas)
+def test_o_detalhe_tem_foto_passos_e_os_botoes() -> None:
+    tela = _tela()
+    n = NOVIDADES[0]
+    montado = tela["corpo"]({"aberta": n.chave}, Marcas((n.chave,), (n.chave,)))
     textos = list(_textos(montado))
-    assert f"Não lidas {n}" in textos and "Salvas 1" in textos and "Para você ler" in textos
-    pontos = [c for c in _componentes(montado) if "alr-item-ponto" in str(_props(c).get("className", ""))]
-    assert len(pontos) == n
-    # Na aba Salvas, só o salvo, com a estrela e o botão ligado.
-    salvas = tela["corpo"](dados, f, {"sit": "salvas"}, None, marcas)
-    itens = [c for c in _componentes(salvas) if "alr-item " in str(_props(c).get("className", "")) + " "]
-    assert len(itens) == 1 and "★ Salvo" in list(_textos(salvas))
-    # Sem nada salvo, a aba explica como salvar.
-    assert "Nenhum alerta salvo. Abra um alerta e use ☆ para salvar." in list(_textos(tela["corpo"](dados, f, {"sit": "salvas"}, None, Marcas())))
+    assert n.titulo in textos and "COMO USAR" in textos and "★ Salva" in textos and "Marcar como não lida" in textos
+    fotos = [c for c in _componentes(montado) if _props(c).get("alt") == n.descricao_da_foto]
+    assert fotos and str(_props(fotos[0])["src"]).endswith(f"novidades/{n.foto}")
+    assert [c for c in _componentes(montado) if _props(c).get("href") == n.tela]
+    # Não lida: ponto verde e nada de "Marcar como não lida".
+    nao_lida = tela["corpo"]({"aberta": n.chave}, Marcas())
+    assert "Marcar como não lida" not in list(_textos(nao_lida))
+    assert [c for c in _componentes(nao_lida) if "alr-item-ponto" in str(_props(c).get("className", ""))]
 
 
-def test_o_aberto_continua_na_lista_de_nao_lidas_depois_de_lido() -> None:
-    tela, _, todos = _alertas()
-    f = tela["filtros"](None, None, None, None, AGORA)
-    a = todos[1]
-    lido = Marcas((tela["identidade"](a),))
-    visiveis, aberto, sit = tela["visiveis_e_aberto"](todos, f, tela["Escolha"]("naolidas", a.chave), lido)
-    assert sit == "naolidas" and aberto is a and a in visiveis
+def test_a_aberta_continua_na_lista_de_nao_lidas_depois_de_lida() -> None:
+    tela = _tela()
+    n = NOVIDADES[1]
+    visiveis, aberta, aba = tela["lista_e_aberta"](tela["Escolha"]("naolidas", n.chave), Marcas((n.chave,)))
+    assert aba == "naolidas" and aberta is n and n in visiveis
+
+
+def test_o_telegram_tem_o_link_e_diz_que_os_alertas_estao_la(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    monkeypatch.delenv("PAINEL_TELEGRAM_GRUPO", raising=False)
+    sem_link = " ".join(_textos(tela["_telegram"]()))
+    assert "Os alertas das aplicações não aparecem aqui" in sem_link and "Peça o link de entrada" in sem_link
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "https://t.me/+exemplo")
+    links = [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href") == "https://t.me/+exemplo"]
+    assert links and "Entrar no grupo do Telegram" in " ".join(_textos(links[0]))
+    monkeypatch.setenv("PAINEL_TELEGRAM_GRUPO", "javascript:alert(1)")
+    assert not [c for c in _componentes(tela["_telegram"]()) if _props(c).get("href")]
 
 
 class _Ctx:
@@ -133,44 +171,33 @@ class _Ctx:
         self.triggered = [{"value": valor}]
 
 
-def test_o_clique_que_abre_marca_como_lido_e_o_sino_cai(monkeypatch: pytest.MonkeyPatch) -> None:
-    tela, dados, todos = _alertas()
+def test_abrir_marca_como_lida_e_o_sino_cai(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    monkeypatch.setattr(tela["notificacoes"], "guarda", lambda: g)
-    monkeypatch.setitem(tela, "ler", lambda: dados)
-    f = tela["filtros"](None, None, None, None, dados.agora)
-    ativo = next(a for a in todos if a.ativo and tela["da_tela"](a, f))
-    antes = len(tela["nao_lidos"](todos, Marcas()))
-    assert tela["contar_no_menu"](0, 0) == (str(antes), False)
-    monkeypatch.setattr(dash, "ctx", _Ctx("alertas-escolha"))
-    saida = tela["atualizar"](0, None, None, None, None, {"aberto": ativo.chave}, None, 0)
-    assert saida[-1] is not dash.no_update
-    assert tela["identidade"](ativo) in g.marcas(notificacoes.LOCAL).lidos
-    assert tela["contar_no_menu"](0, 1) == (str(antes - 1), antes == 1)
-    # O relógio redesenha sem marcar nada.
-    monkeypatch.setattr(dash, "ctx", _Ctx("relogio"))
-    assert tela["atualizar"](0, None, None, None, None, {}, None, 0)[-1] is dash.no_update
+    assert tela["contar_no_menu"](0, 0) == (str(len(NOVIDADES)), False)
+    n = NOVIDADES[0]
+    monkeypatch.setattr(dash, "ctx", _Ctx("notif-escolha"))
+    _, lido = tela["atualizar"]({"aberta": n.chave}, 0)
+    assert lido is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos
+    assert tela["contar_no_menu"](0, 1) == (str(len(NOVIDADES) - 1), len(NOVIDADES) == 1)
+    # Salvar, não lida e todas lidas não marcam pela escolha.
+    monkeypatch.setattr(dash, "ctx", _Ctx("notif-marcou"))
+    assert tela["atualizar"]({"aberta": NOVIDADES[-1].chave}, 1)[1] is dash.no_update
 
 
 def test_salvar_nao_lida_e_todas_lidas(monkeypatch: pytest.MonkeyPatch) -> None:
-    tela, dados, todos = _alertas()
+    tela = _tela()
     g = Guarda()
-    monkeypatch.setattr(tela["notificacoes"], "guarda", lambda: g)
-    monkeypatch.setitem(tela, "ler", lambda: dados)
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
     nota = tela["NOTA"]
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "todaslidas", "v": "todas", "k": ""}))
-    tela["anotar"]([1])
-    assert set(g.marcas(notificacoes.LOCAL).lidos) == {tela["identidade"](a) for a in todos}
-    um = tela["identidade"](todos[0])
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "naolida", "v": um, "k": ""}))
-    tela["anotar"]([1])
-    assert um not in g.marcas(notificacoes.LOCAL).lidos
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "salvar", "v": todos[0].chave, "k": ""}))
-    tela["anotar"]([1])
-    assert g.marcas(notificacoes.LOCAL).salvos == (todos[0].chave,)
-    # O botão que acabou de nascer (sem clique) não faz nada.
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "salvar", "v": todos[0].chave, "k": ""}, 0))
+    for o, v in (("todaslidas", "todas"), ("naolida", NOVIDADES[0].chave), ("salvar", NOVIDADES[0].chave), ("salvar", "nao-existe")):
+        monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": o, "v": v, "k": ""}))
+        tela["anotar"]([1])
+    marcas = g.marcas(notificacoes.LOCAL)
+    assert set(marcas.lidos) == {n.chave for n in NOVIDADES[1:]} and marcas.salvos == (NOVIDADES[0].chave,)
+    assert tela["contar_no_menu"](0, 0) == ("1", False)
+    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "salvar", "v": NOVIDADES[0].chave, "k": ""}, 0))
     with pytest.raises(dash.exceptions.PreventUpdate):
         tela["anotar"]([0])
 
@@ -179,4 +206,4 @@ def test_o_sino_nao_troca_a_visao_do_menu() -> None:
     """14/12: abrir as Notificações deixa o menu na visão em que a pessoa estava."""
     from painel.componentes.menu import caminhos_por_visao
 
-    assert all("/alertas" not in caminhos for caminhos in caminhos_por_visao().values())
+    assert all("/notificacoes" not in caminhos for caminhos in caminhos_por_visao().values())

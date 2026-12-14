@@ -2,7 +2,7 @@
 e o guia do Visor (04/12), que ensina a usar as telas (painel/guia).
 
 Cada ferramenta devolve os mesmos números agregados da tela que mostra o assunto, com as mesmas
-contas (componentes/conversas.py, aplicacoes.py, pages/custos.py, pages/alertas.py,
+contas (componentes/conversas.py, aplicacoes.py, pages/custos.py, alertas.py,
 pages/credencial.py), e nada que a tela não mostre: nenhum texto de conversa, telefone, nome,
 documento ou identificador de conversa, nem quem publicou ou entrou. Toda ferramenta só lê;
 nenhuma muda, apaga ou publica nada. A equipe técnica desliga uma ferramenta na tela Conectores
@@ -23,7 +23,7 @@ from typing import Any
 
 import dash
 
-from painel import guia, periodo
+from painel import alertas, guia, periodo
 from painel.componentes import conversas
 from painel.dados import obter_fonte
 from painel.dados.modelo import (
@@ -400,7 +400,7 @@ def o_que_esta_no_ar(p: Pedido) -> dict[str, Any]:
 
 
 def alertas_ativos(p: Pedido) -> dict[str, Any]:
-    tela = tela_carregada("alertas")
+    tela = alertas
 
     dados = tela.ler()
     todos = tela.todos_os_alertas(dados)
@@ -495,7 +495,7 @@ NOME_DO_ESTADO = {EstadoDoAlarme.NORMAL: "normal", EstadoDoAlarme.DISPARADO: "di
 
 
 def alarmes_da_infra(p: Pedido) -> dict[str, Any]:
-    nomes = tela_carregada("alertas").NOME_DO_ALARME
+    nomes = alertas.NOME_DO_ALARME
     leitura = obter_fonte().alarmes()
     return _base(
         p,
@@ -515,7 +515,7 @@ def alarmes_da_infra(p: Pedido) -> dict[str, Any]:
 
 
 def avisos_enviados(p: Pedido) -> dict[str, Any]:
-    tela = tela_carregada("alertas")
+    tela = alertas
     dados = tela.ler()
     nome_da_regra = {r[0]: r[1] for r in tela.REGRAS}
     grupo_avisa = getattr(tela, "o_grupo_avisa", None)
@@ -535,7 +535,7 @@ def avisos_enviados(p: Pedido) -> dict[str, Any]:
         dados.todas(),
         por_tipo=[{"tipo": tipo, **conta} for tipo, conta in sorted(por_tipo.items(), key=lambda item: -item[1]["alertas"])],
         fontes_sem_leitura=[lida.fonte.curto for lida in dados.todas() if lida.estado is Estado.INDISPONIVEL],
-        observacao="Os alertas ativos agora e os resolvidos no período, por tipo, e por onde cada um avisou, pela regra de cada canal da tela Alertas: "
+        observacao="Os alertas ativos agora e os resolvidos no período, por tipo, e por onde cada um avisou, pela regra de cada canal: "
         "o Visor sempre; email, só o que a própria rotina avisa; Telegram, o que o grupo recebe. O Visor não lê as mensagens enviadas.",
     )
 

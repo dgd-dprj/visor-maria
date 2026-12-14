@@ -19,6 +19,8 @@ from painel.componentes.menu import TELAS
 HIFENS = "-‐‑‒–—−"
 ATRIBUTOS_LIDOS = ("aria-label", "title")
 NOMES_DAS_TELAS = [nome for nome, _, _ in TELAS]
+# As Notificações (14/12) são as novidades do Visor, escritas no código: não leem fonte nenhuma.
+COM_LEITURA = [nome for nome in NOMES_DAS_TELAS if nome != "Notificações"]
 
 
 def _props(no: Component) -> dict[str, Any]:
@@ -80,7 +82,7 @@ def test_a_moldura_e_o_menu_nao_tem_hifen() -> None:
     _sem_hifen(list(_textos(painel.app.app.layout)))
 
 
-@pytest.mark.parametrize("nome", NOMES_DAS_TELAS)
+@pytest.mark.parametrize("nome", COM_LEITURA)
 def test_todo_indicador_e_quadro_mostra_fonte_e_hora(nome: str, cenario: str, layout_da_tela: Callable[[str], Any]) -> None:
     blocos = [c for c in _componentes(layout_da_tela(nome)) if {"indicador", "quadro"} & _classes(c)]
     assert blocos
@@ -120,7 +122,7 @@ def test_buscas_que_nao_acharam_a_pessoa_so_aparecem_com_a_credencial(nome: str,
             assert "credencial" in texto, f"{nome}: o não achou apareceu sem a credencial"
 
 
-@pytest.mark.parametrize("nome", NOMES_DAS_TELAS)
+@pytest.mark.parametrize("nome", COM_LEITURA)
 def test_a_lista_de_fontes_traz_o_nome_tecnico(nome: str, layout_da_tela: Callable[[str], Any]) -> None:
     lista = next(c for c in _componentes(layout_da_tela(nome)) if "lista-de-fontes" in _classes(c))
     codigos = [str(_props(c)["children"]) for c in _componentes(lista) if isinstance(c, html.Code)]

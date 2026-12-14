@@ -66,8 +66,8 @@ EM_BREVE = frozenset(
         # mudanças em 04/12 (pages/acessos.py).
     }
 )
-# Notificações, no topo do menu (03/12): abre a tela Alertas, com o número dos ativos agora.
-NOTIFICACOES = (("Alertas", "Notificações", "sino"),)
+# Notificações, no topo do menu: desde 14/12, as novidades do Visor, com o número das não lidas.
+NOTIFICACOES = (("Notificações", "Notificações", "sino"),)
 # As telas feitas: os testes de regra valem para cada uma.
 TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA + NOTIFICACOES if t[0] not in EM_BREVE)
 VISOES = (("gestao", "Gestão", GESTAO), ("tecnica", "Técnica", TECNICA))
@@ -227,7 +227,7 @@ def menu() -> list[html.Div | html.Nav]:
                     ),
                     className="menu-notificacoes menu-entrada",
                 ),
-                # Notificações (03/12): a tela Alertas, com o número dos ativos (contado em pages/alertas.py).
+                # Notificações: as novidades do Visor, com o número das não lidas (contado em pages/notificacoes.py).
                 html.Div(
                     dcc.Link(
                         [
@@ -235,9 +235,9 @@ def menu() -> list[html.Div | html.Nav]:
                             html.Span("Notificações", className="menu-item-rotulo"),
                             html.Span(id="menu-alertas-n", className="menu-alertas-n", hidden=True),
                         ],
-                        href="/alertas",
+                        href="/notificacoes",
                         className="menu-item",
-                        id={"tipo": "menu-link", "caminho": "/alertas"},
+                        id={"tipo": "menu-link", "caminho": "/notificacoes"},
                         title="Notificações",
                     ),
                     className="menu-notificacoes",
