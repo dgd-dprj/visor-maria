@@ -3622,3 +3622,8 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .cus-sinal { margin-left: 6px; padding: 0 6px; border: 1px solid #e3e6de; border-radius: 6px; font-size: 0.7rem; font-weight: 700; color: #114e2f; }
 @media (max-width: 1099px) { .cus-filtros-topo { justify-content: flex-start; } }
 @media (max-width: 599px) { .cus-tend-miolo { width: auto; } }
+
+/* Custos (11/12): na rosca estreita (1440 com quatro cartões), o nome da categoria não encolhe por baixo do valor; o valor desce de linha. */
+.cus-cartao-rosca .cus-legenda-item { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
+.cus-cartao-rosca .cus-legenda-nome { flex: 1 0 auto; white-space: nowrap; }
+.cus-cartao-rosca .cus-legenda-item strong { margin-left: auto; white-space: nowrap; }
