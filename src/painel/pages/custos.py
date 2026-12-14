@@ -1481,9 +1481,15 @@ def filtro_de_tendencia(escolha: Escolha) -> html.Details:
 
 
 def _pergunta(dados: Leituras) -> str:
+    """O texto explicativo do topo (14/12): o que a tela acompanha e o que é fixo nela (o teto)."""
     orcamento = _orcamento(dados)
-    cabe = f"de {_d0(orcamento.limite)}" if orcamento else "da conta"
-    return f"Quanto a conta da AWS gasta, em quê e para qual aplicação, mês a mês, e se o gasto cabe no orçamento {cabe}."
+    tela = "Esta tela acompanha o gasto da conta da AWS: quanto saiu no mês, em quais serviços e para qual aplicação."
+    if orcamento is None:
+        return f"{tela} Não há teto de gasto cadastrado no orçamento da AWS, por isso a tela não compara o gasto com um limite."
+    return (
+        f"{tela} O teto de {_d0(orcamento.limite)} é fixo: é o orçamento mensal cadastrado na AWS e só muda se for mudado lá. "
+        "Os outros números se atualizam sozinhos."
+    )
 
 
 def layout(app: str | None = None, horas: str | None = None, **_: str) -> html.Div:
