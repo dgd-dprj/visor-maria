@@ -3783,7 +3783,7 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .nvt-tabela tbody tr.nvt-linha:last-child { border-bottom: 0; }
   .nvt-tabela td { padding: 0; border: 0; }
   .nvt-tabela td.nvt-col-novidade { min-width: 0; margin-bottom: 8px; }
-  .nvt-tabela td.nvt-col-tipo, .nvt-tabela td.nvt-col-situacao, .nvt-tabela td.nvt-col-data { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0 8px 4px 0; vertical-align: middle; }
+  .nvt-tabela td.nvt-col-tipo, .nvt-tabela td.nvt-col-aplicacao, .nvt-tabela td.nvt-col-data { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0 8px 4px 0; vertical-align: middle; }
   .nvt-tabela td.nvt-col-data { font-size: 12px; color: #55605a; }
   .nvt-tabela td.nvt-col-data .nvt-ha { display: inline; margin: 0; }
   .nvt-tabela td.nvt-col-acoes { position: absolute; top: 8px; right: 8px; width: auto; }
@@ -3832,5 +3832,23 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   .topo-painel, .topo-painel.menu-sino-painel { position: fixed; top: 60px; right: 12px; left: 12px; width: auto; max-width: none; max-height: calc(100vh - 72px); overflow-y: auto; }
 }
 
-/* 14/12, pedido da Nicole: o número das notificações em vermelho, no sino do topo e no do menu. */
+/* 14/12, pedido da Nicole: o número das notificações em vermelho. */
 .topo-sino-n, .menu-alertas-n, :root[data-menu="recolhido"] .menu-alertas-n { background: #b3261e; color: #ffffff; }
+
+/* 14/12, pedido da Nicole: a novidade lida fica com a bolinha cinza e o bloco em cinza claro, no sino, na lista e na
+   tabela; a não lida, com a bolinha verde. */
+.menu-sino-ponto.lida, .alr-item-ponto.lida { background: #b9bfba; }
+.topo-painel a.menu-sino-item { margin-bottom: 3px; }
+.topo-painel a.menu-sino-item.lida { background: #f1f2ee; }
+.topo-painel a.menu-sino-item.lida:hover, .topo-painel a.menu-sino-item.lida:focus-visible { background: #e8eae4; }
+.alr-item.lida { background: #f1f2ee; }
+.alr-item.lida:hover { background: #e8eae4; }
+.alr-item.lida.aberto { background: #e7eee9; }
+.nvt-tabela tbody tr.nvt-linha.lida { background: #f3f4f0; }
+.nvt-tabela tbody tr.nvt-linha.lida:hover { background: #eceee8; }
+/* A coluna Aplicação da tabela e a estrela da salva, ao lado do título. */
+.nvt-col-aplicacao { white-space: nowrap; }
+.nvt-salva { color: #9b8748; font-size: 13px; }
+/* Sem login, nada embaixo de Maria no menu. */
+.menu-app-usuario:empty { display: none; }
+.nvt-app-visor { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #c9d3cc; }

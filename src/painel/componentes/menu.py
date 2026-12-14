@@ -19,7 +19,6 @@ from dash import dcc, html
 
 from painel.componentes.blocos import aria, icone
 from painel.dados.fontes import primeiro_nome
-from painel.login import login_ligado
 
 # (nome da tela registrada, rótulo curto no menu, ícone), em duas visões, como no menu do
 # canvas do layout novo (27/11 a 30/11): a Gestão (como a Maria está atendendo e quanto custa)
@@ -70,7 +69,8 @@ EM_BREVE = frozenset(
         # mudanças em 04/12 (pages/acessos.py).
     }
 )
-# Notificações, no topo do menu: desde 14/12, as novidades do Visor, com o número das não lidas.
+# Notificações: as novidades do Visor. Desde 14/12 abrem pelo sino da barra do topo (topo_da_tela), e não pelo
+# menu lateral; ficam aqui para os testes de regra valerem para a tela.
 NOTIFICACOES = (("Notificações", "Notificações", "sino"),)
 # As telas feitas: os testes de regra valem para cada uma.
 TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA + NOTIFICACOES if t[0] not in EM_BREVE)
@@ -137,7 +137,7 @@ GUIA_DE_ESTUDO = "https://d29v3dwrs3ucgh.cloudfront.net/paginas/guia-visor/index
 
 
 def guia() -> html.Div:
-    """O item do guia de estudo, no pé do menu, acima da conta."""
+    """O item do guia de estudo, no pé do menu."""
     return html.Div(
         html.A(
             [icone("livro"), html.Span("Guia de estudo", className="menu-item-rotulo"), html.Span(" (abre em outra aba)", className="visualmente-oculto")],
@@ -151,47 +151,8 @@ def guia() -> html.Div:
     )
 
 
-def conta() -> html.Div:
-    """O pé do menu, como no canvas: com que conta entrou e o botão de sair, sempre. Sem o login
-    (rodando na máquina), o botão abre uma página que explica que não há conta de onde sair."""
-    texto = "Entrou com o Google" if login_ligado() else "Sem login nesta máquina"
-    return html.Div(
-        [
-            html.Span("G", className="menu-conta-inicial", **aria(hidden="true")),
-            html.Span(texto, className="menu-conta-texto"),
-            # Link comum (e não dcc.Link): sair recarrega a página inteira.
-            html.A(icone("sair"), href="/sair", className="menu-sair", title="Sair da conta Google", **aria(label="Sair")),
-        ],
-        className="menu-conta",
-    )
-
-
-def sino() -> html.Details:
-    """O sino do menu (14/12): abre as últimas novidades do Visor, com "Ver todas" no fim (a página Todas as
-    novidades, a mesma do link da tela Notificações). A lista e o número são
-    de cada pessoa e vêm de pages/notificacoes.py (`contar_no_menu`). O resumo mantém o id de item do menu, para
-    acender quando a tela Notificações está aberta."""
-    return html.Details(
-        [
-            html.Summary(
-                [
-                    icone("sino"),
-                    html.Span("Notificações", className="menu-item-rotulo"),
-                    html.Span(id="menu-alertas-n", className="menu-alertas-n", hidden=True),
-                ],
-                className="menu-item",
-                id={"tipo": "menu-link", "caminho": "/notificacoes"},
-                title="Notificações: as últimas novidades do Visor",
-            ),
-            _quadro_de_notificacoes("menu-sino"),
-        ],
-        id="menu-sino",
-        className="menu-sino",
-    )
-
-
 def _quadro_de_notificacoes(prefixo: str) -> html.Div:
-    """As últimas novidades e "Ver todas": o mesmo quadro no sino do menu (`menu-sino`) e no do topo (`topo-sino`)."""
+    """As últimas novidades e "Ver todas", no sino da barra do topo."""
     return html.Div(
         [
             html.Div(
@@ -205,7 +166,7 @@ def _quadro_de_notificacoes(prefixo: str) -> html.Div:
             html.Div(id=f"{prefixo}-lista", className="menu-sino-lista"),
             dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes/todas", className="menu-sino-todas"),
         ],
-        className="menu-sino-painel" if prefixo == "menu-sino" else "topo-painel menu-sino-painel",
+        className="topo-painel menu-sino-painel",
         role="dialog",
         **aria(label="Últimas notificações"),
     )
@@ -232,9 +193,9 @@ def _circulo(foto: str, inicial: str, classe: str) -> Any:
 def quem_mostrar(email: str | None, nome: str = "", foto: str = "") -> tuple[str, str, Any, Any, str]:
     """O que o topo e o menu mostram de quem entrou (14/12, pedido da Nicole): o nome e o sobrenome, o e-mail e a foto
     da conta Google. Devolve o nome, o e-mail, o círculo do topo, o círculo do quadro do perfil e o texto embaixo de
-    Maria no menu. Sem login, que não há conta."""
+    Maria no menu. Sem login, o perfil diz que não há conta, e o menu não mostra nada embaixo de Maria."""
     if not email:
-        return SEM_LOGIN, "", icone("pessoa"), icone("pessoa"), SEM_LOGIN
+        return SEM_LOGIN, "", icone("pessoa"), icone("pessoa"), ""
     quem = nome_de_quem_entrou(email, nome)
     inicial = quem[0].upper()
     return quem, email, _circulo(foto, inicial, "topo-foto"), _circulo(foto, inicial, "topo-foto topo-foto-grande"), quem
@@ -366,16 +327,14 @@ def menu() -> list[html.Div | html.Nav]:
                     ),
                     className="menu-notificacoes menu-entrada",
                 ),
-                # Notificações: as novidades do Visor, com o número das não lidas (contado em pages/notificacoes.py).
-                # 14/12: o sino abre um quadro com as últimas e, no fim, "Ver todas", que leva à tela.
-                html.Div(sino(), className="menu-notificacoes"),
+                # 14/12: as Notificações saíram daqui; o sino fica na barra do topo (topo_da_tela).
                 # A aplicação aberta; o clique leva a todas as aplicações da DGD. Embaixo de Maria, desde 14/12, o
                 # usuário (o e-mail de quem entrou, pelo callback `mostrar_quem_entrou`), no lugar de "trocar de aplicação".
                 dcc.Link(
                     [
                         html.Img(src="/assets/maria-rosto.webp", alt="", className="menu-app-rosto"),
                         html.Span(
-                            [html.Span("Maria"), html.Small("" if login_ligado() else SEM_LOGIN, id="menu-app-usuario", className="menu-app-usuario")],
+                            [html.Span("Maria"), html.Small("", id="menu-app-usuario", className="menu-app-usuario")],
                             className="menu-app-nome",
                         ),
                         icone("trocar"),
@@ -413,8 +372,8 @@ def menu() -> list[html.Div | html.Nav]:
                 ),
                 # O relógio "ao vivo" saiu (30/11): o canvas não tem; as telas seguem se
                 # atualizando a cada minuto pelo dcc.Interval "relogio".
+                # 14/12: a conta (com que conta entrou e Sair) saiu do pé do menu; fica no perfil da barra do topo.
                 guia(),
-                conta(),
             ],
             id="menu",
             className="menu",

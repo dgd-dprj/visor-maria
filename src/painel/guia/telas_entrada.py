@@ -14,7 +14,7 @@ COMO_NAVEGAR: tuple[Tarefa, ...] = (
             'Clique em "Entrar com o Google" e escolha a sua conta Google.',
             'Só entra quem está na lista de acesso da equipe da Maria. Quem não está vê a tela "Sem acesso" e pode pedir à equipe para incluir o email.',
             "O login vale por 8 horas. Depois disso, o Visor pede para entrar de novo.",
-            'Para sair, use o botão de sair no pé do menu, ao lado de "Entrou com o Google".',
+            "Para sair, clique no círculo do perfil, no alto da tela, à direita, e em Sair.",
         ),
     ),
     Tarefa(
@@ -249,8 +249,8 @@ TODAS = Tela(
             'Avisos ativos em zero, nada vencendo em 30 dias, "Sem aviso agora" no cartão da Maria, consultas ao Verde aceitas perto de 100% e nenhum dia vermelho recente no gráfico.',
         ),
         Pergunta(
-            "Por que Avisos ativos não bate com o número de Notificações no menu?",
-            "Avisos ativos conta só os alarmes do Visor que estão disparados. O número de Notificações conta outra coisa: as novidades do Visor que você ainda não abriu.",
+            "Por que Avisos ativos não bate com o número do sino, no alto da tela?",
+            "Avisos ativos conta só os alarmes do Visor que estão disparados. O número do sino conta outra coisa: as novidades do Visor que você ainda não abriu.",
         ),
         Pergunta(
             "Por que esta tela diz que uma credencial vence em 30 dias, e o grupo do Telegram não avisou?",
@@ -310,28 +310,28 @@ TODAS = Tela(
 NOTIFICACOES = Tela(
     chave="/notificacoes",
     nome="Notificações",
-    onde_fica='No menu, no topo, o item "Notificações" (o sino), com o número de novidades que você ainda não abriu. O clique abre o quadro com as últimas novidades: o título Notificações abre esta tela, e Ver todas, a página Todas as novidades. O sino no alto da tela, à direita, abre o mesmo quadro. Abre sem trocar a visão do menu.',
+    onde_fica="No alto da tela, à direita, o sino, com o número em vermelho das novidades que você ainda não abriu. O clique abre o quadro com as últimas novidades: o título Notificações abre esta tela, e Ver todas, a tabela Todas as novidades. Abre sem trocar a visão do menu.",
     em_uma_frase="As novidades do próprio Visor: telas novas, botões novos e mudanças, cada uma com o passo a passo e a foto.",
     para_quem="Para toda a equipe que usa o Visor, da gestão à técnica.",
-    quando_usar="Quando o sino do menu mostrar um número: é novidade que você ainda não leu.",
+    quando_usar="Quando o sino, no alto da tela, mostrar um número em vermelho: é novidade que você ainda não leu.",
     quadros=(
         Quadro(
-            "O sino do menu",
-            "Um quadro que abre ao clicar em Notificações no menu: quantas novidades faltam ler, as cinco mais novas (a não lida com um ponto verde e o título em negrito) e, no fim, Ver todas.",
+            "O sino",
+            "Um quadro que abre ao clicar no sino, no alto da tela: quantas novidades faltam ler, as cinco mais novas (a não lida com um ponto verde e o título em negrito; a lida, com o ponto cinza e o fundo cinza claro) e, no fim, Ver todas.",
             "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre a tabela Todas as novidades. O quadro fecha ao clicar fora dele ou com o Esc.",
             "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
-            "sino() em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_menu em pages/notificacoes.py (menu-sino-lista e menu-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha e se posiciona pelo navegador.py.",
+            "topo_da_tela em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_sino em pages/notificacoes.py (topo-sino-lista e topo-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha pelo navegador.py.",
         ),
         Quadro(
             "Últimas novidades",
             "A lista da tela: quantas faltam ler, as 8 novidades mais novas (o tipo, o título e a data) e, no fim, o link Ver todas as novidades, como Todas as mudanças em Acessos e mudanças.",
-            "A não lida tem um ponto verde e o título em negrito; a salva, uma estrela. Clique numa para ler ao lado: ela fica como lida, e o número do sino diminui. Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades, que abre a tabela.",
+            "A não lida tem um ponto verde e o título em negrito; a lida, o ponto cinza e o fundo cinza claro; a salva, uma estrela. Clique numa para ler ao lado: ela fica como lida, e o número do sino diminui. Para as mais antigas, as salvas e a busca, clique em Ver todas as novidades, que abre a tabela.",
             "As 8 primeiras da lista de novidades, a mais nova primeiro.",
             "montar e ULTIMAS_NA_TELA em pages/notificacoes.py; a novidade aberta fica no store notif-escolha.",
         ),
         Quadro(
             "Todas as novidades: a tabela",
-            "A página que Ver todas abre, no modelo da tela Atendimentos da MarIA: em cima, a busca e o filtro de mês; à esquerda, SITUAÇÃO (Todas, Não lidas, Lidas, Salvas) e TIPO (Telas novas, Botões novos, Mudanças), cada um com quantas novidades tem; à direita, a tabela com Novidade (título e resumo), Tipo, Situação, Data e o menu ⋯. No alto, a volta para as Notificações.",
+            "A página que Ver todas abre, no modelo da tela Atendimentos da MarIA: em cima, a busca e o filtro de mês; à esquerda, SITUAÇÃO (Todas, Não lidas, Lidas, Salvas) e TIPO (Telas novas, Botões novos, Mudanças), cada um com quantas novidades tem; à direita, a tabela com Novidade (título e resumo), Tipo, Aplicação (Maria, todas as aplicações ou o próprio Visor), Data e o menu ⋯; a lida fica com o ponto cinza e a linha em cinza claro. No alto, a volta para as Notificações.",
             "A busca procura no título, no texto e no passo a passo, sem depender de acento nem de maiúscula. Clique em Novidade ou em Data, no alto da tabela, para ordenar; de novo, para inverter. O título abre a novidade nas Notificações, já lida. O ⋯ abre, marca como lida ou não lida, salva e leva à tela de que ela fala. Sem resultado, a tabela oferece Limpar busca e filtros.",
             "Lista escrita no código a cada mudança do Visor, desde novembro de 2026, com a foto tirada com dados simulados. Abre com todos os meses, a mais nova primeiro.",
             "layout_todas, linhas_da_tabela, contagens, lado, montar_tabela e proximo_filtro em pages/notificacoes.py (path /notificacoes/todas); o filtro fica no store nvt-filtro e a busca é o campo nvt-busca.",
@@ -355,7 +355,7 @@ NOTIFICACOES = Tela(
         Tarefa(
             "Ler uma novidade",
             (
-                "Clique em Notificações no menu: abre o quadro com as últimas novidades.",
+                "Clique no sino, no alto da tela: abre o quadro com as últimas novidades.",
                 "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e, à esquerda da tabela, em Não lidas.",
                 "Leia COMO USAR e clique em Ir para, com o nome da tela, para experimentar.",
                 "Para seguir, clique em Próxima não lida.",
@@ -406,7 +406,7 @@ NOTIFICACOES = Tela(
         "pages/notificacoes.py (path /notificacoes, as últimas; /notificacoes/todas, a tabela Todas as novidades, registrada no mesmo arquivo; /alertas abre esta tela). "
         "Lista em painel/novidades.py, fotos em assets/novidades/. "
         "Stores: notif-escolha (a novidade aberta), nvt-filtro (situação, tipo, mês e ordem da tabela), notif-marcou e notif-lido; a busca da tabela é o campo nvt-busca. No menu, notificacoes-versao. "
-        "contar_no_menu escreve o número de menu-alertas-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
+        "contar_no_sino escreve o número de topo-sino-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
     ),
     apelidos=("Notificações", "novidades", "sino", "alertas", "avisos"),
 )

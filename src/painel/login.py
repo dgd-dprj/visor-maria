@@ -450,8 +450,8 @@ def instalar(servidor: Flask, modo: str | None = None, fontes: Fontes | None = N
     """Liga o login no servidor, se o modo pedir. Devolve se ligou."""
     modo = modo if modo is not None else modo_do_login()
     if modo in ("", "desligado"):
-        # Sem login (rodando na máquina), o botão de sair do menu ainda aparece, como no canvas
-        # (pedido de 01/12): ele abre esta página, que diz que não há conta de onde sair.
+        # Sem login (rodando na máquina), o Sair do perfil, na barra do topo, ainda aparece (pedido de 01/12; o do
+        # pé do menu saiu em 14/12): ele abre esta página, que diz que não há conta de onde sair.
         @servidor.route("/sair")
         def sair_sem_login() -> Response:
             if request.args.get("motivo") == SAIDA_POR_INATIVIDADE:

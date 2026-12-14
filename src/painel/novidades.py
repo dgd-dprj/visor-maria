@@ -10,7 +10,9 @@ ganha uma novidade aqui, no mesmo PR:
 - `chave` única e fixa (é o que fica marcado como lido e salvo);
 - `foto` em assets/novidades/<chave>.webp, tirada com os dados simulados (`PAINEL_FONTE=simulado`),
   nunca com conversa ou dado de pessoa atendida: o repositório é público. Sem foto, fica vazio;
-- a data é a do dia em que a mudança entrou na produção; a mais nova primeiro.
+- a data é a do dia em que a mudança entrou na produção; a mais nova primeiro;
+- a aplicação de que ela fala (a coluna Aplicação da tabela, 14/12) sai da tela (`APLICACAO_DA_TELA`); quando a
+  tela não diz, `aplicacao` diz.
 """
 
 from __future__ import annotations
@@ -19,6 +21,23 @@ from datetime import date
 from typing import NamedTuple
 
 TIPOS = {"tela": "Tela nova", "botao": "Botão novo", "mudanca": "Mudança"}
+VISOR, MARIA, TODAS_AS_APLICACOES = "Visor", "Maria", "Todas as aplicações"
+# A aplicação de que a novidade fala, pela tela (e as abas dela): as telas da Maria, as de todas as aplicações e, no
+# resto, o próprio Visor.
+APLICACAO_DA_TELA = {
+    "/gestao/maria": MARIA,
+    "/conversas": MARIA,
+    "/credencial": MARIA,
+    "/fluxos": MARIA,
+    "/sistema": MARIA,
+    "/skills": MARIA,
+    "/versoes": MARIA,
+    "/resultados": MARIA,
+    "/desempenho": MARIA,
+    "/custos": TODAS_AS_APLICACOES,
+    "/acessos": TODAS_AS_APLICACOES,
+    "/visao-geral": TODAS_AS_APLICACOES,
+}
 MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
 
 
@@ -33,19 +52,30 @@ class Novidade(NamedTuple):
     tela: str  # o endereço do botão "Ir para" (com o nome da tela); /notificacoes não ganha botão
     foto: str = ""  # o arquivo em assets/novidades/; vazio: sem foto
     descricao_da_foto: str = ""  # o texto alternativo
+    aplicacao: str = ""  # vazio: a da tela (APLICACAO_DA_TELA), ou o Visor
 
     @property
     def nome_do_tipo(self) -> str:
         return TIPOS[self.tipo]
 
     @property
+    def nome_da_aplicacao(self) -> str:
+        """A aplicação de que a novidade fala: Maria, todas as aplicações ou o próprio Visor."""
+        if self.aplicacao:
+            return self.aplicacao
+        caminho = self.tela.split("?")[0]
+        return next((app for tela, app in APLICACAO_DA_TELA.items() if caminho == tela or caminho.startswith(f"{tela}/")), VISOR)
+
+    @property
     def mes(self) -> str:
         return f"{MESES[self.quando.month - 1].capitalize()} de {self.quando.year}"
 
 
-def _n(chave: str, quando: date, tipo: str, titulo: str, resumo: str, onde: str, passos: tuple[str, ...], tela: str, foto: str = "") -> Novidade:
+def _n(
+    chave: str, quando: date, tipo: str, titulo: str, resumo: str, onde: str, passos: tuple[str, ...], tela: str, foto: str = "", aplicacao: str = ""
+) -> Novidade:
     """`foto` é o texto alternativo; o arquivo leva o nome da chave."""
-    return Novidade(chave, quando, tipo, titulo, resumo, onde, passos, tela, f"{chave}.webp" if foto else "", foto)
+    return Novidade(chave, quando, tipo, titulo, resumo, onde, passos, tela, f"{chave}.webp" if foto else "", foto, aplicacao)
 
 
 NOV, DEZ = 11, 12
@@ -65,7 +95,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         "No alto de toda tela, à direita, ficam o sino das notificações e o círculo do perfil, com a foto da sua conta Google. O menu mostra o seu nome embaixo de Maria.",
         "No alto da tela, à direita.",
         (
-            "Clique no sino: abre o quadro com as últimas novidades e Ver todas, igual ao do menu.",
+            "Clique no sino: abre o quadro com as últimas novidades e Ver todas. A lida fica com a bolinha cinza e o fundo cinza claro.",
             "O número em vermelho no sino diz quantas você ainda não leu.",
             "Clique no círculo com a sua foto: mostra o seu nome e sobrenome, o seu email e o botão Sair.",
             "Para fechar, clique fora do quadro ou aperte Esc.",
@@ -79,43 +109,28 @@ NOVIDADES: tuple[Novidade, ...] = (
         "mudanca",
         "Todas as novidades numa tabela",
         "Ver todas, no sino ou no fim da lista das Notificações, abre a tabela com todas as novidades: busca, filtro de mês, situação e tipo, e colunas que ordenam.",
-        "No sino do menu, Ver todas; ou em Notificações, Ver todas as novidades, no fim da lista.",
+        "No sino, no alto da tela, Ver todas; ou em Notificações, Ver todas as novidades, no fim da lista.",
         (
             "Clique em Ver todas: abre a página Todas as novidades.",
             "Em cima, escreva na busca uma palavra, como custos, ou escolha um mês em Todos os meses.",
             "À esquerda, escolha a situação (Não lidas, Lidas, Salvas) ou o tipo; o número ao lado diz quantas há.",
+            "A coluna Aplicação diz de que aplicação a novidade fala: Maria, todas as aplicações ou o próprio Visor.",
             "Clique em Novidade ou em Data, no alto da tabela, para ordenar.",
             "Clique no título para ler a novidade, ou em ⋯, no fim da linha, para marcar como lida ou salvar.",
         ),
         "/notificacoes/todas",
-        "A página Todas as novidades: a busca e o filtro de mês em cima, situação e tipo à esquerda com as contagens, e a tabela com as colunas Novidade, Tipo, Situação e Data.",
-    ),
-    _n(
-        "sino-com-as-ultimas",
-        _d(14, DEZ),
-        "botao",
-        "O sino mostra as últimas novidades",
-        "Clicar em Notificações, no menu, abre um quadro com as cinco novidades mais novas e quantas faltam ler, sem sair da tela em que você está.",
-        "No menu, no topo: Notificações, com o sino.",
-        (
-            "Clique em Notificações no menu: o quadro abre ao lado do menu.",
-            "Clique numa novidade para abrir nas Notificações. Ela fica lida, e o número do sino diminui.",
-            "Ver todas, no fim do quadro, abre a página Todas as novidades, com os filtros e a busca.",
-            "Para fechar sem escolher, clique fora do quadro ou aperte Esc.",
-        ),
-        "/notificacoes",
-        "O menu com o quadro do sino aberto ao lado: as cinco últimas novidades, a não lida com um ponto verde, e Ver todas no fim.",
+        "A página Todas as novidades: a busca e o filtro de mês em cima, situação e tipo à esquerda com as contagens, e a tabela com as colunas Novidade, Tipo, Aplicação e Data.",
     ),
     _n(
         "notificacoes-novidades",
         _d(14, DEZ),
         "mudanca",
         "As Notificações agora mostram as novidades do Visor",
-        "O sino do menu avisa quando o Visor ganha tela nova, botão novo ou muda o jeito de usar, com o passo a passo e a foto.",
-        'No menu, no topo, o item "Notificações". O número ao lado conta as novidades que você ainda não abriu.',
+        "O sino avisa quando o Visor ganha tela nova, botão novo ou muda o jeito de usar, com o passo a passo e a foto.",
+        "No alto da tela, à direita, o sino. O número em vermelho conta as novidades que você ainda não abriu.",
         (
-            "Clique em Notificações no menu e, no quadro, no título Notificações: a tela mostra as últimas.",
-            "Clique numa novidade para ver o passo a passo e a foto. Ela fica como lida, e o número do sino diminui.",
+            "Clique no sino, no alto da tela, e no título Notificações do quadro: a tela mostra as últimas.",
+            "Clique numa novidade para ver o passo a passo e a foto. Ela fica lida, com a bolinha cinza e o fundo cinza claro, e o número do sino diminui.",
             'Para ler depois, clique em "☆ Salvar para ler depois": ela aparece em Salvas, na tabela de Ver todas.',
             "Embaixo de cada novidade, Ir para leva à tela de que ela fala, e Próxima não lida abre a seguinte.",
             "Lido e salvo ficam guardados para você, em qualquer computador em que entrar no Visor.",
@@ -180,6 +195,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         ),
         "/resultados",
         "O calendário de dois meses aberto no topo de uma tela.",
+        aplicacao=VISOR,  # vale para todas as telas com data
     ),
     # 10/12, #90 (na develop).
     _n(
@@ -403,6 +419,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         ("Na tela de entrada, clique no cartão de uma aplicação.", "A tela mostra o que está funcionando, o que ela usa na AWS e quanto custa."),
         "/gestao/maria",
         "A tela de uma aplicação na Gestão.",
+        aplicacao=TODAS_AS_APLICACOES,
     ),
     # 01/12, #40, #47 e #48.
     _n(

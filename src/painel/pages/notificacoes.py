@@ -6,8 +6,9 @@ alarmes) chegam pelo grupo da equipe no Telegram, explicado embaixo da lista; o 
 mora em painel/alertas.py, para o conector de IA.
 
 Três lugares, como pediu o Ícaro (14/12, no modelo da tela Atendimentos da MarIA):
-- o sino do menu abre as 5 últimas e, no fim, "Ver todas" (componentes/menu.py; a lista vem de
-  `contar_no_menu`, no fim deste arquivo);
+- o sino da barra do topo abre as 5 últimas e, no fim, "Ver todas" (componentes/menu.py; a lista vem de
+  `contar_no_sino`, no fim deste arquivo); a lida fica com a bolinha cinza e o bloco em cinza claro, também na
+  lista e na tabela (14/12);
 - a tela Notificações (/notificacoes) mostra as 8 mais novas, a novidade aberta ao lado (foto e passo
   a passo) e, no fim da lista, "Ver todas as novidades". É onde abre a novidade escolhida no sino ou
   na tabela (`?n=<chave>`), mesmo uma antiga;
@@ -193,7 +194,7 @@ def _item(n: Novidade, aberta: bool, marcas: Marcas) -> html.Button:
                 [
                     html.Span(
                         [
-                            html.Span(className="alr-item-ponto", title="Não lida") if not lida else None,
+                            html.Span(className="alr-item-ponto" + (" lida" if lida else ""), title="Lida" if lida else "Não lida"),
                             html.Span(n.nome_do_tipo, className="alr-item-sit nov-tipo"),
                             html.Span("★", className="alr-item-salvo", title="Salva") if salva else None,
                         ],
@@ -205,7 +206,7 @@ def _item(n: Novidade, aberta: bool, marcas: Marcas) -> html.Button:
                 className="alr-item-corpo",
             ),
         ],
-        "alr-item" + (" aberto" if aberta else "") + ("" if lida else " nao-lida"),
+        "alr-item" + (" aberto" if aberta else "") + (" lida" if lida else " nao-lida"),
         **aria(pressed="true" if aberta else "false", label=rotulo),
     )
 
@@ -507,6 +508,8 @@ TIPOS_DO_FILTRO = (("", "Todos os tipos"), ("tela", "Telas novas"), ("botao", "B
 ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc"}  # o primeiro clique numa coluna
 ORDENS = ("data-desc", "data-asc", "titulo-asc", "titulo-desc")
 COLUNAS = 5
+# Cada aplicação com a sua cor, diferente da cor do tipo (verde): Maria em dourado, Visor em branco, todas em cinza.
+CHIP_DA_APLICACAO = {"Maria": "alr-chip-ouro", "Visor": "nvt-app-visor", "Todas as aplicações": "alr-chip-cinza"}
 
 
 class Filtro(NamedTuple):
@@ -667,7 +670,7 @@ def cabeca(f: Filtro) -> html.Thead:
             [
                 html.Th(_ordenar("Novidade", "titulo", f), scope="col", **aria(sort=_ordem_aria("titulo", f))),
                 html.Th("Tipo", scope="col"),
-                html.Th("Situação", scope="col"),
+                html.Th("Aplicação", scope="col"),
                 html.Th(_ordenar("Data", "data", f), scope="col", **aria(sort=_ordem_aria("data", f))),
                 html.Th(html.Span("Ações", className="visualmente-oculto"), scope="col"),
             ]
@@ -704,8 +707,9 @@ def _linha(n: Novidade, marcas: Marcas, agora: date | None = None) -> html.Tr:
                 [
                     html.Div(
                         [
-                            html.Span(className="alr-item-ponto", title="Não lida") if not lida else None,
+                            html.Span(className="alr-item-ponto" + (" lida" if lida else ""), title="Lida" if lida else "Não lida"),
                             dcc.Link(n.titulo, href=_link_da_novidade(n), className="nvt-titulo"),
+                            html.Span("★", className="nvt-salva", title="Salva") if salva else None,
                         ],
                         className="nvt-titulo-linha",
                     ),
@@ -714,15 +718,10 @@ def _linha(n: Novidade, marcas: Marcas, agora: date | None = None) -> html.Tr:
                 className="nvt-col-novidade",
             ),
             html.Td(html.Span(n.nome_do_tipo, className=f"alr-chip nvt-tipo nvt-tipo-{n.tipo}"), className="nvt-col-tipo"),
+            # 14/12: no lugar da situação (que já está na bolinha e no fundo da linha), a aplicação de que ela fala.
             html.Td(
-                html.Span(
-                    [
-                        html.Span("Lida" if lida else "Não lida", className="alr-chip " + ("alr-chip-cinza" if lida else "alr-chip-verde")),
-                        html.Span("★ Salva", className="alr-chip alr-chip-ouro") if salva else None,
-                    ],
-                    className="nvt-situacao",
-                ),
-                className="nvt-col-situacao",
+                html.Span(n.nome_da_aplicacao, className="alr-chip " + CHIP_DA_APLICACAO.get(n.nome_da_aplicacao, "alr-chip-cinza")),
+                className="nvt-col-aplicacao",
             ),
             html.Td(
                 [html.Span(f"{n.quando.day:02d}/{n.quando.month:02d}/{n.quando.year}"), html.Span(ha_quanto(n.quando, agora), className="nvt-ha")],
@@ -730,7 +729,7 @@ def _linha(n: Novidade, marcas: Marcas, agora: date | None = None) -> html.Tr:
             ),
             html.Td(_acoes(n, marcas), className="nvt-col-acoes"),
         ],
-        className="nvt-linha" + ("" if lida else " nao-lida"),
+        className="nvt-linha" + (" lida" if lida else " nao-lida"),
     )
 
 
@@ -874,21 +873,22 @@ dash.clientside_callback(
 )
 
 
-# ── O sino do menu ──────────────────────────────────────────────────────────
+# ── O sino da barra do topo ─────────────────────────────────────────────────
 
 ULTIMAS_NO_SINO = 5
 
 
 def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Any]:
-    """As últimas novidades no quadro do sino (14/12): a mais nova primeiro, a não lida com o ponto e em negrito.
-    Cada uma abre a novidade nas Notificações (`?n=`), o que a marca como lida."""
+    """As últimas novidades no quadro do sino (14/12): a mais nova primeiro; a não lida com o ponto verde e em negrito,
+    a lida com o ponto cinza e o fundo cinza claro. Cada uma abre a novidade nas Notificações (`?n=`), o que a marca
+    como lida."""
     itens: list[Any] = []
     for n in todas[:ULTIMAS_NO_SINO]:
         lida = n.chave in marcas.lidos
         itens.append(
             dcc.Link(
                 [
-                    html.Span(className="menu-sino-ponto", title="Não lida") if not lida else html.Span(className="menu-sino-ponto vazio"),
+                    html.Span(className="menu-sino-ponto" + (" lida" if lida else ""), title="Lida" if lida else "Não lida"),
                     html.Span(
                         [
                             html.Span(n.titulo, className="menu-sino-titulo"),
@@ -898,7 +898,7 @@ def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> li
                     ),
                 ],
                 href=_link_da_novidade(n),
-                className="menu-sino-item" + ("" if lida else " nao-lida"),
+                className="menu-sino-item" + (" lida" if lida else " nao-lida"),
                 title=n.titulo if lida else f"Não lida: {n.titulo}",
             )
         )
@@ -911,10 +911,6 @@ def resumo_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> s
 
 
 @callback(
-    Output("menu-alertas-n", "children"),
-    Output("menu-alertas-n", "hidden"),
-    Output("menu-sino-lista", "children"),
-    Output("menu-sino-resumo", "children"),
     Output("topo-sino-n", "children"),
     Output("topo-sino-n", "hidden"),
     Output("topo-sino-lista", "children"),
@@ -923,9 +919,8 @@ def resumo_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> s
     Input(VERSAO, "data"),
     Input({"tipo": "notif-lido", "k": ALL}, "data"),
 )
-def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any, ...]:
-    """O número no sino do menu (as novidades do Visor que a pessoa ainda não abriu) e as últimas no quadro dele;
-    o mesmo para o sino da barra do topo (14/12).
+def contar_no_sino(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any, ...]:
+    """O número no sino da barra do topo (as novidades do Visor que a pessoa ainda não abriu) e as últimas no quadro dele.
     No relógio vale a leitura guardada; depois de uma marca, lê fresco (a marca pode ter ido pelo outro processo)."""
     try:
         gatilho = dash.ctx.triggered_id
@@ -933,5 +928,4 @@ def contar_no_menu(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any,
         gatilho = None
     marcas = _marcas(fresco=gatilho not in (None, "relogio"))
     n = len(nao_lidas(marcas))
-    numero, lista, resumo = str(n), lista_do_sino(marcas), resumo_do_sino(marcas)
-    return numero, n == 0, lista, resumo, numero, n == 0, lista_do_sino(marcas), resumo
+    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas)

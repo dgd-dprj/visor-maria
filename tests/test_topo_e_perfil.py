@@ -47,15 +47,15 @@ def test_o_perfil_mostra_nome_email_e_foto() -> None:
     # Sem foto, a inicial do nome; sem login, o símbolo de pessoa.
     assert quem_mostrar("nicole.silva@exemplo.org")[2] == "N"
     quem, email, circulo, _, lateral = quem_mostrar(None)
-    assert quem == lateral == SEM_LOGIN and email == "" and "icone-pessoa" in _props(circulo)["className"]
+    assert quem == SEM_LOGIN and lateral == email == "" and "icone-pessoa" in _props(circulo)["className"]
 
 
 def test_no_menu_o_usuario_fica_embaixo_de_maria() -> None:
     montado = menu()
     assert "trocar de aplicação" not in list(_textos(montado)) and "Maria" in list(_textos(montado))
     usuario = next(c for c in _componentes(montado) if _props(c).get("id") == "menu-app-usuario")
-    # Sem login nesta máquina; com login, o callback põe o nome.
-    assert list(_textos(usuario)) == [SEM_LOGIN]
+    # Sem login, nada embaixo de Maria (14/12); com login, o callback põe o nome.
+    assert not [x for x in _textos(usuario) if x.strip()] and SEM_LOGIN not in list(_textos(montado))
     # Os dois sinos (o do menu e o do topo) têm ids próprios: nenhum repete.
     ids = [i for i in _ids(montado) + _ids(topo_da_tela()) if isinstance(i, str)]
     assert len(ids) == len(set(ids))
@@ -76,4 +76,4 @@ def test_o_callback_poe_nome_email_e_foto_de_quem_entrou(monkeypatch: pytest.Mon
     # Sem login (na máquina), mesmo com algo na sessão: não há conta.
     monkeypatch.setattr(login, "login_ligado", lambda: False)
     nome, email, _, _, lateral, _ = painel.app.mostrar_quem_entrou("/")
-    assert nome == lateral == SEM_LOGIN and email == ""
+    assert nome == SEM_LOGIN and lateral == email == ""

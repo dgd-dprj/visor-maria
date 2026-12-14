@@ -241,7 +241,7 @@ def test_so_o_clique_marca_como_lida_e_o_sino_cai(monkeypatch: pytest.MonkeyPatc
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    assert tela["contar_no_menu"](0, 0)[:2] == (str(len(NOVIDADES)), False)
+    assert tela["contar_no_sino"](0, 0)[:2] == (str(len(NOVIDADES)), False)
     # Abrir a tela sem escolher nada não marca a primeira da lista.
     monkeypatch.setattr(dash, "ctx", _Ctx("notif-escolha"))
     assert tela["atualizar"]({}, 0)[-1] is dash.no_update and g.marcas(notificacoes.LOCAL).lidos == ()
@@ -250,7 +250,7 @@ def test_so_o_clique_marca_como_lida_e_o_sino_cai(monkeypatch: pytest.MonkeyPatc
     assert tela["proxima"]({}, {"o": "abrir", "v": n.chave}) == {"aberta": n.chave}
     lista, _, _, lido = tela["atualizar"]({"aberta": n.chave}, 0)
     assert lido is not dash.no_update and n.chave in g.marcas(notificacoes.LOCAL).lidos and len(_com_classe(lista, "alr-item")) == 8
-    assert tela["contar_no_menu"](0, 1)[:2] == (str(len(NOVIDADES) - 1), len(NOVIDADES) == 1)
+    assert tela["contar_no_sino"](0, 1)[:2] == (str(len(NOVIDADES) - 1), len(NOVIDADES) == 1)
     # Salvar, não lida e todas lidas não marcam pela escolha.
     monkeypatch.setattr(dash, "ctx", _Ctx("notif-marcou"))
     assert tela["atualizar"]({"aberta": NOVIDADES[-1].chave}, 1)[-1] is dash.no_update
@@ -282,7 +282,7 @@ def test_salvar_lida_nao_lida_e_todas_lidas(monkeypatch: pytest.MonkeyPatch) -> 
         tela["anotar"]([1])
     marcas = g.marcas(notificacoes.LOCAL)
     assert set(marcas.lidos) == {n.chave for n in NOVIDADES[1:]} and marcas.salvos == (NOVIDADES[0].chave,)
-    assert tela["contar_no_menu"](0, 0)[:2] == ("1", False)
+    assert tela["contar_no_sino"](0, 0)[:2] == ("1", False)
     monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": nota, "o": "salvar", "v": NOVIDADES[0].chave, "k": ""}, 0))
     with pytest.raises(dash.exceptions.PreventUpdate):
         tela["anotar"]([0])
@@ -309,7 +309,8 @@ def test_a_tabela_tem_todas_as_novidades_com_as_colunas(monkeypatch: pytest.Monk
     voltar = _com_classe(montado, "hpub-voltar")[0]
     assert _props(voltar)["href"] == "/notificacoes"
     cabeca = list(_textos(next(c for c in _componentes(montado) if isinstance(c, dash.html.Thead))))
-    assert [x for x in cabeca if x in ("Novidade", "Tipo", "Situação", "Data")] == ["Novidade", "Tipo", "Situação", "Data"]
+    assert [x for x in cabeca if x in ("Novidade", "Tipo", "Aplicação", "Data")] == ["Novidade", "Tipo", "Aplicação", "Data"]
+    assert "Situação" not in cabeca
     linhas = _com_classe(montado, "nvt-linha")
     assert len(linhas) == len(NOVIDADES) and all("nao-lida" in _props(x)["className"] for x in linhas)
     titulos = [c for c in _componentes(montado) if "nvt-titulo" in str(_props(c).get("className", "")).split()]
@@ -360,19 +361,42 @@ def test_ordenar_e_filtrar_mudam_o_filtro_e_limpar_volta_ao_comeco() -> None:
     assert datas == sorted(datas)
 
 
-def test_a_linha_tem_as_acoes_e_mostra_lida_e_salva(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_linha_tem_as_acoes_a_aplicacao_e_mostra_lida_e_salva(monkeypatch: pytest.MonkeyPatch) -> None:
     tela = _tela()
     custos = next(n for n in NOVIDADES if n.tela == "/custos")
     linha = tela["_linha"](custos, Marcas(), DEZ_14)
     textos = list(_textos(linha))
-    assert "Não lida" in textos and "Abrir" in textos and "Marcar como lida" in textos and "Salvar para ler depois" in textos
+    assert "Abrir" in textos and "Marcar como lida" in textos and "Salvar para ler depois" in textos
     assert "Ir para Custos" in textos and f"{custos.quando.day:02d}/{custos.quando.month:02d}/2026" in textos
+    assert "Todas as aplicações" in textos and "nao-lida" in _props(linha)["className"].split()  # Custos é da conta inteira
     botoes = [_props(c)["id"] for c in _componentes(linha) if isinstance(c, dash.html.Button)]
     assert {"tipo": tela["NOTA"], "o": "lida", "v": custos.chave, "k": "tabela"} in botoes
-    textos = list(_textos(tela["_linha"](custos, Marcas((custos.chave,), (custos.chave,)), DEZ_14)))
-    assert "Lida" in textos and "★ Salva" in textos and "Marcar como não lida" in textos and "Tirar dos salvos" in textos
+    lida = tela["_linha"](custos, Marcas((custos.chave,), (custos.chave,)), DEZ_14)
+    textos = list(_textos(lida))
+    assert "lida" in _props(lida)["className"].split() and "★" in textos and "Marcar como não lida" in textos and "Tirar dos salvos" in textos
+    ponto = next(c for c in _componentes(lida) if "alr-item-ponto" in str(_props(c).get("className", "")))
+    assert "lida" in _props(ponto)["className"].split()
     assert [tela["ha_quanto"](date(2026, 12, d), DEZ_14) for d in (14, 13, 4)] == ["hoje", "ontem", "há 10 dias"]
     assert tela["ha_quanto"](date(2026, 11, 10), DEZ_14) == "há 1 mês" and tela["ha_quanto"](date(2026, 9, 1), DEZ_14) == "há 3 meses"
+
+
+def test_cada_novidade_diz_a_aplicacao() -> None:
+    """14/12: a coluna Aplicação da tabela, no lugar da situação."""
+    app = {n.chave: n.nome_da_aplicacao for n in NOVIDADES}
+    assert app["conversas"] == app["credenciais-e-prazos"] == app["fluxos"] == app["resultados-e-desempenho"] == "Maria"
+    assert app["custos"] == app["acessos-e-mudancas"] == app["todas-as-mudancas"] == app["telas-das-outras-aplicacoes"] == "Todas as aplicações"
+    assert app["periodo-e-horario"] == app["notificacoes-novidades"] == app["login-google"] == app["conectores-de-ia"] == "Visor"
+    assert set(app.values()) <= {"Maria", "Todas as aplicações", "Visor"}
+
+
+def test_a_lida_fica_com_a_bolinha_cinza_na_lista() -> None:
+    tela = _tela()
+    n = NOVIDADES[0]
+    lida, nao_lida = tela["_item"](n, False, Marcas((n.chave,))), tela["_item"](n, False, Marcas())
+    assert "lida" in _props(lida)["className"].split() and "nao-lida" in _props(nao_lida)["className"].split()
+    for item, cinza in ((lida, True), (nao_lida, False)):
+        ponto = next(c for c in _componentes(item) if "alr-item-ponto" in str(_props(c).get("className", "")))
+        assert ("lida" in _props(ponto)["className"].split()) is cinza
 
 
 def test_a_tabela_reage_ao_filtro_a_busca_e_as_marcas(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -404,6 +428,10 @@ def test_o_sino_mostra_as_ultimas_e_o_que_falta_ler() -> None:
     assert [_props(x)["href"] for x in lista] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES[:5]]
     classes = [str(_props(x)["className"]) for x in lista]
     assert "nao-lida" not in classes[0] and all("nao-lida" in c for c in classes[1:])
+    # 14/12: a lida fica com a bolinha cinza e o bloco em cinza claro (a classe "lida").
+    assert "lida" in classes[0].split()
+    ponto = next(c for c in _componentes(lista[0]) if "menu-sino-ponto" in str(_props(c).get("className", "")))
+    assert "lida" in _props(ponto)["className"].split()
     assert primeira.titulo in list(_textos(lista[0]))
     assert tela["resumo_do_sino"](Marcas()) == f"{len(NOVIDADES)} não lidas"
     assert tela["resumo_do_sino"](Marcas(tuple(n.chave for n in NOVIDADES[1:]))) == "1 não lida"
@@ -415,27 +443,23 @@ def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) 
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    numero, escondido, lista, resumo, *topo = tela["contar_no_menu"](0, 0)
+    numero, escondido, lista, resumo = tela["contar_no_sino"](0, 0)
     assert (numero, escondido, resumo) == (str(len(NOVIDADES)), False, f"{len(NOVIDADES)} não lidas") and len(lista) == 5
-    # O sino da barra do topo (14/12) mostra o mesmo.
-    assert (topo[0], topo[1], topo[3]) == (numero, escondido, resumo) and len(topo[2]) == 5
     notificacoes.marcar_lidos(g, notificacoes.LOCAL, [n.chave for n in NOVIDADES], [n.chave for n in NOVIDADES])
-    numero, escondido, lista, resumo, *_ = tela["contar_no_menu"](0, 1)
+    numero, escondido, lista, resumo = tela["contar_no_sino"](0, 1)
     assert (numero, escondido, resumo) == ("0", True, "Tudo lido")
     assert not [x for x in lista if "nao-lida" in str(_props(x)["className"])]
 
 
-def test_o_menu_tem_o_quadro_do_sino_com_ver_todas() -> None:
-    from painel.componentes.menu import sino
+def test_o_menu_lateral_nao_tem_mais_notificacoes_nem_a_conta() -> None:
+    """14/12: o sino e o perfil ficam só na barra do topo; o menu lateral não repete nenhum dos dois."""
+    from painel.componentes.menu import menu
 
-    quadro = sino()
-    ids = [_props(c).get("id") for c in _componentes(quadro)]
-    assert {"tipo": "menu-link", "caminho": "/notificacoes"} in ids and "menu-alertas-n" in ids
-    assert "menu-sino-lista" in ids and "menu-sino-resumo" in ids
-    todas = [c for c in _componentes(quadro) if _props(c).get("className") == "menu-sino-todas"]
-    assert todas and _props(todas[0])["href"] == "/notificacoes/todas" and "Ver todas" in list(_textos(todas[0]))
-    tela = [c for c in _componentes(quadro) if _props(c).get("className") == "menu-sino-tela"]
-    assert tela and _props(tela[0])["href"] == "/notificacoes"
+    montado = menu()
+    ids = [_props(c).get("id") for c in _componentes(montado)]
+    assert {"tipo": "menu-link", "caminho": "/notificacoes"} not in ids and "menu-sino" not in ids and "menu-alertas-n" not in ids
+    textos = list(_textos(montado))
+    assert "Sem login nesta máquina" not in textos and "Entrou com o Google" not in textos and "Notificações" not in textos
 
 
 def _ids(montado: Any) -> list[str]:
