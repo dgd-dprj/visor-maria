@@ -6,15 +6,15 @@ alarmes) chegam pelo grupo da equipe no Telegram, explicado embaixo da lista; o 
 mora em painel/alertas.py, para o conector de IA.
 
 Três lugares, como pediu o Ícaro (14/12, no modelo da tela Atendimentos da MarIA):
-- o sino da barra do topo abre as 5 últimas e, no fim, "Ver todas" (componentes/menu.py; a lista vem de
+- o sino da barra do topo abre até as 20 últimas, numa lista com rolagem, e, no fim, "Ver todas" (componentes/menu.py; a lista vem de
   `contar_no_sino`, no fim deste arquivo); a lida fica com a bolinha cinza e o bloco em cinza claro, também na
   lista e na tabela (14/12);
 - a tela Notificações (/notificacoes) mostra as 8 mais novas, a novidade aberta ao lado (foto e passo
   a passo) e, no fim da lista, "Ver todas as novidades". É onde abre a novidade escolhida no sino ou
   na tabela (`?n=<chave>`), mesmo uma antiga;
-- a página Todas as novidades (/notificacoes/todas) é a tabela completa: situação e tipo com as contagens
-  no alto, ao lado do título (14/12); a busca e o filtro de mês em cima da tabela, que ocupa a largura toda,
-  com colunas que ordenam e as ações de cada linha.
+- a página Todas as novidades (/notificacoes/todas) é a tabela completa, com a largura toda: numa linha em cima,
+  a busca, o mês, o tipo (botão de lista) e a situação (seletor segmentado: Todas, Não lidas, Lidas, Salvas, com o
+  número); colunas que ordenam e as ações de cada linha (desenho pedido pela Nicole em 14/12).
   Usa ids e callbacks próprios (nvt-*); só o salvar e o marcar (`anotar`) são os mesmos.
 
 Lido e salvo ficam guardados por pessoa e valem em qualquer computador (painel/notificacoes.py).
@@ -498,13 +498,13 @@ def anotar(_cliques: list[Any]) -> tuple[float, float]:
 
 
 # ── A página Todas as novidades: a tabela completa ──────────────────────────
-# Como a tela Atendimentos da MarIA (referência do Ícaro, 14/12): situação e tipo com as contagens no alto, ao lado do
-# título (pedido da Nicole, para o alto não ficar vazio); a busca e o filtro de mês em cima da tabela, que ocupa a
-# largura toda, com colunas que ordenam e, em cada linha, o menu ⋯ das ações.
+# Como a tela Atendimentos da MarIA (referência do Ícaro, 14/12), no desenho que a Nicole pediu: numa linha em cima, a
+# busca, o mês, o tipo e a situação; a tabela com a largura toda, colunas que ordenam e, em cada linha, o menu ⋯ das
+# ações.
 
 CLIQUE_DA_TABELA = "nvt-clique"
 BUSCA = "nvt-busca"
-ID_DO_MES = "nvt-mes"
+ID_DO_MES, ID_DO_TIPO = "nvt-mes", "nvt-tipo"
 SITUACOES = (("", "Todas"), ("naolidas", "Não lidas"), ("lidas", "Lidas"), ("salvas", "Salvas"))
 TIPOS_DO_FILTRO = (("", "Todos os tipos"), ("tela", "Telas novas"), ("botao", "Botões novos"), ("mudanca", "Mudanças"))
 ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc"}  # o primeiro clique numa coluna
@@ -626,29 +626,65 @@ def _filtro_do_mes(f: Filtro) -> html.Details:
     )
 
 
-def facetas(f: Filtro, por_situacao: dict[str, int], por_tipo: dict[str, int]) -> list[Any]:
-    """No alto, ao lado do título (14/12): situação e tipo, cada opção com quantas novidades tem."""
+def seletor_da_situacao(f: Filtro, por_situacao: dict[str, int]) -> html.Div:
+    """Ao lado da busca, do mês e do tipo (14/12, pedido da Nicole): Todas, Não lidas, Lidas e Salvas num seletor
+    segmentado, cada uma com o número; a escolhida fica em branco."""
+    return html.Div(
+        [
+            _botao(
+                CLIQUE_DA_TABELA,
+                "situacao",
+                v,
+                [html.Span(nome), html.Span(str(por_situacao[v]), className="nvt-n")],
+                "nvt-segmento" + (" ativo" if v == f.situacao else ""),
+                **aria(pressed="true" if v == f.situacao else "false"),
+            )
+            for v, nome in SITUACOES
+        ],
+        className="nvt-segmentos",
+        role="group",
+        **aria(label="Situação"),
+    )
 
-    def item(o: str, v: str, nome: str, n: int, ativo: bool) -> html.Button:
-        return _botao(
+
+def rotulo_do_tipo(f: Filtro) -> str:
+    return dict(TIPOS_DO_FILTRO)[f.tipo]
+
+
+def opcoes_do_tipo(f: Filtro, por_tipo: dict[str, int]) -> list[Any]:
+    botoes = [
+        _botao(
             CLIQUE_DA_TABELA,
-            o,
+            "tipo",
             v,
-            [html.Span(nome, className="nvt-chip-nome"), html.Span(str(n), className="nvt-n")],
-            "nvt-chip" + (" ativo" if ativo else ""),
-            **aria(pressed="true" if ativo else "false"),
+            [nome, html.Span(str(por_tipo[v]), className="nvt-n")],
+            "regua-atalho nvt-tipo-opcao" + (" ativo" if v == f.tipo else ""),
+            **aria(pressed="true" if v == f.tipo else "false"),
         )
-
-    def grupo(rotulo: str, botoes: list[html.Button]) -> html.Div:
-        return html.Div(
-            [html.P(rotulo, className="nvt-grupo-rotulo"), html.Div(botoes, className="nvt-chips", role="group", **aria(label=rotulo.capitalize()))],
-            className="nvt-grupo",
-        )
-
-    return [
-        grupo("SITUAÇÃO", [item("situacao", v, nome, por_situacao[v], v == f.situacao) for v, nome in SITUACOES]),
-        grupo("TIPO", [item("tipo", v, nome, por_tipo[v], v == f.tipo) for v, nome in TIPOS_DO_FILTRO]),
+        for v, nome in TIPOS_DO_FILTRO
     ]
+    return [html.Div(botoes, className="regua-atalhos")]
+
+
+def _filtro_do_tipo(f: Filtro, por_tipo: dict[str, int]) -> html.Details:
+    """O botão de lista do tipo, ao lado do mês, com quantas novidades há de cada tipo."""
+    return html.Details(
+        [
+            html.Summary(
+                [icone("camadas"), html.Span(rotulo_do_tipo(f), id=f"{ID_DO_TIPO}-rotulo"), icone("abaixo")],
+                className="intervalo-botao regua-botao",
+                title="Filtrar por tipo",
+            ),
+            html.Div(
+                html.Div(opcoes_do_tipo(f, por_tipo), id=f"{ID_DO_TIPO}-miolo", className="regua-miolo nov-filtro-miolo"),
+                className="intervalo-painel regua-painel",
+                role="dialog",
+                **aria(label="Filtrar por tipo"),
+            ),
+        ],
+        id=f"{ID_DO_TIPO}-caixa",
+        className="regua-caixa nov-filtro-caixa nvt-tipo-caixa",
+    )
 
 
 def _ordenar(rotulo: str, campo: str, f: Filtro) -> html.Button:
@@ -743,7 +779,8 @@ def montar_tabela(f: Filtro, marcas: Marcas, busca: str = "", agora: date | None
     linhas = linhas_da_tabela(f, marcas, busca)
     total = len(NOVIDADES)
     conta = f"{total} novidades" if len(linhas) == total else f"{len(linhas)} de {total} novidades"
-    resumo = html.Div(
+    # No topo da tabela: quantas aparecem e, à direita, marcar todas como lidas.
+    topo = html.Div(
         [
             html.Span(conta, className="nvt-conta"),
             _botao(NOTA, "todaslidas", "todas", "Marcar todas como lidas", "alr-todas-lidas", k="tabela") if nao_lidas(marcas) else None,
@@ -760,7 +797,7 @@ def montar_tabela(f: Filtro, marcas: Marcas, busca: str = "", agora: date | None
         ),
         className="nvt-vazio",
     )
-    return [resumo, html.Table([cabeca(f), html.Tbody([_linha(n, marcas, agora) for n in linhas] or [vazia])], className="nvt-tabela")]
+    return [topo, html.Table([cabeca(f), html.Tbody([_linha(n, marcas, agora) for n in linhas] or [vazia])], className="nvt-tabela")]
 
 
 def layout_todas(**_: str) -> html.Div:
@@ -782,27 +819,30 @@ def layout_todas(**_: str) -> html.Div:
         [
             # Como Todas as mudanças: a volta para a tela de cima.
             dcc.Link([icone("voltar"), "Novidades do Visor"], href="/notificacoes", className="hpub-voltar"),
-            # O título e a frase à esquerda; situação e tipo à direita, para o alto não ficar vazio (14/12).
+            # O alto só com o título e a frase (14/12, escolha da Nicole).
             html.Header(
                 [
-                    html.Div(
-                        [
-                            html.P("VISOR · O QUE MUDOU", className="app-sobretitulo"),
-                            html.H1("Todas as novidades", className="tela-nome"),
-                            html.P(
-                                f"Lista de todas as novidades do Visor, desde {desde}." if desde else "Lista de todas as novidades do Visor.",
-                                className="tela-pergunta nvt-frase",
-                            ),
-                        ],
-                        className="nvt-titulo-bloco",
+                    html.P("VISOR · O QUE MUDOU", className="app-sobretitulo"),
+                    html.H1("Todas as novidades", className="tela-nome"),
+                    html.P(
+                        f"Lista de todas as novidades do Visor, desde {desde}." if desde else "Lista de todas as novidades do Visor.",
+                        className="tela-pergunta nvt-frase",
                     ),
-                    html.Div(facetas(f, por_situacao, por_tipo), id="nvt-facetas", className="nvt-facetas", **aria(label="Filtrar por situação e tipo")),
                 ],
                 className="nvt-cabecalho",
             ),
             dcc.Store(id="nvt-filtro", data=f._asdict()),
             dcc.Store(id="notif-marcou", data=0),  # o mesmo do salvar e marcar da tela Notificações (`anotar`)
-            html.Div([busca, _filtro_do_mes(f)], className="nvt-barra"),
+            # Numa linha em cima da tabela: a busca, o mês, o tipo e, à direita, a situação (14/12).
+            html.Div(
+                [
+                    busca,
+                    _filtro_do_mes(f),
+                    _filtro_do_tipo(f, por_tipo),
+                    html.Div(seletor_da_situacao(f, por_situacao), id="nvt-situacao", className="nvt-situacao"),
+                ],
+                className="nvt-barra",
+            ),
             # A tabela com a largura toda (14/12).
             html.Section(montar_tabela(f, marcas), id="nvt-tabela", className="nvt-tabela-quadro"),
         ],
@@ -820,10 +860,12 @@ dash.register_page(
 
 
 @callback(
-    Output("nvt-facetas", "children"),
     Output("nvt-tabela", "children"),
+    Output("nvt-situacao", "children"),
     Output(f"{ID_DO_MES}-rotulo", "children"),
     Output(f"{ID_DO_MES}-miolo", "children"),
+    Output(f"{ID_DO_TIPO}-rotulo", "children"),
+    Output(f"{ID_DO_TIPO}-miolo", "children"),
     Input("nvt-filtro", "data"),
     Input("notif-marcou", "data"),
     Input(BUSCA, "value"),
@@ -834,7 +876,14 @@ def atualizar_tabela(guardado: Any, _marcou: Any, busca: Any = "") -> tuple[Any,
     # Fresco: a marca pode ter sido gravada pelo outro processo da produção (painel/notificacoes.py).
     marcas = _marcas(fresco=True)
     por_situacao, por_tipo = contagens(f, marcas, texto)
-    return facetas(f, por_situacao, por_tipo), montar_tabela(f, marcas, texto), rotulo_do_mes(f), opcoes_do_mes(f)
+    return (
+        montar_tabela(f, marcas, texto),
+        seletor_da_situacao(f, por_situacao),
+        rotulo_do_mes(f),
+        opcoes_do_mes(f),
+        rotulo_do_tipo(f),
+        opcoes_do_tipo(f, por_tipo),
+    )
 
 
 @callback(
@@ -850,12 +899,12 @@ def escolher_na_tabela(_cliques: list[Any], guardado: Any) -> tuple[Any, Any]:
     return proximo_filtro(guardado, gatilho), "" if gatilho.get("o") == "limpar" else dash.no_update
 
 
-# Fecha o filtro de mês e os menus ⋯ ao clicar fora, com o Esc, depois de uma escolha e depois de marcar ou
+# Fecha os filtros de mês e de tipo e os menus ⋯ ao clicar fora, com o Esc, depois de uma escolha e depois de marcar ou
 # salvar; abrir um menu ⋯ fecha o outro (o <details> é do navegador).
 dash.clientside_callback(
     """
     function (_filtro, _marcou) {
-      function abertos() { return Array.prototype.slice.call(document.querySelectorAll("#nvt-mes-caixa[open], .nvt-acoes[open]")); }
+      function abertos() { return Array.prototype.slice.call(document.querySelectorAll("#nvt-mes-caixa[open], #nvt-tipo-caixa[open], .nvt-acoes[open]")); }
       if (!window.visorTabelaDeNovidades) {
         window.visorTabelaDeNovidades = true;
         document.addEventListener("click", function (ev) {
@@ -886,7 +935,7 @@ dash.clientside_callback(
 
 # ── O sino da barra do topo ─────────────────────────────────────────────────
 
-ULTIMAS_NO_SINO = 5
+ULTIMAS_NO_SINO = 20  # 14/12, pedido da Nicole: até 20, com rolagem na lista; o resto em Ver todas
 
 
 def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Any]:

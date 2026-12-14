@@ -315,16 +315,19 @@ def test_a_tabela_tem_todas_as_novidades_com_as_colunas(monkeypatch: pytest.Monk
     assert len(linhas) == len(NOVIDADES) and all("nao-lida" in _props(x)["className"] for x in linhas)
     titulos = [c for c in _componentes(montado) if "nvt-titulo" in str(_props(c).get("className", "")).split()]
     assert [_props(x)["href"] for x in titulos] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES]
-    # 14/12: situação e tipo no alto, dentro do cabeçalho, ao lado do título; a tabela com a largura toda.
-    cabecalho = _com_classe(montado, "nvt-cabecalho")[0]
-    facetas = list(_textos(_com_classe(cabecalho, "nvt-facetas")[0]))
-    assert facetas.index("SITUAÇÃO") < facetas.index("TIPO") and "Todas" in facetas[facetas.index("SITUAÇÃO") : facetas.index("TIPO")]
-    assert "Não lidas" in facetas and "Salvas" in facetas and "Telas novas" in facetas
-    assert "Todas as novidades" in list(_textos(cabecalho)) and not _com_classe(montado, "nvt-lado") and not _com_classe(montado, "nvt-corpo")
-    assert (
-        f"{len(NOVIDADES)} novidades" in textos
-        and "Buscar por título ou palavra" == _props(next(c for c in _componentes(montado) if _props(c).get("id") == "nvt-busca"))["placeholder"]
-    )
+    # 14/12 (Nicole): o alto só com o título e a frase; numa linha em cima da tabela, a busca, o mês, o tipo (botão de
+    # lista) e a situação (seletor segmentado).
+    cabecalho = list(_textos(_com_classe(montado, "nvt-cabecalho")[0]))
+    assert "Todas as novidades" in cabecalho and "Não lidas" not in cabecalho and "Telas novas" not in cabecalho
+    barra = _com_classe(montado, "nvt-barra")[0]
+    segmentos = _com_classe(barra, "nvt-segmento")
+    assert [list(_textos(s)) for s in segmentos] == [["Todas", str(len(NOVIDADES))], ["Não lidas", str(len(NOVIDADES))], ["Lidas", "0"], ["Salvas", "0"]]
+    assert "ativo" in _props(segmentos[0])["className"].split() and not _com_classe(montado, "nvt-aba")
+    assert "nvt-busca" in [_props(c).get("id") for c in _componentes(barra)] and f"{len(NOVIDADES)} novidades" in textos
+    tipo = list(_textos(next(c for c in _componentes(montado) if _props(c).get("id") == "nvt-tipo-caixa")))
+    assert "Todos os tipos" in tipo and "Telas novas" in tipo and "Mudanças" in tipo
+    assert not _com_classe(montado, "nvt-facetas") and not _com_classe(montado, "nvt-lado")
+    assert "Buscar por título ou palavra" == _props(next(c for c in _componentes(montado) if _props(c).get("id") == "nvt-busca"))["placeholder"]
     assert "Grupo do Telegram: Monitoramento Maria CRC" not in textos
 
 
@@ -407,13 +410,17 @@ def test_a_tabela_reage_ao_filtro_a_busca_e_as_marcas(monkeypatch: pytest.Monkey
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    lado, tabela, rotulo, _ = tela["atualizar_tabela"]({"mes": "2026-11"}, 0, "")
-    assert rotulo == "Novembro de 2026"
+    tabela, _, rotulo, _, rotulo_do_tipo, _ = tela["atualizar_tabela"]({"mes": "2026-11"}, 0, "")
+    assert rotulo == "Novembro de 2026" and rotulo_do_tipo == "Todos os tipos"
     assert len(_com_classe(tabela, "nvt-linha")) == sum(1 for n in NOVIDADES if n.quando.month == 11)
     notificacoes.marcar_lidos(g, notificacoes.LOCAL, [NOVIDADES[0].chave], [n.chave for n in NOVIDADES])
-    lado, tabela, rotulo, _ = tela["atualizar_tabela"]({"situacao": "lidas"}, 1, "")
-    assert rotulo == "Todos os meses" and len(_com_classe(tabela, "nvt-linha")) == 1 and f"1 de {len(NOVIDADES)} novidades" in list(_textos(tabela))
-    _, tabela, _, _ = tela["atualizar_tabela"]({}, 1, "zzz")
+    tabela, _, rotulo, _, rotulo_do_tipo, _ = tela["atualizar_tabela"]({"situacao": "lidas", "tipo": "tela"}, 1, "")
+    assert rotulo == "Todos os meses" and rotulo_do_tipo == "Telas novas"
+    tabela, situacao, *_ = tela["atualizar_tabela"]({"situacao": "lidas"}, 1, "")
+    assert len(_com_classe(tabela, "nvt-linha")) == 1 and f"1 de {len(NOVIDADES)} novidades" in list(_textos(tabela))
+    lidas = next(s for s in _com_classe(situacao, "nvt-segmento") if "Lidas" in list(_textos(s)))
+    assert list(_textos(lidas)) == ["Lidas", "1"] and "ativo" in _props(lidas)["className"].split()
+    tabela = tela["atualizar_tabela"]({}, 1, "zzz")[0]
     assert "Nenhuma novidade com esses filtros." in list(_textos(tabela)) and "Limpar busca e filtros" in list(_textos(tabela))
     monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "limpar", "v": "tudo", "k": ""}))
     assert tela["escolher_na_tabela"]([1], {"tipo": "tela"}) == (tela["Filtro"]()._asdict(), "")
@@ -428,8 +435,9 @@ def test_o_sino_mostra_as_ultimas_e_o_que_falta_ler() -> None:
     tela = _tela()
     primeira = NOVIDADES[0]
     lista = tela["lista_do_sino"](Marcas((primeira.chave,)))
-    assert len(lista) == min(len(NOVIDADES), tela["ULTIMAS_NO_SINO"]) == 5
-    assert [_props(x)["href"] for x in lista] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES[:5]]
+    # 14/12: até 20, com rolagem na lista (o resto fica em Ver todas).
+    assert len(lista) == min(len(NOVIDADES), tela["ULTIMAS_NO_SINO"]) == 20
+    assert [_props(x)["href"] for x in lista] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES[:20]]
     classes = [str(_props(x)["className"]) for x in lista]
     assert "nao-lida" not in classes[0] and all("nao-lida" in c for c in classes[1:])
     # 14/12: a lida fica com a bolinha cinza e o bloco em cinza claro (a classe "lida").
@@ -448,7 +456,7 @@ def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) 
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
     numero, escondido, lista, resumo = tela["contar_no_sino"](0, 0)
-    assert (numero, escondido, resumo) == (str(len(NOVIDADES)), False, f"{len(NOVIDADES)} não lidas") and len(lista) == 5
+    assert (numero, escondido, resumo) == (str(len(NOVIDADES)), False, f"{len(NOVIDADES)} não lidas") and len(lista) == 20
     notificacoes.marcar_lidos(g, notificacoes.LOCAL, [n.chave for n in NOVIDADES], [n.chave for n in NOVIDADES])
     numero, escondido, lista, resumo = tela["contar_no_sino"](0, 1)
     assert (numero, escondido, resumo) == ("0", True, "Tudo lido")

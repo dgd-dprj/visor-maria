@@ -3875,3 +3875,57 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 599px) {
   .nvt-grupo { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+
+/* Todas as novidades (14/12, desenho escolhido pela Nicole): o alto só com o título e a frase; em cima da tabela, a
+   busca, o mês e o tipo; no topo da tabela, as abas da situação, sublinhadas, com o número numa pílula. */
+.nvt-cabecalho { display: block; margin: 4px 0 18px; }
+.nvt-topo-tabela { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 0 16px; border-bottom: 1px solid #e6e9e2; }
+.nvt-abas { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.nvt-aba { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 14px 2px 12px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 14px; color: #55605a; cursor: pointer; }
+.nvt-aba:hover { color: #1d2a24; }
+.nvt-aba:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
+.nvt-aba.ativa { color: #114e2f; font-weight: 700; border-bottom-color: #114e2f; }
+.nvt-aba .nvt-n { padding: 1px 8px; border-radius: 999px; background: #f1f3ee; color: #55605a; font-size: 12px; font-weight: 600; }
+.nvt-aba.ativa .nvt-n { background: #e7eee9; color: #114e2f; }
+.nvt-topo-tabela .alr-todas-lidas { padding: 8px 0; }
+.nvt-tipo-opcao .nvt-n { margin-left: 6px; color: #55605a; font-size: 12px; }
+.nvt-tipo-opcao.ativo .nvt-n { color: inherit; }
+@media (max-width: 599px) {
+  .nvt-topo-tabela { padding: 0 12px; }
+  .nvt-abas { gap: 0 14px; }
+  .nvt-aba { padding: 12px 0 10px; font-size: 13px; }
+}
+
+/* O quadro do sino (14/12): até 20 novidades; a lista rola por dentro, e o título e Ver todas ficam sempre à vista. */
+.topo-painel.menu-sino-painel { display: flex; flex-direction: column; max-height: min(560px, calc(100vh - 96px)); overflow: hidden; }
+.topo-painel .menu-sino-lista { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 6px 6px; }
+.topo-painel .menu-sino-topo, .topo-painel a.menu-sino-todas { flex: none; }
+@media (max-width: 599px) {
+  .topo-painel.menu-sino-painel { max-height: calc(100vh - 72px); }
+}
+/* Os quadros do mês e do tipo da tabela: estreitos, para caber na tela a partir do botão (1024 px passava da borda). */
+.nvt-barra .nov-filtro-miolo { width: 280px; max-width: calc(100vw - 48px); }
+
+/* A situação ao lado da busca, do mês e do tipo (14/12, pedido da Nicole): um seletor segmentado, numa faixa cinza;
+   a escolhida em branco, com sombra leve. Fica à direita da linha; em telas menores, desce para a linha de baixo. */
+.nvt-situacao { margin-left: auto; }
+.nvt-segmentos { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid #e3e6de; border-radius: 12px; background: #f1f3ee; }
+.nvt-segmento { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #55605a; cursor: pointer; }
+.nvt-segmento:hover { color: #1d2a24; }
+.nvt-segmento:focus-visible { outline: 2px solid #9b8748; outline-offset: 1px; }
+.nvt-segmento.ativo { background: #ffffff; color: #114e2f; box-shadow: 0 1px 3px rgb(17 78 47 / 20%); }
+.nvt-segmento .nvt-n { font-size: 12px; font-weight: 600; color: #8a948d; }
+.nvt-segmento.ativo .nvt-n { color: #114e2f; }
+@media (max-width: 1099px) {
+  .nvt-situacao { margin-left: 0; }
+}
+@media (max-width: 599px) {
+  .nvt-situacao, .nvt-segmentos { width: 100%; box-sizing: border-box; }
+  .nvt-segmento { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+}
+/* A busca encolhe para a busca, o mês, o tipo e a situação caberem numa linha no computador. */
+.nvt-barra { flex-wrap: wrap; }
+.nvt-barra .nvt-busca { flex: 1 1 200px; min-width: 200px; max-width: 360px; }
+@media (max-width: 760px) { .nvt-barra .nvt-busca { flex: 1 1 100%; max-width: none; } }
+/* O quadro do tipo abre alinhado pela direita do botão (em 768 px, alinhado pela esquerda, passava da borda). */
+@media (min-width: 600px) { .nvt-barra .nvt-tipo-caixa .intervalo-painel { left: auto; right: 0; } }

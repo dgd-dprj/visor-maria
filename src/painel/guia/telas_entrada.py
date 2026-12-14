@@ -317,7 +317,7 @@ NOTIFICACOES = Tela(
     quadros=(
         Quadro(
             "O sino",
-            "Um quadro que abre ao clicar no sino, no alto da tela: quantas novidades faltam ler, as cinco mais novas (a não lida com um ponto verde e o título em negrito; a lida, com o ponto cinza e o fundo cinza claro) e, no fim, Ver todas.",
+            "Um quadro que abre ao clicar no sino, no alto da tela: quantas novidades faltam ler, até as 20 mais novas, numa lista que rola (a não lida com um ponto verde e o título em negrito; a lida, com o ponto cinza e o fundo cinza claro) e, no fim, Ver todas.",
             "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre a tabela Todas as novidades. O quadro fecha ao clicar fora dele ou com o Esc.",
             "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
             "topo_da_tela em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_sino em pages/notificacoes.py (topo-sino-lista e topo-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha pelo navegador.py.",
@@ -331,10 +331,10 @@ NOTIFICACOES = Tela(
         ),
         Quadro(
             "Todas as novidades: a tabela",
-            "A página que Ver todas abre, no modelo da tela Atendimentos da MarIA: no alto, ao lado do título, SITUAÇÃO (Todas, Não lidas, Lidas, Salvas) e TIPO (Telas novas, Botões novos, Mudanças), cada opção com quantas novidades tem; embaixo, a busca e o filtro de mês e a tabela, com a largura toda: Novidade (título e resumo), Tipo, Aplicação (Maria, todas as aplicações ou o próprio Visor), Data e o menu ⋯; a lida fica com o ponto cinza e a linha em cinza claro. No alto, a volta para as Notificações.",
+            "A página que Ver todas abre, no modelo da tela Atendimentos da MarIA: numa linha em cima, a busca, o filtro de mês, o de tipo (Telas novas, Botões novos, Mudanças, com quantas há de cada) e, à direita, a situação (Todas, Não lidas, Lidas, Salvas, com o número); embaixo, a tabela, com a largura toda e as colunas Novidade (título e resumo), Tipo, Aplicação (Maria, todas as aplicações ou o próprio Visor), Data e o menu ⋯; a lida fica com o ponto cinza e a linha em cinza claro. No alto, a volta para as Notificações.",
             "A busca procura no título, no texto e no passo a passo, sem depender de acento nem de maiúscula. Clique em Novidade ou em Data, no alto da tabela, para ordenar; de novo, para inverter. O título abre a novidade nas Notificações, já lida. O ⋯ abre, marca como lida ou não lida, salva e leva à tela de que ela fala. Sem resultado, a tabela oferece Limpar busca e filtros.",
             "Lista escrita no código a cada mudança do Visor, desde novembro de 2026, com a foto tirada com dados simulados. Abre com todos os meses, a mais nova primeiro.",
-            "layout_todas, linhas_da_tabela, contagens, facetas, montar_tabela e proximo_filtro em pages/notificacoes.py (path /notificacoes/todas); o filtro fica no store nvt-filtro e a busca é o campo nvt-busca.",
+            "layout_todas, linhas_da_tabela, contagens, seletor_da_situacao, opcoes_do_tipo, montar_tabela e proximo_filtro em pages/notificacoes.py (path /notificacoes/todas); o filtro fica no store nvt-filtro e a busca é o campo nvt-busca.",
         ),
         Quadro(
             "Detalhe da novidade",
@@ -356,7 +356,7 @@ NOTIFICACOES = Tela(
             "Ler uma novidade",
             (
                 "Clique no sino, no alto da tela: abre o quadro com as últimas novidades.",
-                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e, no alto, em Não lidas.",
+                "Clique na novidade. Se ela não estiver entre as últimas, clique em Ver todas e em Não lidas, ao lado da busca.",
                 "Leia COMO USAR e clique em Ir para, com o nome da tela, para experimentar.",
                 "Para seguir, clique em Próxima não lida.",
             ),
@@ -366,7 +366,7 @@ NOTIFICACOES = Tela(
             (
                 "No sino, clique em Ver todas; ou em Notificações, em Ver todas as novidades, no fim da lista.",
                 "Escreva na busca uma palavra, como custos ou filtro: a tabela mostra só as que falam disso.",
-                "Se quiser, escolha um mês em Todos os meses e, no alto, o tipo.",
+                "Se quiser, escolha um mês em Todos os meses e o tipo em Todos os tipos.",
                 "Clique em Data, no alto da tabela, para ver da mais antiga para a mais nova.",
             ),
         ),
@@ -375,7 +375,7 @@ NOTIFICACOES = Tela(
             (
                 "Abra a novidade.",
                 'Clique em "☆ Salvar para ler depois".',
-                "Ela aparece em Salvas, no alto da tabela de Ver todas. Para tirar, clique em ★ Salva ou, na tabela, em ⋯ e Tirar dos salvos.",
+                "Ela aparece em Salvas, ao lado da busca, em Ver todas. Para tirar, clique em ★ Salva ou, na tabela, em ⋯ e Tirar dos salvos.",
             ),
         ),
     ),
