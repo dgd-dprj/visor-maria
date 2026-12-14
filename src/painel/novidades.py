@@ -88,6 +88,22 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "ajuda-desta-tela",
+        _d(14, DEZ),
+        "botao",
+        "Ajuda desta tela, no botão ?",
+        "No alto de toda tela, o botão ? abre a explicação da tela aberta: para que serve, como usar e o que tem em cada quadro.",
+        "No alto da tela, à direita, ao lado do sino.",
+        (
+            "Clique no ? no alto da tela.",
+            "Leia para que a tela serve e, em Como usar, abra um passo a passo.",
+            "Em O que tem na tela, veja o que mostra cada quadro.",
+            "Para a explicação completa, clique em Abrir o Guia do Visor.",
+        ),
+        "/",
+        "O quadro da ajuda aberto na tela Custos, com Como usar e O que tem na tela.",
+    ),
+    _n(
         "menu-mais-curto-e-perfil",
         _d(14, DEZ),
         "mudanca",

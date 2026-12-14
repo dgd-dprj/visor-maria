@@ -221,6 +221,18 @@ def topo_da_tela() -> html.Header:
     do sino, de `contar_no_menu` (pages/notificacoes.py). No celular, fica no canto da faixa de cima."""
     return html.Header(
         [
+            # 14/12: a ajuda desta tela, a ficha do guia da tela aberta (componentes/ajuda.py, pelo callback
+            # `mostrar_a_ajuda` em app.py).
+            html.Details(
+                [
+                    html.Summary(
+                        html.Span("?", className="topo-ajuda-icone"), className="topo-botao", title="Ajuda desta tela", **aria(label="Ajuda desta tela")
+                    ),
+                    html.Div(html.Div(id="topo-ajuda-conteudo"), className="topo-painel topo-ajuda-painel", role="dialog", **aria(label="Ajuda desta tela")),
+                ],
+                id="topo-ajuda",
+                className="topo-pop",
+            ),
             html.Details(
                 [
                     html.Summary(

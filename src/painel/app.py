@@ -19,7 +19,8 @@ from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
 from painel import conector_ia, login, navegador
-from painel.componentes.menu import EM_BREVE, menu, quem_mostrar, topo_da_tela
+from painel.componentes.ajuda import ajuda_da_tela
+from painel.componentes.menu import EM_BREVE, GUIA_DE_ESTUDO, menu, quem_mostrar, topo_da_tela
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.cache import pasta_padrao
 from painel.dados.telas import aquecer
@@ -201,6 +202,12 @@ def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
     )
     # O e-mail fica numa linha só e, se não couber, aparece inteiro ao passar o mouse (title).
     return quem, endereco, endereco, circulo, circulo_grande
+
+
+@callback(Output("topo-ajuda-conteudo", "children"), Input("url", "pathname"))
+def mostrar_a_ajuda(caminho: str | None) -> list[Any]:
+    """O "?" da barra do topo (14/12): a ficha do guia da tela aberta, trocada a cada tela."""
+    return ajuda_da_tela(caminho, GUIA_DE_ESTUDO)
 
 
 clientside_callback(

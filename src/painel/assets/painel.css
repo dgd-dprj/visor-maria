@@ -3935,3 +3935,21 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 760px) { .nvt-barra .nvt-busca { flex: 1 1 100%; max-width: none; } }
 /* O quadro do tipo abre alinhado pela direita do botão (em 768 px, alinhado pela esquerda, passava da borda). */
 @media (min-width: 600px) { .nvt-barra .nvt-tipo-caixa .intervalo-painel { left: auto; right: 0; } }
+
+/* A ajuda desta tela (14/12): o "?" da barra do topo abre a ficha do guia da tela aberta, num quadro que rola. */
+.topo-ajuda-icone { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 50%; font-size: 13px; font-weight: 800; line-height: 1; box-sizing: border-box; }
+.topo-ajuda-painel { width: 400px; max-height: min(620px, calc(100vh - 96px)); overflow-y: auto; }
+.topo-ajuda-sobre { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #55605a; }
+.topo-ajuda-nome { margin: 2px 0 6px; font-size: 18px; color: #114e2f; }
+.topo-ajuda-frase { margin: 0 0 10px; font-size: 0.9rem; line-height: 1.45; }
+.topo-ajuda-titulo { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9b8748; }
+.topo-ajuda-texto { margin: 0; font-size: 0.86rem; line-height: 1.45; color: #1d2a24; }
+.topo-ajuda-item { margin: 0 0 4px; border: 1px solid #e6e9e2; border-radius: 10px; padding: 6px 10px; }
+.topo-ajuda-item[open] { background: #fafaf6; }
+.topo-ajuda-tarefa { cursor: pointer; font-size: 0.86rem; font-weight: 600; color: #114e2f; }
+.topo-ajuda-passos { margin: 6px 0 2px; padding-left: 20px; font-size: 0.84rem; line-height: 1.45; }
+.topo-ajuda-quadros { margin: 0; padding-left: 18px; font-size: 0.84rem; line-height: 1.45; }
+.topo-ajuda-quadros li { margin-bottom: 6px; }
+.topo-painel a.topo-ajuda-guia { display: block; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e6e9e2; color: #114e2f; font-size: 0.86rem; font-weight: 700; text-align: center; text-decoration: none; }
+.topo-painel a.topo-ajuda-guia:hover { text-decoration: underline; }
+@media (max-width: 599px) { .topo-painel.topo-ajuda-painel { width: auto; max-height: calc(100vh - 72px); } }
