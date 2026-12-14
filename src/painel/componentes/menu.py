@@ -206,7 +206,8 @@ def _circulo(foto: str, inicial: str, classe: str) -> Any:
 def quem_mostrar(email: str | None, nome: str = "", foto: str = "") -> tuple[str, str, Any, Any, str]:
     """O que o topo e o menu mostram de quem entrou (14/12, pedido da Nicole): o nome e o sobrenome, o e-mail e a foto
     da conta Google. Devolve o nome, o e-mail, o círculo do topo, o círculo do quadro do perfil e o texto embaixo de
-    Maria no menu. Sem login, o perfil diz que não há conta, e o menu não mostra nada embaixo de Maria."""
+    Maria no menu (este último não é mais usado: o bloco da Maria saiu do menu em 14/12). Sem login, o perfil diz que
+    não há conta."""
     if not email:
         return SEM_LOGIN, "", icone("pessoa"), icone("pessoa"), ""
     quem = nome_de_quem_entrou(email, nome)
@@ -341,21 +342,8 @@ def menu() -> list[html.Div | html.Nav]:
                     className="menu-notificacoes menu-entrada",
                 ),
                 # 14/12: as Notificações saíram daqui; o sino fica na barra do topo (topo_da_tela).
-                # A aplicação aberta; o clique leva a todas as aplicações da DGD. Embaixo de Maria, desde 14/12, o
-                # usuário (o e-mail de quem entrou, pelo callback `mostrar_quem_entrou`), no lugar de "trocar de aplicação".
-                dcc.Link(
-                    [
-                        html.Img(src="/assets/maria-rosto.webp", alt="", className="menu-app-rosto"),
-                        html.Span(
-                            [html.Span("Maria"), html.Small("", id="menu-app-usuario", className="menu-app-usuario")],
-                            className="menu-app-nome",
-                        ),
-                        icone("trocar"),
-                    ],
-                    href="/",
-                    className="menu-app",
-                    title="Trocar de aplicação. Aberta: Maria",
-                ),
+                # 14/12 (Nicole): o bloco da Maria (a foto, o nome da pessoa e as setas de trocar de aplicação) saiu; a
+                # pessoa fica no perfil da barra do topo, e "Todas as aplicações", logo acima, leva às aplicações.
                 html.Div(
                     [
                         html.Button(

@@ -187,8 +187,6 @@ def registrar_a_tela(caminho: str | None) -> str | None:
     Output("topo-perfil-email", "title"),
     Output("topo-perfil-inicial", "children"),
     Output("topo-perfil-foto", "children"),
-    Output("menu-app-usuario", "children"),
-    Output("menu-app-usuario", "title"),
     Input("url", "pathname"),
 )
 def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
@@ -196,13 +194,13 @@ def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
     guardados na sessão pelo login; sem login, que não há conta."""
     ligado = login.login_ligado()
     email, nome, foto = (session.get(k) if ligado else None for k in ("email", "nome", "foto"))
-    quem, endereco, circulo, circulo_grande, lateral = quem_mostrar(
+    quem, endereco, circulo, circulo_grande, _ = quem_mostrar(
         email if isinstance(email, str) and email else None,
         nome if isinstance(nome, str) else "",
         foto if isinstance(foto, str) else "",
     )
     # O e-mail fica numa linha só e, se não couber, aparece inteiro ao passar o mouse (title).
-    return quem, endereco, endereco, circulo, circulo_grande, lateral, endereco or lateral
+    return quem, endereco, endereco, circulo, circulo_grande
 
 
 clientside_callback(
