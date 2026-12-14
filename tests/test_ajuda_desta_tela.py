@@ -38,3 +38,9 @@ def test_a_tela_de_cada_aplicacao_e_a_sem_ficha() -> None:
     assert aplicacao is not None and aplicacao.nome in _texto(ajuda_da_tela("/gestao/maria", GUIA_DE_ESTUDO))
     sem_ficha = _texto(ajuda_da_tela("/endereco-que-nao-existe", GUIA_DE_ESTUDO))
     assert "Esta tela ainda não tem ficha no guia." in sem_ficha and "Abrir o Guia do Visor" in sem_ficha
+
+
+def test_pagina_de_dentro_usa_a_ficha_da_tela_de_cima() -> None:
+    """/notificacoes/todas não tem ficha própria: mostra a das Notificações, que explica a tabela."""
+    notificacoes = achar_tela("/notificacoes")
+    assert notificacoes is not None and notificacoes.nome in _texto(ajuda_da_tela("/notificacoes/todas", GUIA_DE_ESTUDO))

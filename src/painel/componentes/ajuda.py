@@ -18,6 +18,9 @@ QUANTAS_TAREFAS = 3  # as primeiras; o resto fica no Guia do Visor
 def ajuda_da_tela(caminho: str | None, guia_completo: str) -> list[Any]:
     """A ficha da tela no endereço `caminho`, ou um aviso com o link do guia quando a tela não tem ficha."""
     tela = achar_tela(caminho or "/")
+    if tela is None and (caminho or "").strip("/").count("/") >= 1:
+        # Uma página de dentro sem ficha própria (/notificacoes/todas) usa a ficha da tela de cima.
+        tela = achar_tela("/" + (caminho or "").split("?")[0].strip("/").rsplit("/", 1)[0])
     link = html.A("Abrir o Guia do Visor", href=guia_completo, target="_blank", rel="noopener noreferrer", className="topo-ajuda-guia")
     if tela is None:
         return [
