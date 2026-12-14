@@ -52,10 +52,9 @@ def test_o_perfil_mostra_nome_email_e_foto() -> None:
 
 def test_no_menu_o_usuario_fica_embaixo_de_maria() -> None:
     montado = menu()
-    assert "trocar de aplicação" not in list(_textos(montado)) and "Maria" in list(_textos(montado))
-    usuario = next(c for c in _componentes(montado) if _props(c).get("id") == "menu-app-usuario")
-    # Sem login, nada embaixo de Maria (14/12); com login, o callback põe o nome.
-    assert not [x for x in _textos(usuario) if x.strip()] and SEM_LOGIN not in list(_textos(montado))
+    # 14/12: o bloco da Maria saiu do menu; a pessoa fica só no perfil do topo.
+    assert "trocar de aplicação" not in list(_textos(montado)) and SEM_LOGIN not in list(_textos(montado))
+    assert "menu-app-usuario" not in _ids(montado)
     # Os dois sinos (o do menu e o do topo) têm ids próprios: nenhum repete.
     ids = [i for i in _ids(montado) + _ids(topo_da_tela()) if isinstance(i, str)]
     assert len(ids) == len(set(ids))
@@ -67,13 +66,22 @@ def test_o_callback_poe_nome_email_e_foto_de_quem_entrou(monkeypatch: pytest.Mon
     # A sessão do login guarda o e-mail, o nome e a foto (login.py); aqui, um dicionário no lugar dela.
     monkeypatch.setattr(painel.app, "session", {"email": "ana.souza@exemplo.org", "nome": "Ana Souza", "foto": FOTO})
     monkeypatch.setattr(login, "login_ligado", lambda: True)
-    nome, email, circulo, grande, lateral, dica = painel.app.mostrar_quem_entrou("/")
-    assert (nome, email, lateral, dica) == ("Ana Souza", "ana.souza@exemplo.org", "Ana Souza", "ana.souza@exemplo.org")
+    nome, email, titulo, circulo, grande = painel.app.mostrar_quem_entrou("/")
+    assert (nome, email) == ("Ana Souza", "ana.souza@exemplo.org")
+    assert titulo == email  # o e-mail inteiro ao passar o mouse
     assert _props(circulo)["src"] == FOTO and _props(grande)["src"] == FOTO
     # Quem entrou antes de 14/12 não tem nome nem foto na sessão: o nome sai do e-mail, e o círculo leva a inicial.
     monkeypatch.setattr(painel.app, "session", {"email": "nicole.silva@exemplo.org"})
-    assert painel.app.mostrar_quem_entrou("/")[:3] == ("Nicole Silva", "nicole.silva@exemplo.org", "N")
+    saida = painel.app.mostrar_quem_entrou("/")
+    assert (saida[0], saida[1], saida[3]) == ("Nicole Silva", "nicole.silva@exemplo.org", "N")
     # Sem login (na máquina), mesmo com algo na sessão: não há conta.
     monkeypatch.setattr(login, "login_ligado", lambda: False)
-    nome, email, _, _, lateral, _ = painel.app.mostrar_quem_entrou("/")
-    assert nome == SEM_LOGIN and lateral == email == ""
+    nome, email, *_ = painel.app.mostrar_quem_entrou("/")
+    assert nome == SEM_LOGIN and email == ""
+
+
+def test_o_nome_da_conta_google_sai_da_caixa_alta() -> None:
+    """14/12: a conta Google pode trazer o nome todo em maiúsculas; o perfil mostra "Ana Pereira da Souza"."""
+    assert nome_de_quem_entrou("x@exemplo.org", "ANA PEREIRA DA SOUZA") == "Ana Pereira da Souza"
+    assert nome_de_quem_entrou("x@exemplo.org", "joão dos santos e lima") == "João dos Santos e Lima"
+    assert nome_de_quem_entrou("x@exemplo.org", "Ana McDonald") == "Ana McDonald"  # já com maiúsculas e minúsculas: igual

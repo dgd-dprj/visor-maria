@@ -88,6 +88,19 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "menu-mais-curto-e-perfil",
+        _d(14, DEZ),
+        "mudanca",
+        "Menu mais curto e o seu nome no perfil",
+        "O bloco da Maria saiu do menu lateral: a sua foto e o seu nome ficam no perfil, no alto da tela, com o nome escrito como nome, e não todo em maiúsculas.",
+        "No alto da tela, à direita, o círculo do perfil.",
+        (
+            "Para voltar a todas as aplicações, use Todas as aplicações, no alto do menu.",
+            "Clique no círculo do perfil para ver o seu nome, o seu email e Sair.",
+        ),
+        "/",
+    ),
+    _n(
         "guia-do-visor",
         _d(14, DEZ),
         "mudanca",
@@ -102,7 +115,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         _d(14, DEZ),
         "botao",
         "No alto da tela: o sino e o seu perfil",
-        "No alto de toda tela, à direita, ficam o sino das notificações e o círculo do perfil, com a foto da sua conta Google. O menu mostra o seu nome embaixo de Maria.",
+        "No alto de toda tela, à direita, ficam o sino das notificações e o círculo do perfil, com a foto da sua conta Google.",
         "No alto da tela, à direita.",
         (
             "Clique no sino: abre o quadro com as últimas novidades e Ver todas. A lida fica com a bolinha cinza e o fundo cinza claro.",
