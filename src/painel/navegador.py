@@ -79,26 +79,6 @@ function (_gestao, _tecnica, caminho, guardada, caminhos) {
 }
 """
 
-# Devolve o tema e, para cada botão, a classe e o aria-pressed. Quando o
-# cabeçalho sobe, o Dash dá um botão como "disparado" mesmo sem clique: só vale
-# como escolha o botão que tem clique de verdade.
-ESCOLHER_TEMA = (
-    """
-function () {
-  var temas = LISTA_DE_TEMAS;
-  var cliques = Array.prototype.slice.call(arguments, 0, temas.length);
-  var guardado = arguments[temas.length];
-  var origem = window.dash_clientside.callback_context.triggered_id;
-  var clicado = typeof origem === "string" && origem.indexOf("tema-") === 0 ? origem.slice(5) : null;
-  var tema = clicado && cliques[temas.indexOf(clicado)] > 0 ? clicado : guardado;
-  if (temas.indexOf(tema) === -1) tema = document.documentElement.dataset.tema || "claro";
-  document.documentElement.dataset.tema = tema;
-  var classes = temas.map(function (t) { return t === tema ? "tema-opcao ativo" : "tema-opcao"; });
-  var pressionados = temas.map(function (t) { return t === tema ? "true" : "false"; });
-  return [tema].concat(classes, pressionados);
-}
-"""
-).replace("LISTA_DE_TEMAS", _LISTA_DE_TEMAS)
 
 # Roda antes da primeira pintura: aplica o tema guardado (o mesmo localStorage
 # que o dcc.Store "tema" grava, para a tela não piscar no tema errado; o padrão
@@ -173,6 +153,20 @@ NO_CABECALHO_DA_PAGINA = (
     // No tablet, o menu aberto por cima da tela também fecha com o Esc (#92).
     var tabletAberto = !largo() && window.matchMedia("(min-width: 600px)").matches && raiz.dataset.menu === "cheio";
     if (fundo && (fundo.classList.contains("aberto") || tabletAberto)) fundo.click();
+  });
+  // Ctrl+B recolhe e abre o menu, como no VS Code: no computador e no tablet, o botão de recolher; no celular,
+  // o botão "Menu" de cima (que abre e fecha o menu por cima da tela).
+  document.addEventListener("keydown", function (evento) {
+    if (!evento.ctrlKey || evento.altKey || evento.shiftKey || evento.metaKey || (evento.key || "").toLowerCase() !== "b") return;
+    var alvo = evento.target instanceof Element ? evento.target : null;
+    if (alvo && alvo.closest("[contenteditable='true']")) return;
+    var botao = document.getElementById("menu-recolher");
+    // O menu é position: fixed, então offsetParent é null mesmo aparecendo: vale a caixa de desenho.
+    var visivel = botao && botao.getClientRects().length > 0;
+    var alternar = visivel ? botao : document.getElementById("menu-botao");
+    if (!alternar) return;
+    evento.preventDefault();
+    alternar.click();
   });
 })();
 """
@@ -275,3 +269,161 @@ SESSAO = """(function () {
   }
 })();
 """
+
+# O tour da ajuda desta tela (15/12, pedido da Nicole): o "?" escurece a tela e destaca um quadro por vez, com um balão
+# curto (componentes/ajuda.py monta os passos). O quadro é achado pelo título que aparece na tela; quadro que não está à
+# vista é pulado. Setas e Esc funcionam; no celular, o balão fica embaixo, na largura toda.
+TOUR = """(function () {
+  "use strict";
+  var t = null;
+
+  function normal(s) { return (s || "").replace(/\\s+/g, " ").trim().toLowerCase(); }
+  function visivel(el) {
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+  }
+  function acharAlvo(nome) {
+    if (!nome) { return null; }
+    var raiz = document.getElementById("conteudo") || document.body;
+    var alvo = normal(nome), achado = null, i, el, txt;
+    var els = raiz.querySelectorAll("h1, h2, h3, h4, legend, dt, th, summary, strong, label, button, p, span, small, figcaption");
+    for (i = 0; i < els.length && !achado; i++) {
+      el = els[i];
+      if (el.children.length <= 3 && normal(el.textContent) === alvo && visivel(el)) { achado = el; }
+    }
+    for (i = 0; i < els.length && !achado; i++) {
+      el = els[i];
+      txt = normal(el.textContent);
+      if (el.children.length <= 3 && txt.length >= 4 && txt.length <= 120 && (txt.indexOf(alvo) === 0 || alvo.indexOf(txt) === 0) && visivel(el)) { achado = el; }
+    }
+    if (!achado) { return null; }
+    var caixa = achado.closest(".quadro, .indicador, .cartao, article, section, fieldset, table, nav");
+    if (caixa && caixa !== raiz && caixa.getBoundingClientRect().height <= window.innerHeight * 0.85) { return caixa; }
+    return achado.parentElement && achado.parentElement !== raiz ? achado.parentElement : achado;
+  }
+  function criar(tag, classe, texto) {
+    var el = document.createElement(tag);
+    if (classe) { el.className = classe; }
+    if (texto) { el.textContent = texto; }
+    return el;
+  }
+  function fechar() {
+    if (!t) { return; }
+    t.fundo.remove(); t.foco.remove(); t.balao.remove();
+    window.removeEventListener("resize", t.posicionar); window.removeEventListener("scroll", t.posicionar, true);
+    document.removeEventListener("keydown", t.teclas, true);
+    var botao = document.getElementById("topo-ajuda");
+    t = null;
+    if (botao) { botao.focus(); }
+  }
+  function posicionar() {
+    if (!t) { return; }
+    var b = t.balao, celular = window.innerWidth < 600, m = 12;
+    // Sem quadro em destaque (abertura e fim), a tela inteira escurece.
+    t.fundo.classList.toggle("tour-fundo-escuro", !t.alvo);
+    if (!t.alvo) {
+      t.foco.style.display = "none";
+      b.style.left = celular ? m + "px" : Math.max(m, (window.innerWidth - b.offsetWidth) / 2) + "px";
+      b.style.top = celular ? "auto" : Math.max(m, (window.innerHeight - b.offsetHeight) / 2) + "px";
+      b.style.bottom = celular ? m + "px" : "auto";
+      return;
+    }
+    var r = t.alvo.getBoundingClientRect(), f = 6;
+    t.foco.style.display = "block";
+    t.foco.style.left = (r.left - f) + "px"; t.foco.style.top = (r.top - f) + "px";
+    t.foco.style.width = (r.width + 2 * f) + "px"; t.foco.style.height = (r.height + 2 * f) + "px";
+    if (celular) { b.style.left = m + "px"; b.style.top = "auto"; b.style.bottom = m + "px"; return; }
+    var bw = b.offsetWidth, bh = b.offsetHeight, x, y;
+    b.style.bottom = "auto";
+    if (r.right + 16 + bw <= window.innerWidth - m) { x = r.right + 16; y = r.top; }
+    else if (r.left - 16 - bw >= m) { x = r.left - 16 - bw; y = r.top; }
+    else if (r.bottom + 16 + bh <= window.innerHeight - m) { x = r.left; y = r.bottom + 16; }
+    else { x = r.left; y = r.top - 16 - bh; }
+    b.style.left = Math.min(Math.max(m, x), window.innerWidth - bw - m) + "px";
+    b.style.top = Math.min(Math.max(m, y), window.innerHeight - bh - m) + "px";
+  }
+  function mostrar(n) {
+    if (!t) { return; }
+    t.n = n;
+    var p = t.passos[n], b = t.balao;
+    t.alvo = acharAlvo(p.alvo);
+    b.innerHTML = "";
+    var topo = criar("div", "tour-topo");
+    topo.appendChild(criar("span", "tour-contador", (n + 1) + " de " + t.passos.length));
+    var sair = criar("button", "tour-sair", "\\u00d7");
+    sair.type = "button"; sair.title = "Sair do tour"; sair.setAttribute("aria-label", "Sair do tour");
+    sair.addEventListener("click", fechar);
+    topo.appendChild(sair);
+    b.appendChild(topo);
+    b.appendChild(criar("h2", "tour-titulo", p.titulo));
+    if (p.texto) { b.appendChild(criar("p", "tour-texto", p.texto)); }
+    if (p.detalhe) { b.appendChild(criar("p", "tour-detalhe", p.detalhe)); }
+    if (p.itens && p.itens.length) {
+      var lista = criar("ul", "tour-itens");
+      p.itens.forEach(function (i) { lista.appendChild(criar("li", "", i)); });
+      b.appendChild(lista);
+    }
+    if (p.link) {
+      var a = criar("a", "tour-guia", "Abrir o Guia do Visor");
+      a.href = p.link; a.target = "_blank"; a.rel = "noopener noreferrer";
+      b.appendChild(a);
+    }
+    var pe = criar("div", "tour-pe");
+    var voltar = criar("button", "tour-voltar", "Voltar");
+    voltar.type = "button"; voltar.disabled = n === 0;
+    voltar.addEventListener("click", function () { mostrar(n - 1); });
+    var ultimo = n === t.passos.length - 1;
+    var proximo = criar("button", "tour-proximo", ultimo ? "Concluir" : "Próximo");
+    proximo.type = "button";
+    proximo.addEventListener("click", function () { if (ultimo) { fechar(); } else { mostrar(n + 1); } });
+    pe.appendChild(voltar); pe.appendChild(proximo);
+    b.appendChild(pe);
+    if (t.alvo) {
+      if (window.innerWidth < 600) {
+        // No celular, o quadro sobe para logo abaixo da barra fixa do topo; o balão fica embaixo.
+        var barra = document.querySelector(".topo-movel");
+        var folga = (barra ? barra.getBoundingClientRect().height : 64) + 16;
+        window.scrollBy({ top: t.alvo.getBoundingClientRect().top - folga, behavior: "smooth" });
+      } else {
+        t.alvo.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+      setTimeout(posicionar, 380);
+    }
+    posicionar();
+    proximo.focus({ preventScroll: true });
+  }
+  function abrir(passos) {
+    fechar();
+    if (!passos || !passos.length) { return; }
+    // Quadro que não está à vista agora (aba fechada, sem dado) é pulado; abertura e fim ficam sempre.
+    var vistos = passos.filter(function (p) { return !p.alvo || acharAlvo(p.alvo); });
+    t = { passos: vistos, n: 0, alvo: null };
+    t.fundo = criar("div", "tour-fundo");
+    t.fundo.addEventListener("click", fechar);
+    t.foco = criar("div", "tour-foco");
+    t.balao = criar("div", "tour-balao");
+    t.balao.setAttribute("role", "dialog"); t.balao.setAttribute("aria-live", "polite");
+    t.balao.setAttribute("aria-label", "Ajuda desta tela");
+    document.body.appendChild(t.fundo); document.body.appendChild(t.foco); document.body.appendChild(t.balao);
+    t.posicionar = posicionar;
+    t.teclas = function (e) {
+      if (!t) { return; }
+      if (e.key === "Escape") { e.preventDefault(); fechar(); }
+      else if (e.key === "ArrowRight" && t.n < t.passos.length - 1) { e.preventDefault(); mostrar(t.n + 1); }
+      else if (e.key === "ArrowLeft" && t.n > 0) { e.preventDefault(); mostrar(t.n - 1); }
+    };
+    window.addEventListener("resize", posicionar); window.addEventListener("scroll", posicionar, true);
+    document.addEventListener("keydown", t.teclas, true);
+    mostrar(0);
+  }
+  window.visorTour = { abrir: abrir, fechar: fechar };
+  // Trocar de tela fecha o tour.
+  window.addEventListener("popstate", fechar);
+})();
+"""
+
+# O clique no "?" abre o tour com os passos da tela aberta; o título do botão não muda.
+ABRIR_TOUR = """function (n, passos) {
+  if (n && window.visorTour) { window.visorTour.abrir(passos); }
+  return window.dash_clientside.no_update;
+}"""

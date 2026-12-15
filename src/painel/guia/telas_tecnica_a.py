@@ -1358,7 +1358,7 @@ TERMOS: dict[str, Termo] = {
     "qa": Termo(
         nome="QA",
         simples="A conferência de qualidade: os testes que rodam antes de uma versão ir para a produção.",
-        tecnico="O ponta a ponta do CI e o QA da staging; a tela QA mostra as rodadas e os alertas do código.",
+        tecnico="O ponta a ponta do CI e o QA da staging.",
     ),
     "regra_4": Termo(
         nome="Regra 4",

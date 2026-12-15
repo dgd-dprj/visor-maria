@@ -31,7 +31,6 @@ from painel import gasto, lateral
 from painel.componentes import graficos
 from painel.componentes.blocos import (
     Pendencia,
-    Tom,
     Valor,
     indicador,
     lista_de_fontes,
@@ -79,7 +78,6 @@ ID_DOS_DIAS = "aplicacao-grafico-dias"
 ID_DOS_MESES = "aplicacao-grafico-meses"
 # Cor no gráfico e na legenda; na barra da tabela, a busca fica no tom neutro.
 COR_DA_PARCELA = {Parcela.LIDO: "azul", Parcela.ESCRITO: "rosa", Parcela.BUSCA: "outro"}
-TOM_DA_PARCELA: dict[Parcela, Tom] = {Parcela.LIDO: "azul", Parcela.ESCRITO: "rosa", Parcela.BUSCA: "neutro"}
 CURTO_DA_PARCELA = {Parcela.LIDO: "texto lido", Parcela.ESCRITO: "texto escrito", Parcela.BUSCA: "busca por semelhança"}
 
 
@@ -1202,7 +1200,8 @@ def escolher_no_grafico(
     humano: dict[str, Any] | None = None,
 ) -> tuple[Any, Any, Any]:
     gatilho = dash.ctx.triggered_id
-    clique = {ID_DOS_DIAS: dia, ID_DOS_MESES: mes, lateral.ID_DOS_ESCRITOS: escritos, ID_DE_QUEM: de_quem, ID_DO_HUMANO: humano}.get(gatilho)
+    cliques = {ID_DOS_DIAS: dia, ID_DOS_MESES: mes, lateral.ID_DOS_ESCRITOS: escritos, ID_DE_QUEM: de_quem, ID_DO_HUMANO: humano}
+    clique = cliques.get(gatilho) if isinstance(gatilho, str) else None
     # O Plotly devolve a posição da barra no eixo: "2026-10-22 12:00" num dia, "2026-09" num mês.
     pontos = (clique or {}).get("points") or []
     if not pontos or not isinstance(pontos[0].get("x"), str):

@@ -64,7 +64,7 @@ VISAO_GERAL = Tela(
             nome="Funcionando",
             mostra="Quantas aplicações estão com o estado funcionando agora.",
             como_ler=(
-                "Quanto mais, melhor. A legenda fala em 'sem erro nos últimos 7 dias', o que vale para Email NUDECON e CoiLab; "
+                "Quanto mais, melhor. A legenda fala em 'sem erro nos últimos 7 dias', o que vale para o Email NUDECON; "
                 "a Maria conta como funcionando quando nada dela pede atenção agora."
             ),
             de_onde="Conta os cartões com estado funcionando, pelas regras de painel/aplicacoes.py.",
@@ -79,13 +79,12 @@ VISAO_GERAL = Tela(
             ),
             de_onde=(
                 "Maria: a credencial do Verde vence em 14 dias ou menos, menos de 90% das consultas ao Verde de hoje foram aceitas, "
-                "ou a API está sem container saudável no balanceador. Email NUDECON: qualquer erro na função de envio em 7 dias. "
-                "CoiLab: qualquer erro nas funções em 7 dias, ou o banco sem métrica na última hora."
+                "ou a API está sem container saudável no balanceador. Email NUDECON: qualquer erro na função de envio em 7 dias."
             ),
             por_dentro=(
                 "aplicacoes.cartao_da_maria: valida_ate menos agora <= timedelta(days=14); round(100 * aceitas_verde / consultas_verde) < 90 "
                 "no resumo_do_dia (desde 0h); hosts_saudaveis < 1 em qualquer ambiente lido, produção ou release (saude_servico de "
-                "todo Ambiente). cartao_do_email: funcao.erros > 0. cartao_do_coilab: algum r.erros ou banco sem no_ar."
+                "todo Ambiente). cartao_do_email: funcao.erros > 0."
             ),
         ),
         Quadro(
@@ -95,7 +94,7 @@ VISAO_GERAL = Tela(
                 "Não é defeito da aplicação: é o que o Visor ainda não enxerga. A Autoriza Maria fica sempre sem leitura, porque nada dela "
                 "aparece nas métricas; os Painéis Analíticos ficam só em parte, porque só o banco deles aparece."
             ),
-            de_onde="Cartões com estado 'só em parte' ou 'sem leitura'. Email NUDECON e CoiLab também caem aqui quando a leitura das métricas falha.",
+            de_onde="Cartões com estado 'só em parte' ou 'sem leitura'. O Email NUDECON também cai aqui quando a leitura das métricas falha.",
             por_dentro="conta('parcial', 'sem'); cartao_da_autoriza devolve sempre 'sem'; cartao_dos_paineis devolve 'parcial' com o banco no ar, senão 'sem'.",
         ),
         Quadro(
@@ -143,25 +142,22 @@ VISAO_GERAL = Tela(
             ),
         ),
         Quadro(
-            nome="Cartões Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web",
-            mostra=(
-                "Email NUDECON: envios e erros em 7 dias. CoiLab Web: chamadas e erros da API e logins com erro. "
-                "Painéis Analíticos e Autoriza Maria: os lugares dos números, em cinza."
-            ),
+            nome="Cartões Email NUDECON, Autoriza Maria e Painéis Analíticos",
+            mostra=("Email NUDECON: envios e erros em 7 dias. Painéis Analíticos e Autoriza Maria: os lugares dos números, em cinza."),
             como_ler="Erro zero é o bom. Qualquer erro em 7 dias deixa o cartão em atenção. Os números cinza não são zero: são o que ainda não se lê.",
             de_onde=(
                 "Das métricas do CloudWatch: chamadas e erros das funções Lambda somados em 7 dias, e se cada banco RDS mandou métrica "
                 "na última hora (banco parado não manda)."
             ),
             por_dentro=(
-                "real.aplicacoes_da_dgd sobre fontes.RECURSOS_DAS_APLICACOES: maria-email-nudecon, coilab-api-prod-api, "
-                "coilab-pre-authentication, coilab-db, db-dashboards (us-east-1) e o banco da Maria. AWS/Lambda Invocations e Errors "
+                "real.aplicacoes_da_dgd sobre fontes.RECURSOS_DAS_APLICACOES: maria-email-nudecon, a função do login do Visor, "
+                "db-dashboards (us-east-1) e o banco da Maria. AWS/Lambda Invocations e Errors "
                 "(Sum, 86400 s); AWS/RDS CPUUtilization (300 s, última hora)."
             ),
         ),
         Quadro(
             nome="Na conta, sem uso nos últimos 7 dias",
-            mostra="Uma lista de funções da conta que não rodaram nenhuma vez e não são de nenhuma das 5 aplicações: candidatas a revisão.",
+            mostra="Uma lista de funções da conta que não rodaram nenhuma vez e não são de nenhuma das 4 aplicações: candidatas a revisão.",
             como_ler="É a foto de uma varredura de 27/11, não uma leitura ao vivo: a lista não muda sozinha. Serve para decidir se essas funções podem sair da conta.",
             de_onde="Função parada não manda métrica ao CloudWatch, então o Visor não a acha sozinho. A lista foi escrita à mão depois da varredura.",
             por_dentro="Constante PARADOS em pages/visao_geral.py, com a data, até haver a permissão de listar funções.",
@@ -283,7 +279,7 @@ VISAO_GERAL = Tela(
     ),
     codigo=(
         "pages/visao_geral.py (layout, corpo, _botoes, _resumo, _cartao, PARADOS; filtro_de_dia.registrar com FILTRADO e DE_AGORA). "
-        "Regras em painel/aplicacoes.py (ler, cartoes, cartao_da_maria, numeros_da_maria, cartao_do_email, cartao_do_coilab, "
+        "Regras em painel/aplicacoes.py (ler, cartoes, cartao_da_maria, numeros_da_maria, cartao_do_email, "
         "cartao_dos_paineis, cartao_da_autoriza). Leituras de dados/real.py: atendimentos_por_dia e encaminhamentos_por_dia (produção), "
         "aplicacoes_da_dgd, saude_servico (os dois ambientes), credencial, resumo_do_dia, gasto_da_conta, grupos_de_log; todas em paralelo "
         "por dados/telas.ler_ja, com cache em disco (dados/cache.py: a leitura vencida aparece por até 12 horas enquanto a nova é lida por "
@@ -344,7 +340,7 @@ POR_APLICACAO = Tela(
         ),
         Quadro(
             nome="Abas das aplicações",
-            mostra="Uma aba por aplicação: Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web, com a linha TIPOS embaixo.",
+            mostra="Uma aba por aplicação: Maria, Email NUDECON, Autoriza Maria e Painéis Analíticos, com a linha TIPOS embaixo.",
             como_ler="A bolinha verde na aba da Maria quer dizer dados reais; nas outras, 'a ler quando conectar'. Trocar de aba limpa os filtros da tela, menos o dia.",
             de_onde="Os tipos de cada aplicação são texto fixo (MARIA_TIPOS e OUTRAS em pages/por_aplicacao.py).",
             por_dentro="_abas(); o clique vira Escolha(app) em proxima(), que descarta fluxo, dia da semana, motivo e comparação; o período e o horário ficam.",
@@ -502,11 +498,11 @@ POR_APLICACAO = Tela(
         Quadro(
             nome="Aba de outra aplicação",
             mostra=(
-                "Nas abas Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web: o quadro SITUAÇÃO, 'Ainda não conectada ao Visor', "
+                "Nas abas Email NUDECON, Autoriza Maria e Painéis Analíticos: o quadro SITUAÇÃO, 'Ainda não conectada ao Visor', "
                 "as fontes previstas, quatro medidores com '[n]' e o quadro Tendência vazio."
             ),
             como_ler="Nada aqui é número: é o lugar de cada número e de onde ele virá quando a aplicação for conectada.",
-            de_onde="Texto fixo da tela, com as fontes declaradas para cada aplicação (logs da Lambda, SES, logs do Django, GOV.BR, BigQuery, banco do CoiLab).",
+            de_onde="Texto fixo da tela, com as fontes declaradas para cada aplicação (logs da Lambda, SES, logs do Django, GOV.BR, BigQuery).",
             por_dentro="_outra(dados, chave) sobre OUTRAS; o gráfico é blocos.grafico_a_ler().",
         ),
         Quadro(
@@ -628,7 +624,7 @@ POR_APLICACAO = Tela(
         "banco_rds",
     ),
     cuidados=(
-        "As abas Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web ainda não têm números: o '[n]' em cinza é o que o Visor não lê.",
+        "As abas Email NUDECON, Autoriza Maria e Painéis Analíticos ainda não têm números: o '[n]' em cinza é o que o Visor não lê.",
         "Os logs guardam 30 dias. Com um período maior, aparece um aviso e os números cobrem só esses dias.",
         "O filtro de motivo muda só o calendário, o Hora a hora e o Mês e hora; os medidores e o Fluxo do atendimento continuam com todos os motivos.",
         "O Verde aceitou não separa por fluxo: escolher um fluxo não muda esse medidor.",
@@ -667,7 +663,7 @@ RESULTADOS = Tela(
                 "A linha 'MARIA · GESTÃO · RESULTADOS', o título 'Resultados · Fluxos da Maria' e, à direita, o botão do PERÍODO, que abre "
                 "os atalhos e dois meses lado a lado: o primeiro clique marca o começo, o segundo, o fim. A tela abre em 30 dias."
             ),
-            como_ler="O título muda com a aba: envios no Email NUDECON, logins no Autoriza Maria, cargas nos Painéis e projetos e tarefas no CoiLab.",
+            como_ler="O título muda com a aba: envios no Email NUDECON, logins no Autoriza Maria e cargas nos Painéis.",
             de_onde="O período é montado na hora, pelo horário de Brasília; os dados vêm dos logs, que guardam 30 dias. O endereço da página guarda o período.",
             por_dentro="_sobretitulo e _titulo (TITULO por aplicação); componentes/intervalo (registrar com com_ligados=False).",
         ),
@@ -764,7 +760,7 @@ RESULTADOS = Tela(
             nome="Aba de outra aplicação",
             mostra="Nas outras abas: o aviso de que a aplicação ainda não está conectada, três cartões com '[n]', um gráfico por dia vazio e uma lista de etapas com '[n]'.",
             como_ler="Nada aqui é número: é o lugar de cada número e a fonte de onde ele virá.",
-            de_onde="Texto fixo da tela, com a fonte prevista de cada aplicação (logs da Lambda e SES, logs do Django e GOV.BR, BigQuery, banco do CoiLab).",
+            de_onde="Texto fixo da tela, com a fonte prevista de cada aplicação (logs da Lambda e SES, logs do Django e GOV.BR, BigQuery).",
             por_dentro="_outra(dados, chave) sobre OUTRAS; o gráfico é blocos.grafico_a_ler().",
         ),
         Quadro(
@@ -948,7 +944,7 @@ TERMOS: dict[str, Termo] = {
     ),
     "aplicacao_da_dgd": Termo(
         "Aplicação da DGD",
-        "Um dos sistemas que o Visor acompanha: Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web.",
+        "Um dos sistemas que o Visor acompanha: Maria, Email NUDECON, Autoriza Maria e Painéis Analíticos.",
         "ORDEM, NOMES e TIPOS em painel/aplicacoes.py; as peças de cada uma nas métricas em fontes.RECURSOS_DAS_APLICACOES.",
     ),
     "periodo": Termo(

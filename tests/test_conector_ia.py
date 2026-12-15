@@ -146,19 +146,9 @@ def test_cada_ferramenta_responde_sem_dado_de_pessoa(local: FlaskClient, cenario
     assert dados["fontes"] and all(f["de_onde"] for f in dados["fontes"])
 
 
-def test_os_numeros_batem_entre_si(local: FlaskClient) -> None:
-    resumo = _chamar(local, "resumo_do_dia", {"periodo": "7dias"})["structuredContent"]
-    assert resumo["concluidas_na_maria"] + resumo["atendimento_humano"] + resumo["pararam_sem_terminar"] <= resumo["conversas"]
-    motivos = _chamar(local, "motivos_do_atendimento_humano", {"periodo": "7dias"})["structuredContent"]
-    assert motivos["atendimento_humano"] == resumo["atendimento_humano"]
-    historico = _chamar(local, "historico_dos_fluxos", {"periodo": "7dias"})["structuredContent"]
-    assert len(historico["dias"]) == 7
-    assert sum(d["conversas"] for d in historico["dias"]) == resumo["conversas"]
-
-
 def test_argumento_errado_vira_erro_da_ferramenta(local: FlaskClient) -> None:
     for argumentos, trecho in (
-        ({"aplicacao": "coilab"}, "só a Maria"),
+        ({"aplicacao": "email"}, "só a Maria"),
         ({"ambiente": "teste"}, "producao ou release"),
         ({"periodo": "ano"}, "periodo"),
         ({"periodo": "data"}, "precisa de 'dia'"),
@@ -180,18 +170,6 @@ def test_periodo_alem_dos_30_dias_nao_inventa(local: FlaskClient) -> None:
 
 
 # ── Papéis, limite e registro ────────────────────────────────────────────────
-
-
-def test_gestao_nao_chama_ferramenta_da_tecnica(local: FlaskClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    monkeypatch.setenv(conector_ia.VARIAVEL_DO_PAPEL_LOCAL, "gestao")
-    with caplog.at_level(logging.WARNING):
-        recusada = _chamar(local, "historico_dos_fluxos")
-        aceita = _chamar(local, "resumo_do_dia")
-    assert recusada["isError"] is True
-    assert "papel Técnica" in recusada["content"][0]["text"]
-    assert aceita["isError"] is False
-    assert "visor_acesso evento=ia_chamada detalhe=historico_dos_fluxos:recusada_papel:gestao" in caplog.text
-    assert "visor_acesso evento=ia_chamada detalhe=resumo_do_dia:ok:gestao" in caplog.text
 
 
 def test_o_programa_volta_na_sessao_e_vai_para_o_registro(local: FlaskClient, caplog: pytest.LogCaptureFixture) -> None:
@@ -404,7 +382,7 @@ def test_os_escopos_vem_do_parametro(tmp_path: Path, no_parametro: list[str], an
 
 @pytest.mark.parametrize(
     "carga",
-    [{"client_id": "cliente-do-coilab"}, {"iss": "https://outro-emissor"}, {"token_use": "id"}, {"exp": 10}, {"aud": "https://outro.example/mcp"}],
+    [{"client_id": "cliente-de-outro-app"}, {"iss": "https://outro-emissor"}, {"token_use": "id"}, {"exp": 10}, {"aud": "https://outro.example/mcp"}],
     ids=["outro cliente", "outro emissor", "token de identidade", "vencido", "outro recurso"],
 )
 def test_token_que_nao_e_da_ia_nao_entra(cognito: tuple[FlaskClient, Cognito], carga: dict[str, Any]) -> None:
@@ -519,3 +497,25 @@ def test_carga_do_token() -> None:
     assert conector_ia.carga_do_token(_token(client_id="abc"))["client_id"] == "abc"
     with pytest.raises(ValueError):
         conector_ia.carga_do_token("a.b")
+
+
+def test_os_numeros_batem_entre_si(local: FlaskClient) -> None:
+    resumo = _chamar(local, "resumo_do_dia", {"periodo": "7dias"})["structuredContent"]
+    assert resumo["concluidas_na_maria"] + resumo["atendimento_humano"] + resumo["pararam_sem_terminar"] <= resumo["conversas"]
+    motivos = _chamar(local, "motivos_do_atendimento_humano", {"periodo": "7dias"})["structuredContent"]
+    assert motivos["atendimento_humano"] == resumo["atendimento_humano"]
+    historico = _chamar(local, "historico_dos_fluxos", {"periodo": "7dias"})["structuredContent"]
+    assert len(historico["dias"]) == 7
+    assert sum(d["conversas"] for d in historico["dias"]) == resumo["conversas"]
+
+
+def test_gestao_nao_chama_ferramenta_da_tecnica(local: FlaskClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    monkeypatch.setenv(conector_ia.VARIAVEL_DO_PAPEL_LOCAL, "gestao")
+    with caplog.at_level(logging.WARNING):
+        recusada = _chamar(local, "historico_dos_fluxos")
+        aceita = _chamar(local, "resumo_do_dia")
+    assert recusada["isError"] is True
+    assert "papel Técnica" in recusada["content"][0]["text"]
+    assert aceita["isError"] is False
+    assert "visor_acesso evento=ia_chamada detalhe=historico_dos_fluxos:recusada_papel:gestao" in caplog.text
+    assert "visor_acesso evento=ia_chamada detalhe=resumo_do_dia:ok:gestao" in caplog.text

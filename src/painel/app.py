@@ -19,7 +19,8 @@ from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
 from painel import conector_ia, login, navegador
-from painel.componentes.menu import EM_BREVE, menu, quem_mostrar, topo_da_tela
+from painel.componentes.ajuda import passos_do_tour
+from painel.componentes.menu import EM_BREVE, GUIA_DE_ESTUDO, menu, quem_mostrar, topo_da_tela
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
 from painel.dados.cache import pasta_padrao
 from painel.dados.telas import aquecer
@@ -47,6 +48,7 @@ PAGINA = (
     + navegador.NO_CABECALHO_DA_PAGINA
     + navegador.GRAFICO_ACOMPANHA_A_CAIXA
     + navegador.SESSAO
+    + navegador.TOUR
     + """</script>
 </head>
 <body>
@@ -201,6 +203,18 @@ def mostrar_quem_entrou(_caminho: str | None) -> tuple[Any, ...]:
     )
     # O e-mail fica numa linha só e, se não couber, aparece inteiro ao passar o mouse (title).
     return quem, endereco, endereco, circulo, circulo_grande
+
+
+@callback(Output("topo-ajuda-passos", "data"), Input("url", "pathname"))
+def preparar_a_ajuda(caminho: str | None) -> list[dict[str, Any]]:
+    """Os passos do tour do "?" (15/12): a ficha do guia da tela aberta, trocada a cada tela."""
+    return passos_do_tour(caminho, GUIA_DE_ESTUDO)
+
+
+# O "?" abre o tour (navegador.TOUR); o servidor não entra.
+clientside_callback(
+    navegador.ABRIR_TOUR, Output("topo-ajuda", "title"), Input("topo-ajuda", "n_clicks"), State("topo-ajuda-passos", "data"), prevent_initial_call=True
+)
 
 
 clientside_callback(

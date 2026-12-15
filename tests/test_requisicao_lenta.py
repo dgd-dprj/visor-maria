@@ -48,9 +48,8 @@ def test_so_um_processo_aquece_na_subida_e_a_entrada_vem_primeiro(tmp_path: Path
     assert len(montagens) == 1
     entrada = next(p for p in dash.page_registry.values() if p["path"] == "/")
     assert montagens[0][0] is entrada["layout"]
-    # Todas as telas, menos as "em breve" do menu (07/12: a QA ocupava as vagas do GitHub na subida).
+    # Todas as telas (as "em breve" do menu não têm tela registrada desde 15/12).
     assert len(montagens[0]) == len(app.paginas_para_aquecer())
-    assert len(montagens[0]) < sum(callable(p.get("layout")) for p in dash.page_registry.values())
 
 
 def test_os_dois_passos_estao_ligados_ao_servidor() -> None:

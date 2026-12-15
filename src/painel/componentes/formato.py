@@ -26,7 +26,6 @@ MESES = (
     "novembro",
     "dezembro",
 )
-POR_EXTENSO = ("nenhum", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez")
 
 
 def numero(valor: int) -> str:
@@ -36,10 +35,6 @@ def numero(valor: int) -> str:
 def contagem(valor: int, singular: str, plural: str) -> str:
     """ "1 recusada", "2 recusadas"."""
     return f"{numero(valor)} {singular if valor == 1 else plural}"
-
-
-def por_extenso(valor: int) -> str:
-    return POR_EXTENSO[valor] if 0 <= valor < len(POR_EXTENSO) else numero(valor)
 
 
 def dias(quantos: int) -> str:
@@ -62,18 +57,6 @@ def hora_curta(momento: datetime) -> str:
 
 def data_e_hora_curta(momento: datetime) -> str:
     return f"{momento.astimezone(FUSO):%d/%m, %H:%M}"
-
-
-def data_e_hora(momento: datetime) -> str:
-    return momento.astimezone(FUSO).strftime("%d/%m às %H:%M")
-
-
-def dia_por_extenso(momento: datetime, com_ano: bool = False) -> str:
-    local = momento.astimezone(FUSO)
-    texto = f"{DIAS_DA_SEMANA[local.weekday()]}, {local.day} de {MESES[local.month - 1]}"
-    if com_ano:
-        texto += f" de {local.year}"
-    return texto[0].upper() + texto[1:]
 
 
 def lista(itens: list[str]) -> str:

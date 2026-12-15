@@ -751,7 +751,7 @@ class FonteSimulada:
 
     def aplicacoes_da_dgd(self) -> Leitura[list[RecursoDaAplicacao]]:
         def gerar(_: datetime) -> list[RecursoDaAplicacao]:
-            inventados = {"maria-email-nudecon": (20, 0), "coilab-api-prod-api": (6, 0), "coilab-pre-authentication": (9, 6)}
+            inventados = {"maria-email-nudecon": (20, 0), "coilab-pre-authentication": (9, 6)}
             return [RecursoDaAplicacao(a, t, n, *inventados.get(n, (0, 0)), no_ar=t == "banco") for a, t, n, _ in fontes.RECURSOS_DAS_APLICACOES]
 
         return self._ler(fontes.fonte_aplicacoes_da_dgd(), gerar)

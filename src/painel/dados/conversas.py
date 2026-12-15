@@ -521,9 +521,6 @@ def juntar_partes(por_parte: list[list[MensagemDaConversa]]) -> list[MensagemDaC
     return [m._replace(seq=n) for n, (_, _, _, m) in enumerate(juntas, start=1)]
 
 
-# O que o classificador da Maria deixou nos logs do release (sentimento.py, #649): só as falhas viram linha
-# (sentimento_nao_classificou e sentimento_saida_invalida); o rótulo bom vai para o banco, e a tela o lê pela API.
-CONSULTA_DO_TOM = "filter evento like /^sentimento_/ | stats count(*) as n by evento"
 EVENTOS_DO_TOM = {"sentimento_nao_classificou": "não classificou (falha ou prazo)", "sentimento_saida_invalida": "saída fora do formato"}
 _EVENTOS_GUARDADOS: dict[tuple[Any, ...], tuple[float, Leitura[dict[str, int]]]] = {}
 

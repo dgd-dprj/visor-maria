@@ -27,7 +27,7 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import gasto
-from painel.aplicacoes import ICONES, NOMES, ORDEM
+from painel.aplicacoes import EM_BREVE, ICONES, NOMES, ORDEM
 from painel.componentes import regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, quadro_do_canvas, texto_de_falha
 from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
@@ -137,7 +137,6 @@ class Banco(NamedTuple):
 BANCOS = (
     Banco("maria-chat-sp-pg", "maria", SAO_PAULO, "db.t3.small", "gp3", "PostgreSQL 16", 20, proxy=True),
     Banco("maria-chat-prod-pg", "maria", VIRGINIA, "db.t3.small", "gp3", "PostgreSQL 16", 20, proxy=True),
-    Banco("coilab-db", "coilab", VIRGINIA, "db.t3.micro", "gp2", "PostgreSQL 16", 20),
     Banco("db-dashboards", "paineis", VIRGINIA, "db.t4g.micro", "gp3", "PostgreSQL 17", 20),
 )
 
@@ -202,7 +201,7 @@ class Escolha(NamedTuple):
 
         app, cat, tend = guardado.get("app"), guardado.get("cat"), guardado.get("tend")
         return Escolha(
-            app if app in ("todas", *ORDEM) else "todas",
+            app if app in ("todas", *ORDEM) and app not in EM_BREVE else "todas",
             mes(guardado.get("mes")),
             mes(guardado.get("clicado")),
             cat if cat in CATEGORIAS else "todas",
@@ -218,7 +217,7 @@ def proxima(atual: Escolha, gatilho: Any) -> Escolha:
         return atual
     o, v = gatilho.get("o"), str(gatilho.get("v", ""))
     if o == "app":
-        return atual._replace(app=v) if v in ("todas", *ORDEM) else atual
+        return atual._replace(app=v) if v in ("todas", *ORDEM) and v not in EM_BREVE else atual
     if o == "cat":
         if v != "todas" and v not in CATEGORIAS:
             return atual
@@ -424,7 +423,7 @@ def _atribuido(c: CustosDaConta | None, mes: date, app: str) -> list[tuple[str, 
 
 
 def _abas(escolha: Escolha, c: CustosDaConta | None, mes: date) -> html.Section:
-    abas = [
+    abas: list[Any] = [
         _botao(
             "app",
             "todas",
@@ -434,6 +433,9 @@ def _abas(escolha: Escolha, c: CustosDaConta | None, mes: date) -> html.Section:
         )
     ]
     for chave in ORDEM:
+        if chave in EM_BREVE:  # 15/12: apagada e sem clique (aplicacoes.EM_BREVE)
+            abas.append(html.Span([icone(ICONES[chave]), NOMES[chave], html.Small("em breve")], className="porapp-aba desativado", title="Em breve"))
+            continue
         parte = bool(_atribuido(c, mes, chave))
         dica = "parte atribuída pelo nome do recurso" if parte else "a separar com a etiqueta Aplicacao"
         ponto = html.Span(className="porapp-ponto " + ("cus-ponto-parte" if parte else "porapp-ponto-falta"), title=dica)
@@ -966,7 +968,9 @@ def custo_dos_bancos(c: CustosDaConta, mes: date) -> tuple[list[tuple[Banco, tup
             ligado = dividir(u.valor, [b for b in da_regiao if b.proxy], 1)
         elif "Storage" in u.uso:
             tipo = "gp3" if "GP3" in u.uso else "gp2" if "GP2" in u.uso else ""
-            ligado = dividir(u.valor, [b for b in da_regiao if b.disco == tipo] or da_regiao, 2)
+            # 15/12 (pedido da Nicole): disco de um tipo que nenhum banco da ficha usa (o gp2 do
+            # banco que saiu da ficha) fica de fora, e não vai para os bancos de outro tipo.
+            ligado = dividir(u.valor, [b for b in da_regiao if b.disco == tipo] or ([] if tipo else da_regiao), 2)
         elif "BackupUsage" in u.uso:
             ligado = dividir(u.valor, da_regiao, 3)
         else:
@@ -1084,7 +1088,7 @@ def ia_na_faixa(dados: Leituras, faixa: tuple[int, int]) -> Leitura[GastoDeIA]:
 def regua_da_ia(dados: Leituras, faixa: tuple[int, int] | None) -> html.Div:
     """Só o botão e o quadro da régua: o Store e o marcador ficam fora do corpo, que é redesenhado."""
     inteira = regua.filtro_de_horas(ID_DAS_HORAS, regua.valor(faixa), volume_da_ia(dados), NOMES_DA_REGUA)
-    caixa = [filho for filho in inteira.children if isinstance(filho, html.Details)]
+    caixa = [filho for filho in (inteira.children or []) if isinstance(filho, html.Details)]
     return html.Div(caixa, className="filtro-regua cus-ia-regua", role="group", **aria(label="Horário da IA"))
 
 
