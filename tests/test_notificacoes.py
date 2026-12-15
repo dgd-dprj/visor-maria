@@ -429,24 +429,49 @@ def test_a_tabela_reage_ao_filtro_a_busca_e_as_marcas(monkeypatch: pytest.Monkey
     assert tela["escolher_na_tabela"]([1], {})[1] is dash.no_update
 
 
-def test_a_paginacao_da_tabela_vai_e_volta_e_troca_o_tamanho(monkeypatch: pytest.MonkeyPatch) -> None:
+def _campo_da_pagina(rodape: Any) -> Any:
+    return next(c for c in _componentes(rodape) if _props(c).get("id") == "nvt-pagina-campo")
+
+
+def test_a_paginacao_da_tabela_vai_e_volta_e_aceita_a_pagina_digitada(monkeypatch: pytest.MonkeyPatch) -> None:
+    """15/12, pedido da Nicole: sem o menu de linhas por página; "Página [n] de N", com o número para digitar."""
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
     *_, rodape = tela["atualizar_tabela"]({"pagina": 2}, 1, "")
-    assert "Página 2 de 4" in list(_textos(rodape))
+    paginas = -(-len(NOVIDADES) // tela["LINHAS_POR_PAGINA"])
+    assert _props(_campo_da_pagina(rodape))["value"] == 2 and paginas >= 3 and f"de {paginas}" in list(_textos(rodape))
+    assert "Linhas por página" not in list(_textos(rodape))
     # Passar da última página cai na última; trocar o filtro volta para a primeira.
     *_, rodape = tela["atualizar_tabela"]({"pagina": 99}, 1, "")
-    assert "Página 4 de 4" in list(_textos(rodape))
+    assert _props(_campo_da_pagina(rodape))["value"] == paginas
     *_, rodape = tela["atualizar_tabela"]({"pagina": 2, "situacao": "lidas"}, 1, "")
-    assert "Página 1 de 1" in list(_textos(rodape))
+    assert _props(_campo_da_pagina(rodape))["value"] == 1 and "de 1" in list(_textos(rodape))
     monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "pagina", "v": "3", "k": ""}))
     assert tela["escolher_na_tabela"]([1], {"pagina": 1})[0]["pagina"] == 3
-    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "porpagina", "v": "50", "k": ""}))
-    filtro = tela["escolher_na_tabela"]([1], {"pagina": 3, "por_pagina": 10})[0]
-    assert filtro["por_pagina"] == 50 and filtro["pagina"] == 1
     monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "tipo", "v": "tela", "k": ""}))
     assert tela["escolher_na_tabela"]([1], {"pagina": 3})[0]["pagina"] == 1
+    # A página digitada: vai até ela, e o campo fica como está.
+    assert tela["digitar_a_pagina"](3, {"pagina": 1}, "") == ({**tela["Filtro"]()._asdict(), "pagina": 3}, dash.no_update)
+    # Passar do limite leva à última, e zero à primeira; o campo mostra a página acertada.
+    assert tela["digitar_a_pagina"](99, {"pagina": 1}, "") == ({**tela["Filtro"]()._asdict(), "pagina": paginas}, paginas)
+    assert tela["digitar_a_pagina"](0, {"pagina": 1}, "") == (dash.no_update, 1)
+    # Vazio, ou a mesma página, não muda nada.
+    for nada in (None, 1):
+        with pytest.raises(dash.exceptions.PreventUpdate):
+            tela["digitar_a_pagina"](nada, {"pagina": 1}, "")
+
+
+def test_as_setas_da_paginacao_nunca_repetem_o_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Na página 2, a primeira e a anterior levam à mesma página; com o mesmo id, o Dash não disparava o clique
+    (achado em 15/12)."""
+    tela = _tela()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: Guarda())
+    paginas = -(-len(NOVIDADES) // tela["LINHAS_POR_PAGINA"])
+    for pagina in range(1, paginas + 1):
+        *_, rodape = tela["atualizar_tabela"]({"pagina": pagina}, 1, "")
+        ids = [str(_props(c)["id"]) for c in _componentes(rodape) if _props(c).get("id")]
+        assert len(ids) == len(set(ids)), pagina
 
 
 # ── O sino do menu ──────────────────────────────────────────────────────────
