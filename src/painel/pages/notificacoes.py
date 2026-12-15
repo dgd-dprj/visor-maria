@@ -511,8 +511,9 @@ ICONE_DA_SITUACAO = {"": "caixa", "naolidas": "envelope", "lidas": "envelope-abe
 TIPOS_DO_FILTRO = (("", "Todos os tipos"), ("tela", "Telas novas"), ("botao", "Botões novos"), ("mudanca", "Mudanças"))
 ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc", "tipo": "tipo-asc", "aplicacao": "aplicacao-asc"}  # o primeiro clique numa coluna
 ORDENS = ("data-desc", "data-asc", "titulo-asc", "titulo-desc", "tipo-asc", "tipo-desc", "aplicacao-asc", "aplicacao-desc")
-POR_PAGINA = (10, 20, 50)
-# Trocar o filtro, a situação ou a ordem volta para a primeira página; trocar de página ou de tamanho, não.
+LINHAS_POR_PAGINA = 10  # 15/12, pedido da Nicole: sem o menu de linhas por página; a pessoa digita a página
+CAMPO_DA_PAGINA = "nvt-pagina-campo"
+# Trocar o filtro, a situação ou a ordem volta para a primeira página; trocar de página, não.
 MUDAM_A_PAGINA = ("situacao", "tipo", "mes", "ordem", "limpar")
 COLUNAS = 5
 # Cada aplicação com a sua cor, diferente da cor do tipo (verde): Maria em dourado, Visor em branco, todas em cinza.
@@ -525,20 +526,18 @@ class Filtro(NamedTuple):
     mes: str = ""  # vazio: todos os meses (a tabela completa); senão "AAAA-MM"
     ordem: str = "data-desc"
     pagina: int = 1  # a página da tabela, a partir de 1
-    por_pagina: int = 10  # as linhas por página (POR_PAGINA)
 
 
 def de_filtro(guardado: Any) -> Filtro:
     if not isinstance(guardado, dict):
         return Filtro()
-    situacao, tipo, mes, ordem, pagina, por_pagina = (guardado.get(k) for k in ("situacao", "tipo", "mes", "ordem", "pagina", "por_pagina"))
+    situacao, tipo, mes, ordem, pagina = (guardado.get(k) for k in ("situacao", "tipo", "mes", "ordem", "pagina"))
     return Filtro(
         situacao if situacao in dict(SITUACOES) else "",
         tipo if tipo in dict(TIPOS_DO_FILTRO) else "",
         mes if isinstance(mes, str) and _MES.match(mes) else "",
         ordem if ordem in ORDENS else "data-desc",
         pagina if isinstance(pagina, int) and pagina >= 1 else 1,
-        por_pagina if por_pagina in POR_PAGINA else POR_PAGINA[0],
     )
 
 
@@ -556,11 +555,9 @@ def proximo_filtro(guardado: Any, gatilho: Any) -> dict[str, Any]:
             campo, sentido = f.ordem.split("-")
             f = f._replace(ordem=f"{v}-{'asc' if sentido == 'desc' else 'desc'}" if campo == v else ORDEM_PADRAO[v])
         elif o == "limpar":
-            f = Filtro(ordem=f.ordem, por_pagina=f.por_pagina)
+            f = Filtro(ordem=f.ordem)
         elif o == "pagina" and v.isdigit():
             f = f._replace(pagina=max(1, int(v)))
-        elif o == "porpagina" and v.isdigit() and int(v) in POR_PAGINA:
-            f = f._replace(por_pagina=int(v), pagina=1)
         if o in MUDAM_A_PAGINA:
             f = f._replace(pagina=1)
     return f._asdict()
@@ -811,76 +808,66 @@ def _linha(n: Novidade, marcas: Marcas, agora: date | None = None) -> html.Tr:
 def _pagina_da_tabela(f: Filtro, marcas: Marcas, busca: str = "") -> tuple[list[Novidade], int, int]:
     """As linhas da página escolhida, a página e o total de páginas (a página é limitada ao que existe, p. ex. depois da busca)."""
     linhas = linhas_da_tabela(f, marcas, busca)
-    paginas = max(1, -(-len(linhas) // f.por_pagina))
+    paginas = max(1, -(-len(linhas) // LINHAS_POR_PAGINA))
     atual = min(max(1, f.pagina), paginas)
-    inicio = (atual - 1) * f.por_pagina
-    return linhas[inicio : inicio + f.por_pagina], atual, paginas
+    inicio = (atual - 1) * LINHAS_POR_PAGINA
+    return linhas[inicio : inicio + LINHAS_POR_PAGINA], atual, paginas
 
 
-def _botao_de_pagina(alvo: int, nome: str, icone_da_seta: str, desligado: bool) -> html.Button:
+def _botao_de_pagina(alvo: int, nome: str, icone_da_seta: str, desligado: bool, k: str) -> html.Button:
+    # `k` separa as setas que levam à mesma página (na página 2, a primeira e a anterior; na penúltima, a próxima e
+    # a última): com o id repetido, o Dash não disparava o clique (achado em 15/12).
     return _botao(
         CLIQUE_DA_TABELA,
         "pagina",
         str(alvo),
         [icone(icone_da_seta)],
         "nvt-pagina-botao",
+        k,
         disabled=desligado,
         title=nome,
         **aria(label=nome),
     )
 
 
-def rodape_da_tabela(f: Filtro, marcas: Marcas, busca: str = "") -> html.Div:
-    """Embaixo da tabela, à direita: as linhas por página, a página atual e as setas para ir e voltar (como nas listas do sistema)."""
+def miolo_do_rodape(f: Filtro, marcas: Marcas, busca: str = "") -> list[Any]:
+    """Embaixo da tabela, à direita: "Página [n] de N", com o número para digitar (Enter ou sair do campo leva até
+    ela; o número passa do limite e cai na última), e as setas para ir e voltar. 15/12: sem o menu de linhas por página."""
     _, atual, paginas = _pagina_da_tabela(f, marcas, busca)
-    tamanho = html.Details(
-        [
-            html.Summary(
-                [html.Span(str(f.por_pagina)), icone("abaixo")],
-                className="intervalo-botao regua-botao nvt-pagina-tamanho",
-                title="Linhas por página",
-                **aria(label=f"Linhas por página: {f.por_pagina}"),
-            ),
-            html.Div(
-                html.Div(
-                    [
-                        _botao(
-                            CLIQUE_DA_TABELA,
-                            "porpagina",
-                            str(n),
-                            str(n),
-                            "regua-atalho nvt-tipo-opcao" + (" ativo" if n == f.por_pagina else ""),
-                            **aria(pressed="true" if n == f.por_pagina else "false"),
-                        )
-                        for n in POR_PAGINA
-                    ],
-                    className="regua-atalhos",
+    return [
+        html.Label(
+            [
+                html.Span("Página", className="nvt-pagina-texto"),
+                dcc.Input(
+                    id=CAMPO_DA_PAGINA,
+                    type="number",
+                    step=1,
+                    value=atual,
+                    debounce=True,
+                    inputMode="numeric",
+                    className="nvt-pagina-campo",
                 ),
-                className="intervalo-painel regua-painel nvt-pagina-painel",
-                role="dialog",
-                **aria(label="Linhas por página"),
-            ),
-        ],
-        className="regua-caixa nov-filtro-caixa nvt-pagina-caixa",
-    )
-    return html.Div(
-        [
-            html.Span("Linhas por página", className="nvt-pagina-rotulo"),
-            tamanho,
-            html.Span(f"Página {atual} de {paginas}", className="nvt-pagina-texto"),
-            html.Div(
-                [
-                    _botao_de_pagina(1, "Primeira página", "setas-esquerda", atual == 1),
-                    _botao_de_pagina(atual - 1, "Página anterior", "seta-esquerda", atual == 1),
-                    _botao_de_pagina(atual + 1, "Próxima página", "seta-direita", atual == paginas),
-                    _botao_de_pagina(paginas, "Última página", "setas-direita", atual == paginas),
-                ],
-                className="nvt-pagina-botoes",
-            ),
-        ],
-        id="nvt-paginacao",
-        className="nvt-paginacao",
-    )
+                html.Span(f"de {paginas}", className="nvt-pagina-texto"),
+            ],
+            className="nvt-pagina-digitar",
+            title=f"Digite a página, de 1 a {paginas}, e tecle Enter",
+        ),
+        html.Div(
+            [
+                _botao_de_pagina(1, "Primeira página", "setas-esquerda", atual == 1, "primeira"),
+                _botao_de_pagina(atual - 1, "Página anterior", "seta-esquerda", atual == 1, "anterior"),
+                _botao_de_pagina(atual + 1, "Próxima página", "seta-direita", atual == paginas, "proxima"),
+                _botao_de_pagina(paginas, "Última página", "setas-direita", atual == paginas, "ultima"),
+            ],
+            className="nvt-pagina-botoes",
+        ),
+    ]
+
+
+def rodape_da_tabela(f: Filtro, marcas: Marcas, busca: str = "") -> html.Div:
+    """O rodapé com o miolo. A atualização troca só o miolo: o rodapé inteiro dentro dele repetia o id do rodapé e o
+    do campo da página (achado em 15/12)."""
+    return html.Div(miolo_do_rodape(f, marcas, busca), id="nvt-paginacao", className="nvt-paginacao")
 
 
 def montar_tabela(f: Filtro, marcas: Marcas, busca: str = "", agora: date | None = None) -> list[Any]:
@@ -994,7 +981,7 @@ def atualizar_tabela(guardado: Any, _marcou: Any, busca: Any = "") -> tuple[Any,
         opcoes_do_mes(f),
         rotulo_do_tipo(f),
         opcoes_do_tipo(f, por_tipo),
-        rodape_da_tabela(f, marcas, texto),
+        miolo_do_rodape(f, marcas, texto),
     )
 
 
@@ -1009,6 +996,30 @@ def escolher_na_tabela(_cliques: list[Any], guardado: Any) -> tuple[Any, Any]:
     gatilho = _clicou()
     # "Limpar busca e filtros" também esvazia a busca.
     return proximo_filtro(guardado, gatilho), "" if gatilho.get("o") == "limpar" else dash.no_update
+
+
+@callback(
+    Output("nvt-filtro", "data", allow_duplicate=True),
+    Output(CAMPO_DA_PAGINA, "value"),
+    Input(CAMPO_DA_PAGINA, "value"),
+    State("nvt-filtro", "data"),
+    State(BUSCA, "value"),
+    prevent_initial_call=True,
+)
+def digitar_a_pagina(valor: Any, guardado: Any, busca: Any = "") -> tuple[Any, Any]:
+    """A página digitada no rodapé, acertada entre 1 e a última (99 leva à última; 0, à primeira), e o campo mostra a
+    página acertada. Vazio não muda nada; a mesma página só acerta o campo (o rodapé redesenhado não volta a disparar)."""
+    if not isinstance(valor, int | float):
+        raise PreventUpdate
+    f, marcas, texto = de_filtro(guardado), _marcas(), busca if isinstance(busca, str) else ""
+    atual = _pagina_da_tabela(f, marcas, texto)[1]
+    pagina = _pagina_da_tabela(f._replace(pagina=max(1, int(valor))), marcas, texto)[1]
+    campo = pagina if pagina != valor else dash.no_update
+    if pagina == atual:
+        if campo is dash.no_update:
+            raise PreventUpdate
+        return dash.no_update, campo
+    return f._replace(pagina=pagina)._asdict(), campo
 
 
 # Fecha os filtros de mês e de tipo e os menus ⋯ ao clicar fora, com o Esc, depois de uma escolha e depois de marcar ou

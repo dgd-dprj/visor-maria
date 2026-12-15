@@ -3593,10 +3593,12 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 
 /* A paginação da tabela (16/12): embaixo, à direita, como nas outras listas do sistema. */
 .nvt-paginacao { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 14px; font-size: 13px; color: #55605a; }
-.nvt-pagina-rotulo, .nvt-pagina-texto { white-space: nowrap; }
-.nvt-pagina-caixa { position: relative; }
-.nvt-pagina-tamanho { min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; }
-.nvt-pagina-painel { right: 0; left: auto; min-width: 96px; }
+/* 15/12: sem o menu de linhas por página; "Página [n] de N", com o número para digitar. */
+.nvt-pagina-texto { white-space: nowrap; }
+.nvt-pagina-digitar { display: inline-flex; align-items: center; gap: 8px; }
+.nvt-pagina-campo { width: 56px; height: 36px; box-sizing: border-box; padding: 0 6px; border: 1px solid #114e2f; border-radius: 10px; background: #ffffff; color: #114e2f; font: inherit; font-weight: 700; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.nvt-pagina-campo::-webkit-outer-spin-button, .nvt-pagina-campo::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.nvt-pagina-campo:focus-visible { outline: 2px solid #9b8748; outline-offset: 1px; }
 .nvt-pagina-botoes { display: inline-flex; gap: 6px; }
 .nvt-pagina-botao { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid #e3e6de; border-radius: 10px; background: #ffffff; color: #114e2f; cursor: pointer; }
 .nvt-pagina-botao:hover:not(:disabled) { background: #f5f4e9; }
