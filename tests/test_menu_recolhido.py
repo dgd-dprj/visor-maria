@@ -89,3 +89,11 @@ def test_a_marca_do_visor_no_menu_no_celular_e_na_aba() -> None:
     assert icone in PAGINA and "{%favicon%}" not in PAGINA
     login = (Path(__file__).resolve().parents[1] / "src" / "painel" / "login.py").read_text(encoding="utf-8")
     assert icone in login
+
+
+def test_ctrl_b_recolhe_e_abre_o_menu() -> None:
+    # Ctrl+B clica no botão de recolher (computador e tablet) ou no "Menu" de cima (celular).
+    js = navegador.NO_CABECALHO_DA_PAGINA
+    assert 'evento.key || "").toLowerCase() !== "b"' in js
+    assert "evento.ctrlKey" in js
+    assert 'getElementById("menu-recolher")' in js and 'getElementById("menu-botao")' in js
