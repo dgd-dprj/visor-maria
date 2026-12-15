@@ -88,6 +88,23 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "aplicacoes-em-breve",
+        _d(15, DEZ),
+        "mudanca",
+        "Email NUDECON em breve e CoiLab fora do Visor",
+        "O Email NUDECON aparece apagado, com o selo Em breve, e as telas dele não abrem até ele ser conectado. "
+        "O CoiLab saiu das aplicações acompanhadas. O gráfico da Maria, em Todas as aplicações, não corta mais as datas.",
+        "Na tela Todas as aplicações, em Aplicações da DGD, e nas abas de aplicação das telas da Gestão.",
+        (
+            "Abra Todas as aplicações.",
+            "Em Aplicações da DGD, o Email NUDECON aparece apagado, com o selo Em breve.",
+            "Nas abas de aplicação de Por aplicação, Resultados e Custos, ele também aparece apagado e não abre.",
+            "No alto da tela, o gráfico da Maria mostra as datas inteiras embaixo.",
+        ),
+        "/",
+        "A tela Todas as aplicações com o Email NUDECON apagado e o selo Em breve.",
+    ),
+    _n(
         "ajuda-desta-tela",
         _d(14, DEZ),
         "botao",
@@ -453,7 +470,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         _d(1, DEZ),
         "tela",
         "A tela de cada aplicação",
-        "Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web ganharam a tela delas, no mesmo desenho da Maria.",
+        "Email NUDECON, Autoriza Maria e Painéis Analíticos ganharam a tela delas, no mesmo desenho da Maria.",
         "Todas as aplicações, clique no cartão da aplicação.",
         ("Na tela de entrada, clique no cartão de uma aplicação.", "A tela mostra o que está funcionando, o que ela usa na AWS e quanto custa."),
         "/gestao/maria",
@@ -532,7 +549,3 @@ NOVIDADES: tuple[Novidade, ...] = (
         "/",
     ),
 )
-
-
-def por_chave() -> dict[str, Novidade]:
-    return {n.chave: n for n in NOVIDADES}

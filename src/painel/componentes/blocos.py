@@ -201,19 +201,6 @@ def barra(fracao: float, tom: Tom, marca: float | None = None) -> html.Div:
     return html.Div(pecas, className="barra", role="presentation")
 
 
-def barra_rotulada(rotulo: str, valor: str, fracao: float, tom: Tom, marca: float | None = None) -> html.Div:
-    return html.Div(
-        [
-            html.Div(
-                [html.P(rotulo, className="barra-rotulo"), html.P(valor, className=f"barra-valor tom-{tom if tom == 'ruim' else 'neutro'}")],
-                className="barra-topo",
-            ),
-            barra(fracao, tom, marca),
-        ],
-        className="barra-rotulada",
-    )
-
-
 def dica(titulo: str, texto: str, tom: Tom) -> html.Section:
     """Orientação fixa, sem número: o que fazer quando o estado aparecer."""
     return html.Section([html.P(titulo, className=f"dica-titulo tom-{tom}"), html.P(texto, className="dica-texto")], className="dica")

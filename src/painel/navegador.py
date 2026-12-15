@@ -79,26 +79,6 @@ function (_gestao, _tecnica, caminho, guardada, caminhos) {
 }
 """
 
-# Devolve o tema e, para cada botão, a classe e o aria-pressed. Quando o
-# cabeçalho sobe, o Dash dá um botão como "disparado" mesmo sem clique: só vale
-# como escolha o botão que tem clique de verdade.
-ESCOLHER_TEMA = (
-    """
-function () {
-  var temas = LISTA_DE_TEMAS;
-  var cliques = Array.prototype.slice.call(arguments, 0, temas.length);
-  var guardado = arguments[temas.length];
-  var origem = window.dash_clientside.callback_context.triggered_id;
-  var clicado = typeof origem === "string" && origem.indexOf("tema-") === 0 ? origem.slice(5) : null;
-  var tema = clicado && cliques[temas.indexOf(clicado)] > 0 ? clicado : guardado;
-  if (temas.indexOf(tema) === -1) tema = document.documentElement.dataset.tema || "claro";
-  document.documentElement.dataset.tema = tema;
-  var classes = temas.map(function (t) { return t === tema ? "tema-opcao ativo" : "tema-opcao"; });
-  var pressionados = temas.map(function (t) { return t === tema ? "true" : "false"; });
-  return [tema].concat(classes, pressionados);
-}
-"""
-).replace("LISTA_DE_TEMAS", _LISTA_DE_TEMAS)
 
 # Roda antes da primeira pintura: aplica o tema guardado (o mesmo localStorage
 # que o dcc.Store "tema" grava, para a tela não piscar no tema errado; o padrão

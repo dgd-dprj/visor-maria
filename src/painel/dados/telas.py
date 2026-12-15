@@ -22,7 +22,6 @@ from painel.dados import obter_fonte
 from painel.dados.cache import VENCIDA_AINDA_SERVE
 from painel.dados.fontes import DIAS_DO_REGISTRO
 from painel.dados.modelo import (
-    AMBIENTE_DA_ORIGEM,
     FUSO,
     QA,
     Alarme,
@@ -80,16 +79,6 @@ _LEITURAS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="leitura")
 
 def ler_ja[T](chamada: Callable[[], T]) -> Future[T]:
     return _LEITURAS.submit(chamada)
-
-
-# A coluna da direita é montada junto com o corpo da tela, e não depois dele. Fica
-# num conjunto à parte: uma montagem espera as suas leituras, e no mesmo conjunto
-# das leituras as duas poderiam ficar esperando uma pela outra.
-_MONTAGENS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="montagem")
-
-
-def montar_ja[T](chamada: Callable[[], T]) -> Future[T]:
-    return _MONTAGENS.submit(chamada)
 
 
 # Ao abrir uma tela, os dias que já passaram no gráfico dela são lidos por trás:
@@ -210,18 +199,6 @@ class LeiturasDaCredencial:
         return [*self.credenciais.values(), self.incidentes, self.renovacoes]
 
 
-def ler_credencial() -> LeiturasDaCredencial:
-    fonte = obter_fonte()
-    credenciais = {a: ler_ja(partial(fonte.credencial, a)) for a in Ambiente}
-    incidentes, renovacoes = ler_ja(fonte.incidentes_de_credencial), ler_ja(fonte.renovacoes)
-    return LeiturasDaCredencial(
-        agora=datetime.now(FUSO),
-        credenciais={a: f.result() for a, f in credenciais.items()},
-        incidentes=incidentes.result(),
-        renovacoes=renovacoes.result(),
-    )
-
-
 @dataclass(frozen=True)
 class LeiturasDoAtendimento:
     agora: datetime
@@ -240,30 +217,6 @@ class LeiturasDoAtendimento:
     def todas(self) -> list[Leitura[Any]]:
         leituras: list[Leitura[Any]] = [self.por_dia, self.resumo, self.nao_encontrado, self.orquestrador, self.desfechos]
         return [*leituras, self.ocorrencias] if self.ocorrencias is not None else leituras
-
-
-def ler_atendimento(origem: Origem, dia: date | None = None) -> LeiturasDoAtendimento:
-    fonte = obter_fonte()
-    resumo, nao_encontrado = ler_ja(partial(fonte.resumo_do_periodo, origem, dia)), ler_ja(partial(fonte.nao_encontrado, origem, dia))
-    orquestrador = ler_ja(partial(fonte.orquestrador, origem, dia))
-    por_dia = ler_ja(partial(fonte.atendimentos_por_dia, AMBIENTE_DA_ORIGEM[origem]))
-    desfechos = ler_ja(partial(fonte.desfechos, origem, dia))
-    # Os problemas não entram aqui: o quadro deles tem leitura e relógio próprios, e a tela não espera por eles.
-    return LeiturasDoAtendimento(
-        agora=datetime.now(FUSO),
-        origem=origem,
-        dia=dia,
-        resumo=resumo.result(),
-        nao_encontrado=nao_encontrado.result(),
-        orquestrador=orquestrador.result(),
-        por_dia=por_dia.result(),
-        desfechos=desfechos.result(),
-    )
-
-
-def ler_ocorrencias(origem: Origem, dia: date | None = None) -> Leitura[OcorrenciasDoPeriodo]:
-    """O quadro de problemas se refaz sozinho (os filtros dele ficam fora da área que o relógio refaz)."""
-    return obter_fonte().ocorrencias(origem, dia)
 
 
 @dataclass(frozen=True)
@@ -289,41 +242,6 @@ class LeiturasDoDia:
         for por_ambiente in (self.resumo, self.verde, self.credenciais, self.sistema):
             leituras += por_ambiente.values()
         return leituras
-
-
-def _ate_o_dia(leitura: Leitura[list[DiaDoVerde]], dia: date) -> Leitura[list[DiaDoVerde]]:
-    """Os dias do Verde até o escolhido: o último da lista passa a ser ele."""
-    if leitura.valor is None:
-        return leitura
-    return replace(leitura, valor=[d for d in leitura.valor if d.dia <= dia])
-
-
-def ler_dia(dia: date | None = None) -> LeiturasDoDia:
-    fonte = obter_fonte()
-    resumo = {a: ler_ja(partial(fonte.resumo_do_dia, a, dia)) for a in Ambiente}
-    verde = {a: ler_ja(partial(fonte.verde_por_dia, a)) for a in Ambiente}
-    credenciais = {a: ler_ja(partial(fonte.credencial, a)) for a in Ambiente}
-    sistema = {a: ler_ja(partial(fonte.sistema_no_dia, a, dia)) for a in Ambiente}
-    rotinas, incidentes = ler_ja(fonte.rotinas), ler_ja(fonte.incidentes_de_credencial)
-    por_dia = ler_ja(partial(fonte.atendimentos_por_dia, Ambiente.PRODUCAO))
-    agora = datetime.now(FUSO)
-    quando = dia or agora.date()
-    desfechos = ler_ja(partial(fonte.desfechos_do_dia, Ambiente.PRODUCAO, quando))
-    do_relatorio = quando.astimezone(FUSO).date() if isinstance(quando, datetime) else quando
-    return LeiturasDoDia(
-        agora=agora,
-        dia=do_relatorio,
-        quando=quando,
-        escolhido=dia is not None,
-        resumo={a: f.result() for a, f in resumo.items()},
-        verde={a: _ate_o_dia(f.result(), do_relatorio) for a, f in verde.items()},
-        credenciais={a: f.result() for a, f in credenciais.items()},
-        sistema={a: f.result() for a, f in sistema.items()},
-        rotinas=rotinas.result(),
-        incidentes=incidentes.result(),
-        por_dia=por_dia.result(),
-        desfechos=desfechos.result(),
-    )
 
 
 @dataclass(frozen=True)
@@ -434,52 +352,6 @@ def ler_aplicacao(periodo: Periodo, ambiente: Ambiente) -> LeiturasDaAplicacao:
     )
 
 
-def ler_agora(dia: date | None = None, ambiente: Ambiente = Ambiente.PRODUCAO) -> LeiturasDaAgora:
-    """`dia` é o dia ou o começo da hora escolhidos num gráfico; `ambiente`, o do filtro da tela."""
-    fonte = obter_fonte()
-    agora = datetime.now(FUSO)
-    # Os quadros "de hoje" (fluxos, como terminaram) leem o dia escolhido, ou hoje.
-    no_dia = dia or agora.date()
-    resumo, rotinas = ler_ja(partial(fonte.resumo_do_dia, ambiente, dia)), ler_ja(fonte.rotinas)
-    credenciais = {a: ler_ja(partial(fonte.credencial, a)) for a in Ambiente}
-    verde = {a: ler_ja(partial(fonte.verde_por_dia, a)) for a in Ambiente}
-    saude = {a: ler_ja(partial(fonte.saude_servico, a)) for a in Ambiente}
-    implantacoes = {a: ler_ja(partial(fonte.implantacoes_em_curso, a)) for a in Ambiente}
-    reinicio = {a: ler_ja(partial(fonte.ultimo_reinicio, a)) for a in Ambiente}
-    tempo, erros = ler_ja(partial(fonte.tempo_de_resposta, ambiente, dia)), ler_ja(partial(fonte.respostas_com_erro, ambiente, dia))
-    pedidos = ler_ja(partial(fonte.requisicoes_por_hora, ambiente, dia))
-    fluxos, desfechos = ler_ja(partial(fonte.conversas_por_fluxo, ambiente, no_dia)), ler_ja(partial(fonte.desfechos_do_dia, ambiente, no_dia))
-    sistema = ler_ja(partial(fonte.sistema_no_dia, ambiente, dia))
-    incidentes, renovacoes = ler_ja(fonte.incidentes_de_credencial), ler_ja(fonte.renovacoes)
-    triagem, erros_da_ia = ler_ja(partial(fonte.triagem, ambiente, no_dia)), ler_ja(partial(fonte.erros_da_ia, ambiente, no_dia))
-    envios = ler_ja(partial(fonte.envios_do_whatsapp, ambiente, no_dia))
-    alarmes = ler_ja(fonte.alarmes)
-    return LeiturasDaAgora(
-        agora=agora,
-        dia=dia,
-        resumo=resumo.result(),
-        credenciais={a: f.result() for a, f in credenciais.items()},
-        verde={a: f.result() for a, f in verde.items()},
-        rotinas=rotinas.result(),
-        saude={a: f.result() for a, f in saude.items()},
-        implantacoes={a: f.result() for a, f in implantacoes.items()},
-        reinicio={a: f.result() for a, f in reinicio.items()},
-        ambiente=ambiente,
-        tempo=tempo.result(),
-        erros=erros.result(),
-        pedidos=pedidos.result(),
-        fluxos=fluxos.result(),
-        desfechos=desfechos.result(),
-        sistema=sistema.result(),
-        incidentes=incidentes.result(),
-        renovacoes=renovacoes.result(),
-        triagem=triagem.result(),
-        erros_da_ia=erros_da_ia.result(),
-        envios=envios.result(),
-        alarmes=alarmes.result(),
-    )
-
-
 @dataclass(frozen=True)
 class LeiturasDaIA:
     agora: datetime
@@ -541,28 +413,6 @@ class LeiturasDosFluxos:
         return [*leituras, self.encaminhamentos] if self.encaminhamentos is not None else leituras
 
 
-def ler_fluxos(ambiente: Ambiente, dia: date | None = None) -> LeiturasDosFluxos:
-    fonte = obter_fonte()
-    conversas, desfechos = ler_ja(partial(fonte.conversas_por_fluxo, ambiente, dia)), ler_ja(partial(fonte.desfechos_por_fluxo, ambiente, dia))
-    triagem, duracao = ler_ja(partial(fonte.triagem, ambiente, dia)), ler_ja(partial(fonte.duracao_das_conversas, ambiente, dia))
-    envios = ler_ja(partial(fonte.envios_do_whatsapp, ambiente, dia))
-    historico, problemas = ler_ja(partial(fonte.historico_dos_fluxos, ambiente)), ler_ja(partial(fonte.problemas_por_dia, ambiente))
-    encaminhamentos = ler_ja(partial(fonte.encaminhamentos_por_dia, ambiente))
-    return LeiturasDosFluxos(
-        agora=datetime.now(FUSO),
-        ambiente=ambiente,
-        dia=dia,
-        conversas=conversas.result(),
-        desfechos=desfechos.result(),
-        triagem=triagem.result(),
-        duracao=duracao.result(),
-        envios=envios.result(),
-        historico=historico.result(),
-        problemas=problemas.result(),
-        encaminhamentos=encaminhamentos.result(),
-    )
-
-
 # ── QA ────────────────────────────────────────────────────────────────────
 
 
@@ -579,9 +429,3 @@ class LeiturasDoQA:
 
     def todas(self) -> list[Leitura[Any]]:
         return [self.qa, self.alertas]
-
-
-def ler_qa(dia: date | None = None) -> LeiturasDoQA:
-    fonte = obter_fonte()
-    qa, alertas = ler_ja(fonte.qa), ler_ja(fonte.alertas_de_codigo)
-    return LeiturasDoQA(agora=datetime.now(FUSO), dia=dia, qa=qa.result(), alertas=alertas.result())

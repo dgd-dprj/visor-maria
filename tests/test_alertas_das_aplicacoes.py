@@ -115,8 +115,7 @@ def test_sem_alarme_na_conta_vira_alerta_para_todas() -> None:
 
 def test_as_outras_aplicacoes_e_os_logs() -> None:
     recursos = [
-        RecursoDaAplicacao("coilab", "funcao", "coilab-pre-authentication", 9, 6),
-        RecursoDaAplicacao("coilab", "funcao", "coilab-api-prod-api", 120, 0),
+        RecursoDaAplicacao("visor", "funcao", "coilab-pre-authentication", 9, 6),
         RecursoDaAplicacao("paineis", "banco", "db-dashboards", no_ar=False),
     ]
     logs = [
@@ -125,7 +124,8 @@ def test_as_outras_aplicacoes_e_os_logs() -> None:
     ]
     dados = _dados(**{**HOJE, "aplicacoes": recursos, "logs": logs})
     login = _de(dados, "funcao:")
-    assert [a.titulo for a in login] == ["Login do CoiLab falhou 6 vezes em 9"]
+    assert [(a.titulo, a.app) for a in login] == [("Login do Visor falhou 6 vezes em 9", "Visor")]
+    assert login[0].passos[-1] == "Combinar a correção com quem cuida do login."
     assert _de(dados, "banco:")[0].nivel == "critico"
     log = _de(dados, "logs:")[0]
     assert (log.titulo, log.apps, log.app) == ("2 grupos de log guardam para sempre", ("email", "maria"), "Email NUDECON e Maria")

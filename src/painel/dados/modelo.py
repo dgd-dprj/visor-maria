@@ -39,11 +39,6 @@ class Origem(StrEnum):
     RELEASE = "release"
 
 
-NOME_DA_ORIGEM = {
-    Origem.PRODUCAO_TS: "Produção, TypeScript",
-    Origem.PRODUCAO_PY: "Produção, Python",
-    Origem.RELEASE: "Release",
-}
 AMBIENTE_DA_ORIGEM = {
     Origem.PRODUCAO_TS: Ambiente.PRODUCAO,
     Origem.PRODUCAO_PY: Ambiente.PRODUCAO,
@@ -930,10 +925,6 @@ def nome_do_fluxo(fluxo: str) -> str:
     return NOME_DO_FLUXO.get(fluxo, f"Fluxo {fluxo[:8]}" if fluxo else "Sem fluxo")
 
 
-def nome_do_tipo_de_caso(tipo: str) -> str:
-    return NOME_DO_TIPO_DE_CASO.get(tipo, tipo.replace("-", " ").replace("_", " ") or "Sem tipo")
-
-
 class FimDaConversa(StrEnum):
     """Como uma conversa terminou, contada pela consulta."""
 
@@ -1429,9 +1420,6 @@ def estado_da_parte(parte: str, h: HoraDaInfra) -> EstadoDaParte:
 
 # ── QA ────────────────────────────────────────────────────────────────────
 
-# O QA de ponta a ponta do CI (maria-langgraph-pp #502) roda com o Verde, a IA e o
-# e-mail simulados: não gasta nada. O QA da staging conversa com o release de verdade.
-TIPOS_DE_RODADA = {"ponta_a_ponta": "Ponta a ponta (CI)", "staging": "QA da staging"}
 # Teto de IA de cada rodada do QA da staging (decisão da Nicole, 16/11): passou, o QA para e avisa.
 TETO_DA_RODADA = 0.10
 

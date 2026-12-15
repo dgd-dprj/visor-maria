@@ -20,12 +20,11 @@ import pytest
 from dash._callback_context import context_value
 from dash._utils import AttributeDict
 
-from painel import lateral
 from painel.componentes import filtro_de_dia
 from painel.componentes.menu import TELAS
 from painel.dados.cache import CacheEmDisco, FonteComCache
 from painel.dados.consultas import fim_do_dia
-from painel.dados.modelo import FUSO, Ambiente, Estado, Origem
+from painel.dados.modelo import FUSO, Ambiente
 from painel.dados.simulado import FonteSimulada
 from tests.test_cache import Contadora
 from tests.test_regras_de_texto import _classes, _componentes, _props, _sem_hifen, _textos
@@ -243,49 +242,8 @@ def _da_tela(nome: str) -> dict[str, Any]:
 
 
 def _montagens(escolha: Filtro) -> dict[str, Any]:
-    agora, dia, atendimento, ia = (_da_tela(n) for n in ("Agora", "Relatório do dia", "Atendimento", "Observatório da IA"))
-    return {
-        "Agora": agora["indicadores"](agora["ler_agora"](escolha.quando), escolha),
-        "Agora, o Verde": agora["conteudo_do_verde"](FonteSimulada().verde_por_dia(Ambiente.PRODUCAO), Ambiente.PRODUCAO, None, AGORA, escolha),
-        "Relatório do dia": dia["blocos"](dia["ler_dia"](escolha.quando), escolha),
-        "Atendimento": atendimento["blocos"](Origem.PRODUCAO_PY, escolha),
-        "Observatório da IA": ia["_corpo"](ia["ler_ia"](Ambiente.PRODUCAO, escolha.quando), None),
-        "Agora, de hora em hora": list(agora["_sinais"](None, escolha)),
-        "Agora, o caminho do atendimento": agora["caminho_do_atendimento"](agora["ler_agora"](escolha.quando)),
-        "Mais sinais, Atendimento": lateral.do_atendimento(Origem.PRODUCAO_PY, None, escolha),
-        "Mais sinais, Relatório do dia": lateral.do_dia(None, escolha),
-    }
-
-
-@pytest.mark.parametrize("ambiente", list(Ambiente))
-def test_toda_etapa_do_caminho_tem_um_estado(ambiente: Ambiente, cenario: str) -> None:
-    agora = _da_tela("Agora")
-    etapas = agora["etapas"](agora["ler_agora"](None, ambiente))
-    assert len(etapas) == 11
-    estados = {texto for (texto, _), _ in map(agora["_estado_da_etapa"], etapas)}
-    assert estados <= {"Funciona", "Com problema", "Não funciona", "Sem uso", "Sem leitura"}
-
-
-def test_a_leitura_que_falhou_nao_parece_funcionar() -> None:
-    agora = _da_tela("Agora")
-    dados = agora["ler_agora"](None)
-    falhou = FonteSimulada().verde_por_dia(Ambiente.PRODUCAO)
-    falhou = type(falhou)(None, Estado.INDISPONIVEL, falhou.fonte, falhou.lido_em, "o CloudWatch não respondeu")
-    etapa = next(e for e in agora["etapas"](dados) if e.nome == "O Verde responde")._replace(leituras=[falhou])
-    (texto, tom), detalhe = agora["_estado_da_etapa"](etapa)
-    assert (texto, tom) == ("Sem leitura", "neutro") and "faltou ler" in detalhe
-
-
-def test_sem_nenhuma_leitura_o_caminho_nao_diz_que_funciona(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Quem roda sem credencial da AWS: nenhuma etapa lida não pode virar "tudo funciona".
-    agora = _da_tela("Agora")
-    dados = agora["ler_agora"](None)
-    falhou = FonteSimulada().verde_por_dia(Ambiente.PRODUCAO)
-    falhou = type(falhou)(None, Estado.INDISPONIVEL, falhou.fonte, falhou.lido_em, "sem credencial")
-    sem_leitura = [e._replace(leituras=[falhou]) for e in agora["etapas"](dados)]
-    monkeypatch.setitem(agora, "etapas", lambda _dados: sem_leitura)
-    textos = " ".join(_textos(agora["caminho_do_atendimento"](dados))).lower()
-    assert "faltou ler 11 etapas" in textos and "tudo o que rodou funciona" not in textos
+    ia = _da_tela("Observatório da IA")
+    return {"Observatório da IA": ia["_corpo"](ia["ler_ia"](Ambiente.PRODUCAO, escolha.quando), None)}
 
 
 @pytest.mark.parametrize("escolha", ESCOLHAS, ids=NOMES_DAS_ESCOLHAS)
@@ -299,19 +257,6 @@ def test_cada_escolha_segue_as_regras_em_toda_tela(escolha: Filtro, cenario: str
             assert notas, f"{nome}: bloco sem fonte"
             if "reservado" not in _classes(bloco):
                 assert "lido " in "".join(_textos(notas[0])), f"{nome}: fonte sem hora"
-
-
-def test_os_numeros_seguem_o_que_foi_escolhido() -> None:
-    def texto(escolha: Filtro, nome: str) -> str:
-        return " ".join(_textos(_montagens(escolha)[nome]))
-
-    assert "Consultas ao Verde: Credencial recusada" in texto(Filtro(ONTEM, None, "recusadas"), "Agora")
-    assert "Terminaram: RG não encontrado" in texto(Filtro(ONTEM, None, "motivo:rg_nao_encontrado"), "Atendimento")
-    assert "Terminaram: RG não encontrado" in texto(Filtro(ONTEM, None, "motivo:rg_nao_encontrado"), "Relatório do dia")
-    assert "das 14h às 15h" in texto(Filtro(ONTEM, 14), "Relatório do dia")
-    # O Verde é contado por dia: com a hora escolhida, a frase diz que o número é do dia inteiro.
-    assert "No dia inteiro, o Verde" in texto(Filtro(ONTEM, 14), "Relatório do dia")
-    assert "das 14h às 15h" in texto(Filtro(ONTEM, 14), "Agora")
 
 
 def test_a_hora_escolhida_le_so_a_hora() -> None:

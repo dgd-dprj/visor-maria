@@ -50,7 +50,7 @@ def test_os_cliques_escolhem_e_tiram() -> None:
     e, tira_o_dia = proxima(Escolha(), _clique("trecho", "2026-11-19:2026-11-24"))
     assert e.dias_do_trecho == (date(2026, 11, 19), date(2026, 11, 24)) and tira_o_dia
     assert proxima(Escolha("maria", PESSOA_PRESA, "a:b", "x"), _clique("tirar", "tudo")) == (Escolha(), True)
-    assert proxima(Escolha(), _clique("app", "coilab"))[0] == Escolha("coilab")
+    assert proxima(Escolha(), _clique("app", "paineis"))[0] == Escolha("paineis")
 
 
 def test_a_maior_sequencia_de_dias_e_o_incidente() -> None:
@@ -80,7 +80,7 @@ def test_o_incidente_simulado_aparece_em_tres_partes() -> None:
     assert "Antes, durante e depois do 401" in texto and "antes do 401" in texto
 
 
-@pytest.mark.parametrize("app", ["email", "autoriza", "paineis", "coilab"])
+@pytest.mark.parametrize("app", ["email", "autoriza", "paineis"])
 def test_a_outra_aplicacao_mostra_o_lugar_dos_numeros(app: str) -> None:
     t = _tela()
     texto = " ".join(_textos(t["corpo"](t["ler"]("30dias", None, None), t["Escolha"](app))))

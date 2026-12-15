@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta
 from functools import partial
 from typing import Any, NamedTuple
 
-from painel.aplicacoes import NOMES, ORDEM
+from painel.aplicacoes import NOMES
 from painel.componentes.formato import MESES, dinheiro, duracao, lista, numero
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import (
@@ -58,7 +58,6 @@ DIAS_DE_URGENTE = 2
 # A rotina roda uma vez por dia, mas o GitHub começa com até 6 horas de atraso
 # (painel/renovacao.py): 30 horas sem conferência é a rotina parada, e não atraso.
 HORAS_SEM_RODAR = 30
-APPS = (("todas", "Todas"), *((k, NOMES[k]) for k in ORDEM))
 SITUACOES = (("naolidas", "Não lidas"), ("ativos", "Ativos"), ("resolvidos", "Resolvidos"), ("salvas", "Salvas"))
 
 
@@ -177,7 +176,7 @@ class Alerta(NamedTuple):
 
     @property
     def app(self) -> str:
-        return "Todas" if "todas" in self.apps else lista([NOMES.get(a, a) for a in self.apps])
+        return "Todas" if "todas" in self.apps else lista([NOMES.get(a, "Visor" if a == "visor" else a) for a in self.apps])
 
 
 def _dh(momento: datetime) -> str:
@@ -508,15 +507,13 @@ def alertas_das_aplicacoes(dados: Leituras) -> list[Alerta]:
     for r in recursos:
         if r.tipo == "funcao" and r.erros:
             if r.nome == "coilab-pre-authentication":
-                titulo = f"Login do CoiLab falhou {numero(r.erros)} vezes em {numero(r.chamadas)}"
-                oque = (
-                    f"A função que confere quem pode entrar no CoiLab (e no Visor, que usa o mesmo login) teve {numero(r.erros)} erros "
-                    f"em {numero(r.chamadas)} execuções na última semana."
-                )
+                # 15/12 (pedido da Nicole): a função (nome técnico antigo) é a do login do Visor.
+                titulo = f"Login do Visor falhou {numero(r.erros)} vezes em {numero(r.chamadas)}"
+                oque = f"A função que confere quem pode entrar no Visor teve {numero(r.erros)} erros em {numero(r.chamadas)} execuções na última semana."
                 impacto = "Quem tenta entrar pode ser barrado mesmo tendo acesso."
                 passos: tuple[str, ...] = (
-                    "Abrir o log da função coilab-pre-authentication e ver a mensagem de erro.",
-                    "Combinar a correção com quem cuida do CoiLab.",
+                    f"Abrir o log da função {r.nome} e ver a mensagem de erro.",
+                    "Combinar a correção com quem cuida do login.",
                 )
             elif r.nome == "maria-email-nudecon":
                 titulo = f"O envio ao NUDECON falhou {numero(r.erros)} vezes em {numero(r.chamadas)}"

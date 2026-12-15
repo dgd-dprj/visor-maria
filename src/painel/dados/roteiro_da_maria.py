@@ -68,10 +68,6 @@ def mensagem_encaminhamento(urgente: bool) -> str:
     return f"Vou encaminhar seu caso para {ORGAO_INVENTADO}.{protocolo}"
 
 
-def texto_tentar_novamente_processo(tentativa: int) -> str:
-    return f"Não encontrei esse número de processo (tentativa {tentativa} de 3). Quer tentar de novo?"
-
-
 # Passos de Sim/Não em que a pessoa pode escrever a resposta (vai ao classificador, e a fala seguinte ganha o acolhimento).
 COM_ESCRITA = frozenset({"ro", "tentar", "confirma", "confirma_cadastro"})
 

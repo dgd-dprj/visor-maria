@@ -104,12 +104,6 @@ def filtros() -> html.Div:
     )
 
 
-def opcoes_de_codigo(leitura: Leitura[OcorrenciasDoPeriodo]) -> Any:
-    """Os códigos que apareceram na janela, do mais comum ao mais raro."""
-    contados = Counter(o.codigo for o in (leitura.valor.ocorrencias if leitura.valor else []))
-    return _opcoes([(c, f"{c} ({numero(n)})") for c, n in contados.most_common()])
-
-
 def filtrar(ocorrencias: Sequence[Ocorrencia], escolhas: Escolhas, escolha: Filtro) -> list[Ocorrencia]:
     tipo = escolha.ocorrencia or escolhas.tipo
     return [

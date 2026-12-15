@@ -148,17 +148,6 @@ def test_dinheiro_com_mais_casas_para_o_valor_por_atendimento() -> None:
     assert dinheiro(0.004) == "menos de US$ 0,01"
 
 
-def test_mes_inteiro_ou_ate_hoje() -> None:
-    setembro = periodo.montar("mes", None, AGORA, "2026-09")
-    assert (setembro.primeiro_dia, setembro.ultimo_dia) == (date(2026, 9, 1), date(2026, 9, 30))
-    assert periodo.descrever(setembro) == "setembro de 2026, mês inteiro"
-    outubro = periodo.montar("mes", None, AGORA, "2026-10")
-    assert outubro.ultimo_dia == date(2026, 10, 26)
-    assert periodo.descrever(outubro) == "outubro de 2026, hoje até 15:40"
-    assert periodo.opcoes_de_mes(AGORA)[0] == {"label": "outubro de 2026", "value": "2026-10"}
-    assert len(periodo.opcoes_de_mes(AGORA)) == 12
-
-
 def test_clique_no_grafico_muda_o_filtro() -> None:
     import dash
     import pytest
@@ -283,3 +272,12 @@ def test_o_gasto_se_divide_entre_a_maria_e_o_que_veio_de_fora() -> None:
     # A contagem da Maria que passa do medido (issue #230) não faz a parte dela passar do total.
     a_mais = gasto.dividir(GastoDeIA(dia, 100, 10, 0), [TokensRegistrados(dia, 0, 0, 1_000)])
     assert a_mais.fora == 0 and round(a_mais.maria, 9) == round(total(GastoDeIA(dia, 100, 10, 0)), 9)
+
+
+def test_mes_inteiro_ou_ate_hoje() -> None:
+    setembro = periodo.montar("mes", None, AGORA, "2026-09")
+    assert (setembro.primeiro_dia, setembro.ultimo_dia) == (date(2026, 9, 1), date(2026, 9, 30))
+    assert periodo.descrever(setembro) == "setembro de 2026, mês inteiro"
+    outubro = periodo.montar("mes", None, AGORA, "2026-10")
+    assert outubro.ultimo_dia == date(2026, 10, 26)
+    assert periodo.descrever(outubro) == "outubro de 2026, hoje até 15:40"

@@ -58,29 +58,6 @@ EVENTOS: dict[str, frozenset[str]] = {
     ),
 }
 
-# Campos que chegam por fora do `evento=` e que o retrato do código não enxerga:
-# `reqId` vem do logger da requisição (`LogRequisicao`, api/pipeline.py) em toda linha
-# de uma rota, e `chatId` e `fluxoId` vêm de `**contexto_atual()` nas linhas do Verde e
-# da IA. As ocorrências da tela Atendimento leem os três; conferência manual (10/11, develop).
-CAMPOS_DE_FORA_DO_EVENTO: frozenset[str] = frozenset({"reqId", "chatId", "fluxoId"})
-
-# Linhas sem `evento` que a fonte real lê pela mensagem (`msg`) ou pelo texto da
-# linha, com os campos de cada uma. O retrato do código da Maria ainda não
-# extrai mensagens: por enquanto a conferência destas é manual (26/10, develop).
-MENSAGENS: dict[str, frozenset[str]] = {
-    "incoming request": frozenset({"reqId", "req.url", "req.method"}),
-    "request completed": frozenset({"reqId", "res.statusCode", "responseTime"}),
-    # A linha de erro da requisição (api/pipeline.py, `_tratar`): a mensagem é o texto
-    # da exceção e o painel não a lê; lê só o tipo e o código.
-    "(erro da requisição)": frozenset({"reqId", "err.type", "err.code", "res.statusCode"}),
-    "[plano-saude] falha inesperada no fluxo": frozenset({"level", "no", "tipoErro"}),
-    "Application startup complete.": frozenset(),
-    "[classificar] falha": frozenset({"level"}),
-    "[desambiguar] falha": frozenset({"level"}),
-    "[extrair] falha": frozenset({"level"}),
-    "[reescrever] falha": frozenset({"level"}),
-    "[sumarizar] falha": frozenset({"level"}),
-}
 
 # Linhas da conferência diária (verificar-token-verde.yml) que o painel procura.
 LINHAS_DO_WORKFLOW: frozenset[str] = frozenset({"status atual:", "expiraEm=", "token renovado, gravado no Secrets Manager", "container novo no ar"})

@@ -19,7 +19,7 @@ from dash import html
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import Tom
 from painel.componentes.filtro_de_dia import Filtro
-from painel.componentes.formato import contagem, dia_da_semana_e_data, numero, segundos
+from painel.componentes.formato import contagem, numero, segundos
 from painel.dados.fontes import DIAS_DA_INFRA
 from painel.dados.modelo import FUSO, PARTES_DA_INFRA, EstadoDaParte, HoraDaInfra, estado_da_parte
 
@@ -136,114 +136,7 @@ def figura_dos_dias(horas: list[HoraDaInfra], escolha: Filtro, tema: str | None,
     return filtro_de_dia.destacar(figura, escolha, tema)
 
 
-def _tamanho(parte: str, h: HoraDaInfra) -> int:
-    """O número que pesa em cada parte, para o resumo do trecho."""
-    return {
-        "entrada": h.erros_5xx,
-        "tempo": h.respostas_cortadas or 1,
-        "containers": 1,
-        "banco": 1,
-        "saida": h.saida_erros,
-        "verde": h.verde_falhas,
-        "ia": h.ia_recusas,
-        "email": h.email_erros,
-    }.get(parte, 1)
-
-
-def instabilidades(horas: list[HoraDaInfra]) -> list[tuple[datetime, datetime, Counter[str]]]:
-    """Os trechos de horas seguidas com alguma parte com problema, do mais novo ao mais velho."""
-    trechos: list[tuple[datetime, datetime, Counter[str]]] = []
-    for h in sorted(horas, key=lambda x: x.hora):
-        ruins = [p for p in PARTES_DA_INFRA if estado_da_parte(p, h) is EstadoDaParte.RUIM]
-        if not ruins:
-            continue
-        quanto = Counter[str]()
-        for p in ruins:
-            quanto[p] += _tamanho(p, h)
-        if trechos and trechos[-1][1] == h.hora:
-            inicio, _, junto = trechos[-1]
-            trechos[-1] = (inicio, h.hora + timedelta(hours=1), junto + quanto)
-        else:
-            trechos.append((h.hora, h.hora + timedelta(hours=1), quanto))
-    return list(reversed(trechos))
-
-
-UNIDADE_DO_TRECHO = {
-    "entrada": ("erro 5xx", "erros 5xx"),
-    "tempo": ("resposta acima de 30 s", "respostas acima de 30 s"),
-    "containers": ("hora sem container no ar", "horas sem container no ar"),
-    "banco": ("hora com CPU alta", "horas com CPU alta"),
-    "saida": ("erro de saída", "erros de saída"),
-    "verde": ("falha", "falhas"),
-    "ia": ("recusa", "recusas"),
-    "email": ("erro", "erros"),
-}
-
-
-def lista_de_instabilidades(horas: list[HoraDaInfra]) -> Any:
-    trechos = instabilidades(horas)
-    if not trechos:
-        return html.P(f"Nenhuma hora com problema nos últimos {DIAS_DA_INFRA} dias.", className="texto-vazio miolo")
-    itens = []
-    for inicio, fim, quanto in trechos[:12]:
-        local, final = inicio.astimezone(FUSO), fim.astimezone(FUSO)
-        quando = f"{dia_da_semana_e_data(local.date())}, das {local.hour}h às {final.hour if final.date() == local.date() else 24}h"
-        partes = [f"{PARTES_DA_INFRA[p][0]}, {contagem(n, *UNIDADE_DO_TRECHO[p])}" for p, n in quanto.most_common()]
-        itens.append(html.Li([html.Strong(quando + ": "), "; ".join(partes)]))
-    resto = len(trechos) - 12
-    return html.Div(
-        [
-            html.Ul(itens, className="lista-simples"),
-            html.P(f"E mais {contagem(resto, 'trecho', 'trechos')} antes.", className="tom-suave") if resto > 0 else None,
-        ],
-        className="miolo",
-    )
-
-
 # ── Hora a hora ───────────────────────────────────────────────────────────
-
-
-def figura_hora_a_hora(horas: list[HoraDaInfra], escolha: Filtro, tema: str | None) -> go.Figure:
-    """Uma linha por parte, um quadrado por hora, na cor do estado."""
-    c = graficos.cores(tema)
-    partes = list(PARTES_DA_INFRA)
-    x = [h.hora for h in horas]
-    z = [[ORDEM_DO_ESTADO[estado_da_parte(p, h)] for h in horas] for p in partes]
-    texto = [[f"{PARTES_DA_INFRA[p][0]}, {h.hora:%Hh}: {NOME_DO_ESTADO[estado_da_parte(p, h)]}<br>{descrever(p, h)}" for h in horas] for p in partes]
-    escala = [
-        [0.0, c["grade"]],
-        [1 / 6, c["grade"]],
-        [1 / 6, c["bom"]],
-        [0.5, c["bom"]],
-        [0.5, c["atencao"]],
-        [5 / 6, c["atencao"]],
-        [5 / 6, c["ruim"]],
-        [1.0, c["ruim"]],
-    ]
-    figura = go.Figure(
-        go.Heatmap(
-            x=x,
-            y=[PARTES_DA_INFRA[p][0] for p in partes],
-            z=z,
-            zmin=0,
-            zmax=3,
-            colorscale=escala,
-            showscale=False,
-            xgap=2,
-            ygap=2,
-            text=texto,
-            hovertemplate="%{text}<extra></extra>",
-        )
-    )
-    figura.update_layout(**graficos.layout_base(tema), height=40 * len(partes) + 40)
-    figura.update_xaxes(showgrid=False, fixedrange=True, tickformat="%Hh")
-    figura.update_yaxes(fixedrange=True, autorange="reversed", automargin=True)
-    escolhida = escolha.quando if isinstance(escolha.quando, datetime) else None
-    if escolhida is not None:
-        figura.add_vrect(
-            x0=escolhida - timedelta(minutes=30), x1=escolhida + timedelta(minutes=30), line={"color": c["texto"], "width": 1}, fillcolor="rgba(0,0,0,0)"
-        )
-    return figura
 
 
 def picos(horas: list[HoraDaInfra]) -> html.Ul:

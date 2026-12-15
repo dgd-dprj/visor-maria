@@ -136,13 +136,3 @@ def opcoes_de_data(agora: datetime) -> list[dict[str, str]]:
     hoje = agora.astimezone(FUSO).date()
     dias = (hoje - timedelta(days=n) for n in range(DIAS_PARA_TRAS + 1))
     return [{"label": f"{d:%d/%m/%Y}, {DIAS_DA_SEMANA[d.weekday()]}", "value": d.isoformat()} for d in dias]
-
-
-def opcoes_de_mes(agora: datetime) -> list[dict[str, str]]:
-    """Os 12 meses do gráfico por mês, do mais novo ao mais antigo: "outubro de 2026"."""
-    mes = agora.astimezone(FUSO).date().replace(day=1)
-    opcoes = []
-    for _ in range(12):
-        opcoes.append({"label": f"{MESES[mes.month - 1]} de {mes.year}", "value": f"{mes:%Y-%m}"})
-        mes = (mes - timedelta(days=1)).replace(day=1)
-    return opcoes
