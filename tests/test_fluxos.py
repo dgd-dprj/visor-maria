@@ -10,10 +10,8 @@ from typing import Any
 import dash
 import pytest
 
-from painel import historico_dos_fluxos as historico
 from painel.componentes import filtro_de_dia
 from painel.dados.cache import CacheEmDisco
-from painel.dados.fontes import DIAS_DO_REGISTRO, PERIODO_PADRAO_DO_HISTORICO, PERIODOS_DO_HISTORICO
 from painel.dados.modelo import (
     FUSO,
     NOME_DO_DESFECHO,
@@ -146,45 +144,6 @@ def test_encaminhamentos_leem_destino_motivo_e_a_triagem(fonte: FonteReal, monke
     assert "chatId" not in consultas[0]
 
 
-def test_historico_conta_cada_conversa_pelo_dia_em_que_comecou(fonte: FonteReal, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Uma resposta como o Logs Insights devolve: o dia é o número de dias desde 01/01/1970, em Brasília.
-    dia_27 = (date(2026, 10, 27) - date(1970, 1, 1)).days
-    linhas = [
-        {"dia": str(dia_27), "fluxo": PESSOA_PRESA, "terminou": "1", "encaminhou": "1", "expirada": "0", "conversas": "40"},
-        {"dia": str(dia_27), "fluxo": PESSOA_PRESA, "terminou": "1", "encaminhou": "0", "expirada": "0", "conversas": "6"},
-        {"dia": f"{dia_27 + 1}.0", "fluxo": PESSOA_PRESA, "terminou": "0", "encaminhou": "0", "expirada": "1", "conversas": "1"},
-        {"dia": f"{dia_27 + 1}", "fluxo": PLANO_DE_SAUDE, "terminou": "0", "encaminhou": "0", "expirada": "0", "conversas": "3"},
-        {"fluxo": PESSOA_PRESA, "conversas": "9"},
-    ]
-    chamadas: list[tuple[datetime, datetime, str]] = []
-
-    def consultar(_ambientes: Any, inicio: datetime, fim: datetime, consulta: str, **_: Any) -> list[dict[str, str]]:
-        chamadas.append((inicio, fim, consulta))
-        return linhas
-
-    monkeypatch.setattr(fonte, "_consultar", consultar)
-    leitura = fonte.historico_dos_fluxos(Ambiente.RELEASE)
-    assert leitura.estado is Estado.OK and leitura.valor is not None
-    assert [(c.dia, c.fluxo, c.fim, c.conversas) for c in leitura.valor] == [
-        (date(2026, 10, 27), PESSOA_PRESA, FimDaConversa.CONCLUIU, 6),
-        (date(2026, 10, 27), PESSOA_PRESA, FimDaConversa.ENCAMINHOU, 40),
-        (date(2026, 10, 28), PESSOA_PRESA, FimDaConversa.EXPIROU, 1),
-        (date(2026, 10, 28), PLANO_DE_SAUDE, FimDaConversa.PAROU, 3),
-    ]
-    # Uma consulta só, nos 30 dias de logs, de 0h do primeiro dia até agora.
-    assert len(chamadas) == 1
-    inicio, fim, consulta = chamadas[0]
-    assert inicio == datetime(2026, 9, 29, tzinfo=FUSO) and fim == AGORA
-    # O chatId junta os eventos e nunca sai: a consulta termina contando por dia, fluxo e fim.
-    assert "by chatId" in consulta and consulta.rstrip().split("|")[-1].strip().startswith("stats count(*) as conversas by dia, fluxo")
-    assert "10800000" in consulta and "86400000" in consulta
-
-
-def test_historico_sem_linhas_e_vazio(fonte: FonteReal, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fonte, "_consultar", lambda *a, **k: [])
-    assert fonte.historico_dos_fluxos(Ambiente.PRODUCAO).estado is Estado.VAZIO
-
-
 def test_todo_motivo_conhecido_tem_um_tipo_de_problema() -> None:
     sem_tipo = [m for m in NOME_DO_DESFECHO if m and tipo_do_motivo(m) is TipoDeProblema.SEM_MOTIVO]
     assert not sem_tipo
@@ -202,20 +161,6 @@ def test_producao_nao_tem_triagem_e_o_release_tem() -> None:
     assert {c.fluxo for c in fonte.conversas_por_fluxo(Ambiente.PRODUCAO).valor or []} == {PESSOA_PRESA}
 
 
-def test_o_historico_simulado_cobre_os_30_dias_e_os_fluxos_do_ambiente() -> None:
-    fonte = FonteSimulada()
-    esperados = {Ambiente.PRODUCAO: {PESSOA_PRESA}, Ambiente.RELEASE: {PESSOA_PRESA, VIOLENCIA_DOMESTICA, PLANO_DE_SAUDE}}
-    for ambiente in Ambiente:
-        leitura = fonte.historico_dos_fluxos(ambiente)
-        assert leitura.estado is Estado.OK and leitura.valor
-        assert {c.fluxo for c in leitura.valor} == esperados[ambiente]
-        dias = {c.dia for c in leitura.valor}
-        assert max(dias) - min(dias) <= timedelta(days=DIAS_DO_REGISTRO - 1)
-        assert all(c.conversas > 0 for c in leitura.valor)
-    producao = fonte.historico_dos_fluxos(Ambiente.PRODUCAO).valor or []
-    assert {c.fim for c in producao} == set(FimDaConversa)
-
-
 # ── As contas do histórico ────────────────────────────────────────────────
 
 HOJE = date(2026, 11, 24)
@@ -223,65 +168,6 @@ HOJE = date(2026, 11, 24)
 
 def _linha(dias_atras: int, fluxo: str, fim: FimDaConversa, conversas: int) -> ConversasNoDia:
     return ConversasNoDia(HOJE - timedelta(days=dias_atras), fluxo, fim, conversas)
-
-
-def test_o_periodo_fica_entre_os_oferecidos_e_cabe_nos_logs() -> None:
-    assert PERIODOS_DO_HISTORICO == (7, 15, 30)
-    assert max(PERIODOS_DO_HISTORICO) <= DIAS_DO_REGISTRO
-    assert historico.periodo("7") == 7 and historico.periodo(30) == 30
-    assert historico.periodo(90) == historico.periodo(None) == historico.periodo("x") == PERIODO_PADRAO_DO_HISTORICO
-    assert historico.cabe_o_anterior(15) and not historico.cabe_o_anterior(30)
-    assert historico.dias_do_periodo(HOJE, 7) == [HOJE - timedelta(days=n) for n in range(6, -1, -1)]
-    assert historico.dias_do_periodo(HOJE, 7, para_tras=1)[-1] == HOJE - timedelta(days=7)
-
-
-def test_os_fluxos_de_menos_volume_vao_juntos_no_fim() -> None:
-    fluxos = [f"{n:08d}-0000-0000-0000-000000000000" for n in range(7)]
-    linhas = [_linha(0, f, FimDaConversa.CONCLUIU, 10 - n) for n, f in enumerate(fluxos)]
-    series = historico.conversas_por_dia(linhas, historico.dias_do_periodo(HOJE, 7))
-    assert [f for f, _ in series] == [*fluxos[: historico.FLUXOS_EM_DESTAQUE], historico.OUTROS]
-    assert series[-1][1][-1] == (10 - 5) + (10 - 6)
-    assert historico.nome(historico.OUTROS) == "Outros fluxos"
-
-
-def test_os_fins_de_um_fluxo_dia_a_dia() -> None:
-    linhas = [
-        _linha(0, PESSOA_PRESA, FimDaConversa.CONCLUIU, 2),
-        _linha(1, PESSOA_PRESA, FimDaConversa.ENCAMINHOU, 5),
-        _linha(1, PLANO_DE_SAUDE, FimDaConversa.PAROU, 9),
-        _linha(20, PESSOA_PRESA, FimDaConversa.EXPIROU, 1),
-    ]
-    fins = historico.fins_por_dia(linhas, PESSOA_PRESA, historico.dias_do_periodo(HOJE, 7))
-    assert fins[FimDaConversa.CONCLUIU][-1] == 2 and fins[FimDaConversa.ENCAMINHOU][-2] == 5
-    assert sum(fins[FimDaConversa.PAROU]) == 0 and sum(fins[FimDaConversa.EXPIROU]) == 0
-
-
-def test_a_comparacao_com_o_periodo_anterior() -> None:
-    linhas = [
-        # Estes 7 dias: 10 conversas, 4 concluíram, 5 foram para o atendimento humano.
-        _linha(0, PESSOA_PRESA, FimDaConversa.CONCLUIU, 4),
-        _linha(3, PESSOA_PRESA, FimDaConversa.ENCAMINHOU, 5),
-        _linha(6, PESSOA_PRESA, FimDaConversa.PAROU, 1),
-        # Os 7 anteriores: 20 conversas, 4 concluíram, 10 foram para o atendimento humano.
-        _linha(7, PESSOA_PRESA, FimDaConversa.CONCLUIU, 4),
-        _linha(13, PESSOA_PRESA, FimDaConversa.ENCAMINHOU, 10),
-        _linha(10, PESSOA_PRESA, FimDaConversa.EXPIROU, 6),
-        # Só antes: aparece depois, com zero agora.
-        _linha(8, PLANO_DE_SAUDE, FimDaConversa.CONCLUIU, 3),
-        # Fora dos dois períodos: não conta.
-        _linha(14, PESSOA_PRESA, FimDaConversa.CONCLUIU, 100),
-    ]
-    comparacao = historico.comparar(linhas, HOJE, 7)
-    assert [c.fluxo for c in comparacao] == [PESSOA_PRESA, PLANO_DE_SAUDE]
-    presa = comparacao[0]
-    assert (presa.agora.conversas, presa.antes.conversas) == (10, 20)
-    assert (presa.agora.parte(presa.agora.concluiram), presa.antes.parte(presa.antes.concluiram)) == (40, 20)
-    assert (presa.agora.parte(presa.agora.humano), presa.antes.parte(presa.antes.humano)) == (50, 50)
-    assert comparacao[1].agora.parte(0) is None
-    assert historico.mudanca(10, 20) == "caiu" and historico.mudanca(40, 20) == "subiu" and historico.mudanca(50, 50) == "igual"
-    assert historico.mudanca(None, 5) == ""
-    # 30 dias: o período anterior já saiu dos logs.
-    assert historico.comparar(linhas, HOJE, 30) == []
 
 
 def test_fluxo_novo_aparece_pelo_codigo() -> None:

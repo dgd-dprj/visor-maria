@@ -183,12 +183,12 @@ TODAS = Tela(
         Quadro(
             "Aplicações da DGD",
             'Os cartões das outras aplicações da DGD, cada um com o selo, a descrição, as tecnologias e o nível de conexão, e por último o cartão "Conectar aplicação".',
-            'Os selos dizem "Pronta para conectar" ou "Não conectada". Clicar num cartão não abre a aplicação: filtra a tela por ela e marca a linha dela na cobertura. Clicar de novo tira o filtro.',
+            'Os selos dizem "Em breve" ou "Não conectada"; a aplicação em breve aparece apagada. Clicar num cartão não abre a aplicação: filtra a tela por ela e marca a linha dela na cobertura. Clicar de novo tira o filtro.',
             'Não há leitura: é o cadastro do Visor, escrito no código. A nota "cadastro do Visor" no pé diz isso.',
-            'OUTRAS (7 aplicações) e SELOS em pages/todas.py. O nível de conexão do cartão é _cobertos(nome), os aspectos "ok" em COBERTURA, desenhado em 5 pontos.',
+            'OUTRAS (4 aplicações) e SELOS em pages/todas.py; o grupo vira a classe todas-app-<grupo>. O nível de conexão do cartão é _cobertos(nome), os aspectos "ok" em COBERTURA, desenhado em 5 pontos.',
         ),
         Quadro(
-            "Aba Todas, Prontas para conectar e Não conectadas",
+            "Aba Todas, Em breve e Não conectadas",
             'As três abas no topo de "Aplicações da DGD", cada uma com quantos cartões tem.',
             "Escolha uma aba para ver só as aplicações daquele grupo. A aba não mexe nos outros filtros.",
             "Contagem do cadastro do Visor (o campo grupo de cada aplicação).",
@@ -536,7 +536,7 @@ GESTAO_APLICACAO = Tela(
     quadros=(
         Quadro(
             "Botões das aplicações",
-            "No topo, o botão Todas e um botão por aplicação: Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web, cada um com um ponto colorido.",
+            "No topo, o botão Todas e um botão por aplicação: Maria, Email NUDECON, Autoriza Maria e Painéis Analíticos, cada um com um ponto colorido.",
             "O ponto diz a situação: funcionando, atenção, só em parte ou sem leitura (passe o mouse para ver). Todas volta para a Visão geral.",
             "A situação vem das mesmas regras da Visão geral, pelas métricas da conta e pelos registros da Maria.",
             "aplicacoes.cartoes(dados) e ESTADOS; os links vão para /gestao/<chave>. Chave desconhecida abre a Maria (_chave).",
@@ -553,13 +553,13 @@ GESTAO_APLICACAO = Tela(
             "Uma frase com o que a aplicação faz e como está agora.",
             "Na Maria, diz se está no ar em São Paulo e, se houver, o que pede atenção. Nas outras, diz o que dá para ver com o acesso atual.",
             "Montada com as checagens da aplicação (métricas da conta e registros).",
-            "_resumo: O_QUE_FAZ mais a frase do Cartao; textos próprios para email, coilab, autoriza e paineis.",
+            "_resumo: O_QUE_FAZ mais a frase do Cartao; textos próprios para email, autoriza e paineis.",
         ),
         Quadro(
             "Números principais",
             'Quatro números. Na Maria: CONVERSAS, CONCLUÍDAS NA MARIA, ATENDIMENTO HUMANO e PARARAM NO MEIO. Nas outras, os números próprios de cada uma, com "[n]" onde ainda não há leitura.',
-            "Na Maria, as três partes são em porcentagem das conversas que começaram no período: concluídas na Maria alto é o bom; atendimento humano e pararam no meio altos pedem atenção. No Email NUDECON e no CoiLab, erros em zero é o bom.",
-            "Maria: conversas por dia e destino de cada conversa nos registros de produção (eventos atendimento_criado, atendimento_finalizado e da triagem). Email e CoiLab: chamadas e erros das funções Lambda em 7 dias, pelas métricas da conta.",
+            "Na Maria, as três partes são em porcentagem das conversas que começaram no período: concluídas na Maria alto é o bom; atendimento humano e pararam no meio altos pedem atenção. No Email NUDECON, erros em zero é o bom.",
+            "Maria: conversas por dia e destino de cada conversa nos registros de produção (eventos atendimento_criado, atendimento_finalizado e da triagem). Email: chamadas e erros da função Lambda em 7 dias, pelas métricas da conta.",
             "numeros_da_maria: conversas = soma de comecaram; concluídas = destino IA; humano = destino HUMANO; pararam = comecaram menos terminaram (mínimo 0). Por isso as três partes nem sempre somam 100%. Outras: NUMEROS_A_LER e fontes.DIAS_DAS_APLICACOES = 7.",
         ),
         Quadro(
@@ -567,14 +567,14 @@ GESTAO_APLICACAO = Tela(
             "As checagens de cada parte da aplicação, nos últimos 7 dias, com um sinal de certo, alerta, erro ou sem leitura.",
             "Na Maria: a API no ar em São Paulo (produção e release), o banco das conversas e o Verde (consultas aceitas hoje e validade da credencial). Sinal de certo é o bom; alerta e erro pedem atenção.",
             "Containers saudáveis do balanceador, métricas do banco (RDS) e das funções (Lambda), retenção dos grupos de log e registros do Verde.",
-            "Cartao.checagens de painel/aplicacoes.py. Maria em atenção: credencial vence em 14 dias ou menos, menos de 90% das consultas ao Verde aceitas hoje, ou API sem container saudável. Email e CoiLab: qualquer erro em 7 dias.",
+            "Cartao.checagens de painel/aplicacoes.py. Maria em atenção: credencial vence em 14 dias ou menos, menos de 90% das consultas ao Verde aceitas hoje, ou API sem container saudável. Email: qualquer erro em 7 dias.",
         ),
         Quadro(
             "Alertas",
             "Os avisos desta aplicação, com o nível, a situação, o título e quando.",
             '"Nada pedindo atenção nesta aplicação agora" é o bom. Na Maria, entram também os alarmes do Visor disparados.',
-            "As checagens em atenção ou erro, o log sem prazo do Email NUDECON, o login do CoiLab e os alarmes do CloudWatch.",
-            "_alertas: checagens atencao/erro (menos Log da função), _alerta_dos_logs (email), login do CoiLab, alarmes DISPARADO só na Maria.",
+            "As checagens em atenção ou erro, o log sem prazo do Email NUDECON e os alarmes do CloudWatch.",
+            "_alertas: checagens atencao/erro (menos Log da função), _alerta_dos_logs (email), alarmes DISPARADO só na Maria.",
         ),
         Quadro(
             "Recursos na AWS",
@@ -679,14 +679,14 @@ GESTAO_APLICACAO = Tela(
         "de_onde_vem_cada_numero",
     ),
     cuidados=(
-        '"[n]" em cinza é número que o Visor ainda não lê para essa aplicação: entregas do email, projetos do CoiLab, tudo da Autoriza Maria e dos Painéis Analíticos.',
+        '"[n]" em cinza é número que o Visor ainda não lê para essa aplicação: entregas do email, tudo da Autoriza Maria e dos Painéis Analíticos.',
         "O custo da Maria é só o da inteligência artificial. Bancos, serviços e rede ainda não são separados por aplicação; nas outras aplicações, o custo não aparece.",
         "Servidores próprios das aplicações ficam de fora: o acesso atual não permite ler.",
         "Os números da Maria vêm dos registros, que guardam 30 dias: um período mais antigo aparece sem conversas.",
         "As checagens do Verde são de hoje e de agora, mesmo com outro período escolhido.",
     ),
     codigo=(
-        "pages/gestao_aplicacao.py (path_template /gestao/<app>, chaves de aplicacoes.ORDEM: maria, email, autoriza, paineis, coilab). "
+        "pages/gestao_aplicacao.py (path_template /gestao/<app>, chaves de aplicacoes.ORDEM: maria, email, autoriza, paineis). "
         "As regras de estado e as checagens ficam em painel/aplicacoes.py, as mesmas da Visão geral (pages/visao_geral.py, TELA_DA_APLICACAO). "
         "aplicacoes.ler(escolha, data, mes) lê atendimentos_por_dia, encaminhamentos_por_dia, aplicacoes_da_dgd, saude_servico dos dois ambientes, "
         "credencial e resumo_do_dia de produção, gasto_da_conta e grupos_de_log; _ler_extra lê alarmes e, na Maria, gasto_do_mes. "
@@ -702,8 +702,8 @@ TELAS: tuple[Tela, ...] = (TODAS, NOTIFICACOES, CONECTAR, GESTAO_APLICACAO)
 TERMOS: dict[str, Termo] = {
     "aplicacao_da_dgd": Termo(
         "Aplicação da DGD",
-        "Um sistema feito ou cuidado pela Diretoria de Gestão de Dados da Defensoria, como a Maria, o Email NUDECON, a Autoriza Maria, os Painéis Analíticos e o CoiLab Web.",
-        "O Visor lista as aplicações em pages/todas.py (OUTRAS e COBERTURA) e lê as cinco de painel/aplicacoes.py (ORDEM) pelas métricas da conta AWS.",
+        "Um sistema feito ou cuidado pela Diretoria de Gestão de Dados da Defensoria, como a Maria, o Email NUDECON, a Autoriza Maria e os Painéis Analíticos.",
+        "O Visor lista as aplicações em pages/todas.py (OUTRAS e COBERTURA) e lê as quatro de painel/aplicacoes.py (ORDEM) pelas métricas da conta AWS.",
     ),
     "cadastro_do_visor": Termo(
         "Cadastro do Visor",

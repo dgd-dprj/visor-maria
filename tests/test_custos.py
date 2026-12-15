@@ -91,10 +91,10 @@ def test_cada_banco_fica_com_a_maquina_dele_o_proxy_da_regiao_e_o_disco_do_tipo_
     lista, fora = _tela()["custo_dos_bancos"](c, mes)
     partes = {b.nome: p for b, p in lista}
     assert partes["maria-chat-sp-pg"] == pytest.approx((34.9, 27.52, 0.0, 0.0))
-    assert partes["coilab-db"] == pytest.approx((12.89, 0.0, 2.29, 0.5))
-    assert partes["maria-chat-prod-pg"] == pytest.approx((25.78, 21.51, 2.29, 0.5))
-    assert partes["db-dashboards"] == pytest.approx((11.46, 0.0, 2.29, 0.5))
-    assert fora == pytest.approx(0.08)
+    assert partes["maria-chat-prod-pg"] == pytest.approx((25.78, 21.51, 2.29, 0.75))
+    assert partes["db-dashboards"] == pytest.approx((11.46, 0.0, 2.29, 0.75))
+    # A máquina e o disco gp2 do banco que saiu da ficha (15/12) ficam de fora, com a transferência.
+    assert fora == pytest.approx(12.89 + 2.29 + 0.08)
     assert [b.nome for b, _ in lista][0] == "maria-chat-sp-pg"  # o mais caro primeiro
 
 

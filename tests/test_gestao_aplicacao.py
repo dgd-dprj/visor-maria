@@ -68,7 +68,7 @@ def test_aplicacao_desconhecida_abre_a_maria() -> None:
 
 def test_o_custo_so_e_lido_para_a_maria() -> None:
     # Como no canvas (01/12): nas outras, "[n]" e a etiqueta que falta; na Maria, o custo da IA.
-    texto = " ".join(_textos(_tela()["layout"](app="coilab")))
+    texto = " ".join(_textos(_tela()["layout"](app="paineis")))
     assert "etiqueta Aplicacao" in texto and "inteligência artificial da Maria" not in texto
     assert "Só a inteligência artificial da Maria" in " ".join(_textos(_tela()["layout"](app="maria")))
 
@@ -76,3 +76,16 @@ def test_o_custo_so_e_lido_para_a_maria() -> None:
 def test_a_visao_geral_abre_a_tela_de_cada_aplicacao() -> None:
     geral = next(p for p in dash.page_registry.values() if p["name"] == "Visão geral")["layout"].__globals__
     assert geral["TELA_DA_APLICACAO"] == {k: f"/gestao/{k}" for k in aplicacoes.ORDEM}
+
+
+def test_a_aplicacao_em_breve_nao_abre_e_fica_apagada_nas_abas() -> None:
+    """15/12: o Email NUDECON fica em breve: o endereço direto abre a Maria e a aba dele não tem link."""
+    textos = " ".join(_textos(_tela()["layout"](app="email")))
+    assert "GESTÃO · VISÃO GERAL · MARIA" in textos
+    from types import SimpleNamespace
+
+    from painel.aplicacoes import ORDEM
+
+    botoes = _tela()["_botoes"]("maria", [SimpleNamespace(chave=k, estado="ok") for k in ORDEM])
+    nudecon = [c for c in botoes.children if "Email NUDECON" in " ".join(_textos(c))]
+    assert len(nudecon) == 1 and "desativado" in nudecon[0].className and not getattr(nudecon[0], "href", None)

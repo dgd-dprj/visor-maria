@@ -73,20 +73,19 @@ class Aplicacao(NamedTuple):
     nome: str
     descricao: str
     tecnologias: tuple[str, ...]
-    grupo: str  # "pronta" (pronta para conectar) ou "nao" (não conectada)
+    grupo: str  # "breve" (em breve) ou "nao" (não conectada)
 
 
 OUTRAS = (
-    Aplicacao("Email NUDECON", "Envia ao NUDECON os casos que a Maria encaminha.", ("AWS Lambda", "SES"), "pronta"),
-    Aplicacao("Visor", "Este painel. Também se acompanha: se está no ar e quem entrou.", ("Dash", "AWS"), "pronta"),
+    # 15/12 (pedido da Nicole): o Email NUDECON fica como em breve.
+    Aplicacao("Email NUDECON", "Envia ao NUDECON os casos que a Maria encaminha.", ("AWS Lambda", "SES"), "breve"),
     Aplicacao("Painéis Analíticos", "Indicadores do Verde, da MarIA e dos projetos da DGD.", ("Django", "BigQuery"), "nao"),
     Aplicacao("Autoriza Maria", "Login Único GOV.BR para os sistemas da Defensoria.", ("Django", "GOV.BR"), "nao"),
-    Aplicacao("CoiLab Web", "Projetos, tarefas e entregas do laboratório.", ("Next.js", "NestJS"), "nao"),
-    Aplicacao("Painel do defensor", "Painel para defensores, hospedado na Nukk.", ("Nuxt", "Nukk"), "nao"),
     Aplicacao("Guias", "Guia Maria e Guia de estudo de IA.", ("Páginas estáticas",), "nao"),
 )
-SELOS = {"pronta": "Pronta para conectar", "nao": "Não conectada"}
-GRUPOS = (("todas", "Todas"), ("pronta", "Prontas para conectar"), ("nao", "Não conectadas"))
+# 15/12: sem o Visor na lista (pedido da Nicole), nenhuma aplicação fica "pronta para conectar", e a aba saiu.
+SELOS = {"breve": "Em breve", "nao": "Não conectada"}
+GRUPOS = (("todas", "Todas"), ("breve", "Em breve"), ("nao", "Não conectadas"))
 
 ASPECTOS = ("No ar", "Erros", "Tempo de resposta", "Implantações", "Credenciais", "Custo", "Segurança")
 # Por aplicação, o estado de cada aspecto: "ok" (monitorado), "parcial" ou "nao".
@@ -248,13 +247,21 @@ def _figura(dados: Leituras, dias: list[ContagemPorDia], tema: str | None) -> go
         **{
             **graficos.layout_base(tema),
             "font": {"family": "Archivo, system-ui, sans-serif", "color": TEXTO_NO_VERDE, "size": 11},
-            "margin": {"l": 0, "r": 0, "t": 6, "b": 0},
+            # 15/12: as datas embaixo têm espaço próprio (b) e o pico tem folga (t e o teto do eixo): antes, com
+            # margem zero, a curva e as datas encostavam na borda e cortavam, mais ainda com os números da produção.
+            "margin": {"l": 8, "r": 8, "t": 10, "b": 24},
         },
-        height=96,
-        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m", "color": TEXTO_NO_VERDE},
-        yaxis={"visible": False, "fixedrange": True, "rangemode": "tozero"},
+        height=124,
+        xaxis={"showgrid": False, "fixedrange": True, "tickformat": "%d/%m", "color": TEXTO_NO_VERDE, "automargin": True},
+        yaxis={"visible": False, "fixedrange": True, "range": [0, _teto(dias)]},
     )
+    figura.update_traces(cliponaxis=False)
     return figura
+
+
+def _teto(dias: list[ContagemPorDia]) -> float:
+    """O topo do eixo: 25% acima do dia mais alto, para a curva arredondada (spline) não passar da borda."""
+    return max((d.comecaram for d in dias), default=0) * 1.25 or 1
 
 
 def conteudo_do_grafico(dados: Leituras, tema: str | None) -> list[Any]:
@@ -395,7 +402,8 @@ def _cartoes(escolha: Escolha) -> list[Any]:
             ],
             id={"tipo": "todas-app", "nome": a.nome},
             n_clicks=0,
-            className="todas-app" + (" escolhida" if escolha.app == a.nome else ""),
+            # 15/12: o grupo vira classe, para o "em breve" aparecer apagado (o clique continua igual).
+            className=f"todas-app todas-app-{a.grupo}" + (" escolhida" if escolha.app == a.nome else ""),
             title="Clique para tirar o filtro" if escolha.app == a.nome else f"Clique para ver só {a.nome}",
         )
         for a in apps
@@ -420,7 +428,7 @@ def _cartoes(escolha: Escolha) -> list[Any]:
 
 
 def _abas(escolha: Escolha) -> html.Div:
-    contas = {"todas": len(OUTRAS), **{g: sum(1 for a in OUTRAS if a.grupo == g) for g in ("pronta", "nao")}}
+    contas = {"todas": len(OUTRAS), **{g: sum(1 for a in OUTRAS if a.grupo == g) for g in SELOS}}
     return html.Div(
         [
             html.Button(

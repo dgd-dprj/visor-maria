@@ -4,7 +4,7 @@ A Visão geral (um cartão por aplicação) e a tela de cada aplicação (/gesta
 as mesmas regras, daqui, para o estado de uma bater com o da outra:
 - Maria: atenção se a credencial do Verde vence em até 14 dias, se menos de 90% das
   consultas ao Verde de hoje foram aceitas ou se a API não tem container saudável;
-- Email NUDECON e CoiLab: atenção com qualquer erro nos 7 dias;
+- Email NUDECON: atenção com qualquer erro nos 7 dias;
 - Painéis: só em parte, porque só o banco aparece;
 - Autoriza Maria: sem leitura, porque nada dela aparece nas métricas.
 """
@@ -39,17 +39,19 @@ from painel.dados.modelo import (
 )
 from painel.dados.telas import ler_ja
 
-ORDEM = ("maria", "email", "autoriza", "paineis", "coilab")
-NOMES = {"maria": "Maria", "email": "Email NUDECON", "autoriza": "Autoriza Maria", "paineis": "Painéis Analíticos", "coilab": "CoiLab Web"}
-SIGLAS = {"maria": "MARIA", "email": "EMAIL NUDECON", "autoriza": "AUTORIZA MARIA", "paineis": "PAINÉIS ANALÍTICOS", "coilab": "COILAB WEB"}
+ORDEM = ("maria", "email", "autoriza", "paineis")
+# 15/12 (pedido da Nicole): a aplicação em breve aparece, apagada, mas nenhuma tela dela abre (abas, botões e
+# endereço direto). O código dela fica: para abrir de novo, basta tirar a chave daqui.
+EM_BREVE: frozenset[str] = frozenset({"email"})
+NOMES = {"maria": "Maria", "email": "Email NUDECON", "autoriza": "Autoriza Maria", "paineis": "Painéis Analíticos"}
+SIGLAS = {"maria": "MARIA", "email": "EMAIL NUDECON", "autoriza": "AUTORIZA MARIA", "paineis": "PAINÉIS ANALÍTICOS"}
 TIPOS = {
     "maria": "IA generativa · conversa com fluxos · integrações",
     "email": "envio de mensagens · integrações",
     "autoriza": "usuários e login · integrações",
     "paineis": "dados e painéis · usuários e login",
-    "coilab": "usuários e login",
 }
-ICONES = {"maria": "conversa", "email": "carta", "autoriza": "escudo", "paineis": "resultado", "coilab": "certo"}
+ICONES = {"maria": "conversa", "email": "carta", "autoriza": "escudo", "paineis": "resultado"}
 ESTADOS = {"ok": "funcionando", "atencao": "atenção", "parcial": "só em parte", "sem": "sem leitura"}
 # O que cada aplicação faz, como a pessoa que lê a Gestão entende.
 O_QUE_FAZ = {
@@ -57,7 +59,6 @@ O_QUE_FAZ = {
     "email": "Envia ao NUDECON, por email, os casos que a Maria encaminha.",
     "autoriza": "Faz o login pelo GOV.BR para os sistemas da DGD.",
     "paineis": "Mostra os painéis de dados da DGD.",
-    "coilab": "Organiza projetos e tarefas da equipe.",
 }
 # Nome de recurso da AWS ("maria-email-nudecon"): vai em código, e não como texto lido.
 NOME_TECNICO = re.compile(r"([a-z0-9]+(?:[-_][a-z0-9]+)+)")
@@ -276,43 +277,6 @@ def cartao_do_email(dados: Leituras) -> Cartao:
     )
 
 
-def cartao_do_coilab(dados: Leituras) -> Cartao:
-    recursos = recursos_de(dados, "coilab")
-    if recursos is None:
-        return Cartao(
-            "coilab", "sem", [("sem leitura", "chamadas à API", "neutro")], [("sem", "Métricas:", "não deu para ler")], "Sem leitura agora.", [dados.aplicacoes]
-        )
-    api, login = _funcao(recursos, "coilab-api-prod-api"), _funcao(recursos, "coilab-pre-authentication")
-    banco = next((r for r in recursos if r.tipo == "banco"), None)
-    checagens: list[tuple[str, str, str]] = []
-    numeros: list[tuple[str, str, str]] = []
-    if api:
-        numeros += [
-            (numero(api.chamadas), f"chamadas à API em {DIAS_DAS_APLICACOES} dias", "bom"),
-            (numero(api.erros), "erros da API", "ruim" if api.erros else "bom"),
-        ]
-        checagens.append(("atencao" if api.erros else "ok", f"API {api.nome}:", f"{numero(api.chamadas)} chamadas, {numero(api.erros)} com erro"))
-    if login:
-        numeros.append((f"{numero(login.erros)} de {numero(login.chamadas)}", "logins com erro", "ruim" if login.erros else "bom"))
-        checagens.append(
-            (
-                "erro" if login.erros else "ok",
-                f"Login ({login.nome}):",
-                f"{numero(login.erros)} erros em {numero(login.chamadas)} tentativas",
-            )
-        )
-    if banco:
-        checagens.append(("ok" if banco.no_ar else "erro", f"Banco {banco.nome}:", "no ar" if banco.no_ar else "sem métrica na última hora"))
-    com_erro = any(r.erros for r in recursos) or (banco is not None and not banco.no_ar)
-    partes = []
-    if api:
-        partes.append("API sem erro" if not api.erros else f"a API teve {numero(api.erros)} erros")
-    if login and login.erros:
-        partes.append(f"o login falhou {numero(login.erros)} vezes em {numero(login.chamadas)}")
-    frase = ("; ".join(partes) + ".")[:1].upper() + ("; ".join(partes) + ".")[1:] if partes else "Sem uso nos últimos 7 dias."
-    return Cartao("coilab", "atencao" if com_erro else "ok", numeros, checagens, frase, [dados.aplicacoes])
-
-
 def cartao_dos_paineis(dados: Leituras) -> Cartao:
     banco = next(iter(recursos_de(dados, "paineis") or []), None)
     checagens: list[tuple[str, str, str]] = [
@@ -344,4 +308,4 @@ def cartao_da_autoriza(dados: Leituras) -> Cartao:
 
 
 def cartoes(dados: Leituras, extra_da_maria: Any = None) -> list[Cartao]:
-    return [cartao_da_maria(dados, extra_da_maria), cartao_do_email(dados), cartao_da_autoriza(dados), cartao_dos_paineis(dados), cartao_do_coilab(dados)]
+    return [cartao_da_maria(dados, extra_da_maria), cartao_do_email(dados), cartao_da_autoriza(dados), cartao_dos_paineis(dados)]

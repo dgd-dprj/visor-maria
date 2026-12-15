@@ -458,7 +458,7 @@ CUSTOS = Tela(
         Quadro(
             nome="Abas das aplicações",
             mostra=(
-                "Todas (a conta inteira), Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web. O ponto de cada aba diz "
+                "Todas (a conta inteira), Maria, Email NUDECON, Autoriza Maria e Painéis Analíticos. O ponto de cada aba diz "
                 "se já há parte do custo ligada a ela."
             ),
             como_ler=(
@@ -1212,7 +1212,7 @@ TERMOS: dict[str, Termo] = {
     "qa": Termo(
         "QA",
         "A conferência de qualidade: testes que rodam antes de uma mudança ir para a produção.",
-        "Rodadas do QA da staging (migracao-specs/qa/qa_staging.py) e o ponta a ponta do CI; tela QA.",
+        "Rodadas do QA da staging (migracao-specs/qa/qa_staging.py) e o ponta a ponta do CI.",
     ),
     "log": Termo(
         "Log",
@@ -1281,7 +1281,7 @@ TERMOS: dict[str, Termo] = {
     ),
     "aplicacao_da_dgd": Termo(
         "Aplicação da DGD",
-        "Cada sistema da DGD que o Visor acompanha: Maria, Email NUDECON, Autoriza Maria, Painéis Analíticos e CoiLab Web.",
+        "Cada sistema da DGD que o Visor acompanha: Maria, Email NUDECON, Autoriza Maria e Painéis Analíticos.",
         "painel/aplicacoes.py (ORDEM, NOMES, ICONES).",
     ),
     "sao_paulo_e_virginia": Termo(
@@ -1302,7 +1302,7 @@ TERMOS: dict[str, Termo] = {
     "banco_rds": Termo(
         "Banco de dados (RDS)",
         "Onde a aplicação guarda o que precisa lembrar. RDS é o serviço de bancos de dados da AWS.",
-        "Amazon RDS for PostgreSQL; na conta: maria-chat-sp-pg, maria-chat-prod-pg, coilab-db e db-dashboards (custos.BANCOS).",
+        "Amazon RDS for PostgreSQL; na conta: maria-chat-sp-pg, maria-chat-prod-pg e db-dashboards (custos.BANCOS).",
     ),
     "proxy_do_banco": Termo(
         "Proxy do banco",

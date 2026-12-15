@@ -16,25 +16,6 @@ from painel.periodo import ESCOLHAS_DO_FILTRO, ROTULOS, Escolha, opcoes_de_data
 TEMAS = (("claro", "Claro", "sol"), ("escuro", "Escuro", "lua"), ("noturno", "Noturno", "noturno"))
 
 
-def seletor_de_tema() -> html.Div:
-    """Os três temas do rascunho. A troca roda no navegador (painel.js)."""
-    return html.Div(
-        [
-            html.Button(
-                [icone(nome_do_icone), rotulo],
-                id=f"tema-{valor}",
-                className="tema-opcao",
-                n_clicks=0,
-                **aria(pressed="false"),
-            )
-            for valor, rotulo, nome_do_icone in TEMAS
-        ],
-        className="seletor-de-tema",
-        role="group",
-        **aria(label="Tema"),
-    )
-
-
 def filtro_de_ambiente(id_: str, valor: Ambiente = Ambiente.PRODUCAO) -> dcc.RadioItems:
     """Ambiente é filtro, nunca duas séries no mesmo gráfico."""
     return dcc.RadioItems(
@@ -49,32 +30,8 @@ def filtro_de_ambiente(id_: str, valor: Ambiente = Ambiente.PRODUCAO) -> dcc.Rad
     )
 
 
-def acao_em_breve(texto: str, nome_do_icone: str, motivo: str = "Tela em breve") -> html.Span:
-    """Botão desligado: aparece, mas não leva a lugar nenhum. `motivo` vai na dica."""
-    return html.Span(
-        [icone(nome_do_icone), texto],
-        className="botao botao-desativado",
-        title=motivo,
-        **aria(disabled="true"),
-    )
-
-
 # Os textos da lista do Dash 4 (a busca e o vazio), que viriam em inglês.
 TEXTOS_DA_LISTA = {"search": "Procurar um dia", "clear_search": "Limpar a busca", "no_options_found": "Nenhum dia com esse texto", "clear_selection": "Limpar"}
-
-
-def grade_de_meses(id_: str, opcoes: list[dict[str, str]], valor: str) -> dcc.RadioItems:
-    """Os meses lado a lado, do mais antigo ao mais novo ("set 2026"), num clique só,
-    no lugar da lista que abre (layout novo, 27/11). O valor é o mesmo: "2026-09"."""
-    curtas = [{"label": f"{o['label'][:3]} {o['value'][:4]}", "value": o["value"]} for o in reversed(opcoes)]
-    return dcc.RadioItems(
-        id=id_,
-        options=cast(Any, curtas),
-        value=valor,
-        className="grade-de-meses",
-        inputClassName="filtro-ambiente-entrada",
-        labelClassName="grade-de-meses-opcao",
-    )
 
 
 CURTOS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")

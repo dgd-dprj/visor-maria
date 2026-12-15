@@ -197,7 +197,8 @@ def _da_maria(dados: Leituras, ambiente: Ambiente, chave: str, onde: str) -> Lin
 OUTRAS = (
     ("email", "Email NUDECON", "Chave de API", "Lambda", "[sem prazo]", "manual", "[data]"),
     ("autoriza", "Autoriza Maria", "Cliente do GOV.BR", "[onde roda]", "[data]", "[quem]", "[data]"),
-    ("visor", "Visor", "Login Google (Cognito)", "coilab-users", "sem vencimento", "", "[data]"),
+    # 15/12 (pedido da Nicole): sem o nome técnico do grupo de usuários na tela, que ainda leva o nome antigo.
+    ("visor", "Visor", "Login Google (Cognito)", "Cognito · Virgínia", "sem vencimento", "", "[data]"),
     ("cert", "Todas", "Certificados e domínios", "[a conectar]", "[data]", "[quem]", ""),
 )
 

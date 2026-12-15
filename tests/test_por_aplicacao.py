@@ -82,7 +82,10 @@ def test_limpar_tira_tudo_e_o_dia_e_trocar_de_aplicacao_recomeca() -> None:
     cheia = Escolha("maria", "pessoa_presa", 2, "parou", "sim")
     assert proxima(cheia, _clique("tirar", "tudo"), 1) == (Escolha("maria"), True)
     assert proxima(cheia, _clique("tirar", "dia"), 1) == (cheia, True)
-    assert proxima(cheia, _clique("app", "email"), 1)[0] == Escolha("email")
+    assert proxima(cheia, _clique("app", "autoriza"), 1)[0] == Escolha("autoriza")
+    # 15/12: a aplicação em breve (Email NUDECON) não abre pelo clique nem pelo que ficou guardado.
+    assert proxima(cheia, _clique("app", "email"), 1)[0] == cheia
+    assert Escolha.de({"app": "email"}) == Escolha("maria")
     assert proxima(cheia, _clique("app", "nao_existe"), 1)[0] == cheia
     assert Escolha.de(cheia.guardar()) == cheia
     assert Escolha.de({"app": "maria", "hora": 9, "sem": 9, "comparar": "x"}) == Escolha("maria")
@@ -161,7 +164,7 @@ def test_o_recorte_respeita_a_faixa_da_regua() -> None:
     assert Recorte(dias, None, None, None).passa(hoje.replace(hour=3))
 
 
-@pytest.mark.parametrize("app", ["email", "autoriza", "paineis", "coilab"])
+@pytest.mark.parametrize("app", ["email", "autoriza", "paineis"])
 def test_a_outra_aplicacao_mostra_o_lugar_dos_numeros_sem_inventar(app: str) -> None:
     t = _tela()
     dados = t["ler"]("30dias", None, None)

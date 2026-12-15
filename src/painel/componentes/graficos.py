@@ -91,7 +91,7 @@ def responsivo(figura: go.Figure) -> dict[str, Any]:
     """O gráfico acompanha a largura da caixa e da janela (30/11: sem isto, ele guarda a largura
     de quando foi desenhado e vaza da caixa ao mudar a tela). O Dash, com `responsive`, tira a
     altura da figura: ela vai no estilo da caixa."""
-    altura = figura.layout.height
+    altura = figura.layout["height"]
     return {"responsive": True, "style": {"height": f"{altura}px", "width": "100%"} if altura else {"width": "100%"}}
 
 
@@ -100,7 +100,7 @@ def caixa(**argumentos: Any) -> dcc.Graph:
     return dcc.Graph(**argumentos, **responsivo(argumentos["figure"]))
 
 
-def layout_base(tema: str | None) -> dict[str, object]:
+def layout_base(tema: str | None) -> dict[str, Any]:
     c = cores(tema)
     return {
         "paper_bgcolor": "rgba(0,0,0,0)",

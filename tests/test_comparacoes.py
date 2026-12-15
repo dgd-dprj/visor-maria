@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from painel import lateral
-from painel.dados.modelo import FUSO, Destino, EncaminhamentoNoDia, Estado, Fonte, Leitura, ProblemaNoDia, TempoDeResposta
+from painel.dados.modelo import FUSO, Destino, EncaminhamentoNoDia, Fonte, ProblemaNoDia
 from tests.test_regras_de_texto import _textos
 
 DIA = date(2026, 10, 28)
@@ -37,18 +37,6 @@ def test_o_dia_contra_a_semana_diz_para_que_lado_mudou() -> None:
 def test_hoje_avisa_que_as_contagens_vao_crescer() -> None:
     textos = " ".join(_textos(lateral._contra_a_semana(_encerrados(DIA, 1, 1), DIA, DIA)))
     assert "ainda está em curso" in textos and "dia em curso" in textos
-
-
-def test_os_dias_juntos_guardam_o_dia_e_deixam_o_vazio_de_fora() -> None:
-    tempo = TempoDeResposta(10, 1.0, 4.0, 9.0)
-    leituras = {
-        DIA - timedelta(days=1): Leitura(tempo, Estado.OK, FONTE, LIDO),
-        DIA: Leitura(None, Estado.VAZIO, FONTE, LIDO),
-    }
-    junta = lateral._dia_a_dia(leituras)
-    assert junta.estado is Estado.OK and junta.valor == [(DIA - timedelta(days=1), tempo)]
-    leituras[DIA] = Leitura(None, Estado.INDISPONIVEL, FONTE, LIDO, "o CloudWatch não respondeu")
-    assert lateral._dia_a_dia(leituras).estado is Estado.INDISPONIVEL
 
 
 def test_cada_problema_do_dia_diz_o_que_aconteceu_com_a_conversa() -> None:

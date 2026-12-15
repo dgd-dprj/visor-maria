@@ -9,7 +9,7 @@ das funções e se o banco está no ar. O gasto da conta vem do Cost Explorer.
 O estado de cada cartão sai de regra sobre o dado, e não de texto fixo:
 - Maria: atenção se a credencial do Verde vence em até 14 dias, se menos de 90% das
   consultas ao Verde de hoje foram aceitas ou se a API não tem container saudável;
-- Email NUDECON e CoiLab: atenção com qualquer erro nos 7 dias;
+- Email NUDECON: atenção com qualquer erro nos 7 dias;
 - Painéis: só em parte, porque só o banco aparece;
 - Autoriza Maria: sem leitura, porque nada dela aparece nas métricas.
 """
@@ -77,7 +77,7 @@ def _existe(caminho: str) -> bool:
 
 def _ir(chave: str, conteudo: list[Any], classe: str, dica: str = "") -> Any:
     caminho = TELA_DA_APLICACAO[chave]
-    if _existe(caminho):
+    if chave not in aplicacoes.EM_BREVE and _existe(caminho):
         return dcc.Link(conteudo, href=caminho, className=classe, title=dica or None)
     return html.Span([*conteudo, html.Small("em breve")], className=f"{classe} desativado", title="Tela em breve")
 

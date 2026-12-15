@@ -101,7 +101,7 @@ BRANCHES = (
         "o merge na main é do Ícaro",
     ),
 )
-OUTRAS = ("Email NUDECON", "Autoriza Maria", "Painéis Analíticos", "CoiLab Web", "Visor", "Painel do defensor", "Guias")
+OUTRAS = ("Email NUDECON", "Autoriza Maria", "Painéis Analíticos", "Visor", "Painel do defensor", "Guias")
 # O selo de cada ramo, pela rotina dele: os testes na develop, o deploy na staging e na main.
 SELOS = {
     "develop": {"ok": "testes ok", "falhou": "testes falharam", "rodando": "testes rodando"},

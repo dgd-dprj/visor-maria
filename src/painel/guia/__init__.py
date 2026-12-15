@@ -76,7 +76,7 @@ def achar_tela(pedida: str) -> Tela | None:
     nome também vale, quando só uma tela tem esse pedaço."""
     endereco = pedida.strip().split("?")[0].rstrip("/") or "/"
     if endereco.startswith("/gestao/"):
-        endereco = "/gestao"  # /gestao/maria, /gestao/coilab: a mesma tela, uma por aplicação
+        endereco = "/gestao"  # /gestao/maria, /gestao/email: a mesma tela, uma por aplicação
     for t in TELAS:
         if endereco == t.chave:
             return t
