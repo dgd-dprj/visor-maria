@@ -154,6 +154,20 @@ NO_CABECALHO_DA_PAGINA = (
     var tabletAberto = !largo() && window.matchMedia("(min-width: 600px)").matches && raiz.dataset.menu === "cheio";
     if (fundo && (fundo.classList.contains("aberto") || tabletAberto)) fundo.click();
   });
+  // Ctrl+B recolhe e abre o menu, como no VS Code: no computador e no tablet, o botão de recolher; no celular,
+  // o botão "Menu" de cima (que abre e fecha o menu por cima da tela).
+  document.addEventListener("keydown", function (evento) {
+    if (!evento.ctrlKey || evento.altKey || evento.shiftKey || evento.metaKey || (evento.key || "").toLowerCase() !== "b") return;
+    var alvo = evento.target instanceof Element ? evento.target : null;
+    if (alvo && alvo.closest("[contenteditable='true']")) return;
+    var botao = document.getElementById("menu-recolher");
+    // O menu é position: fixed, então offsetParent é null mesmo aparecendo: vale a caixa de desenho.
+    var visivel = botao && botao.getClientRects().length > 0;
+    var alternar = visivel ? botao : document.getElementById("menu-botao");
+    if (!alternar) return;
+    evento.preventDefault();
+    alternar.click();
+  });
 })();
 """
 ).replace("LISTA_DE_TEMAS", _LISTA_DE_TEMAS)

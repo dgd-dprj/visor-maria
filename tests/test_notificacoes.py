@@ -312,9 +312,10 @@ def test_a_tabela_tem_todas_as_novidades_com_as_colunas(monkeypatch: pytest.Monk
     assert [x for x in cabeca if x in ("Novidade", "Tipo", "Aplicação", "Data")] == ["Novidade", "Tipo", "Aplicação", "Data"]
     assert "Situação" not in cabeca
     linhas = _com_classe(montado, "nvt-linha")
-    assert len(linhas) == len(NOVIDADES) and all("nao-lida" in _props(x)["className"] for x in linhas)
+    # 16/12: a tabela mostra uma página (10 linhas por padrão), com a paginação embaixo.
+    assert len(linhas) == min(len(NOVIDADES), 10) and all("nao-lida" in _props(x)["className"] for x in linhas)
     titulos = [c for c in _componentes(montado) if "nvt-titulo" in str(_props(c).get("className", "")).split()]
-    assert [_props(x)["href"] for x in titulos] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES]
+    assert [_props(x)["href"] for x in titulos] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES[:10]]
     # 14/12 (Nicole): o alto só com o título e a frase; numa linha em cima da tabela, a busca, o mês, o tipo (botão de
     # lista) e a situação (seletor segmentado).
     cabecalho = list(_textos(_com_classe(montado, "nvt-cabecalho")[0]))
@@ -410,11 +411,11 @@ def test_a_tabela_reage_ao_filtro_a_busca_e_as_marcas(monkeypatch: pytest.Monkey
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    tabela, _, rotulo, _, rotulo_do_tipo, _ = tela["atualizar_tabela"]({"mes": "2026-11"}, 0, "")
+    tabela, _, rotulo, _, rotulo_do_tipo, _, _ = tela["atualizar_tabela"]({"mes": "2026-11"}, 0, "")
     assert rotulo == "Novembro de 2026" and rotulo_do_tipo == "Todos os tipos"
-    assert len(_com_classe(tabela, "nvt-linha")) == sum(1 for n in NOVIDADES if n.quando.month == 11)
+    assert len(_com_classe(tabela, "nvt-linha")) == min(10, sum(1 for n in NOVIDADES if n.quando.month == 11))
     notificacoes.marcar_lidos(g, notificacoes.LOCAL, [NOVIDADES[0].chave], [n.chave for n in NOVIDADES])
-    tabela, _, rotulo, _, rotulo_do_tipo, _ = tela["atualizar_tabela"]({"situacao": "lidas", "tipo": "tela"}, 1, "")
+    tabela, _, rotulo, _, rotulo_do_tipo, _, _ = tela["atualizar_tabela"]({"situacao": "lidas", "tipo": "tela"}, 1, "")
     assert rotulo == "Todos os meses" and rotulo_do_tipo == "Telas novas"
     tabela, situacao, *_ = tela["atualizar_tabela"]({"situacao": "lidas"}, 1, "")
     assert len(_com_classe(tabela, "nvt-linha")) == 1 and f"1 de {len(NOVIDADES)} novidades" in list(_textos(tabela))
@@ -426,6 +427,26 @@ def test_a_tabela_reage_ao_filtro_a_busca_e_as_marcas(monkeypatch: pytest.Monkey
     assert tela["escolher_na_tabela"]([1], {"tipo": "tela"}) == (tela["Filtro"]()._asdict(), "")
     monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "tipo", "v": "tela", "k": ""}))
     assert tela["escolher_na_tabela"]([1], {})[1] is dash.no_update
+
+
+def test_a_paginacao_da_tabela_vai_e_volta_e_troca_o_tamanho(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    *_, rodape = tela["atualizar_tabela"]({"pagina": 2}, 1, "")
+    assert "Página 2 de 4" in list(_textos(rodape))
+    # Passar da última página cai na última; trocar o filtro volta para a primeira.
+    *_, rodape = tela["atualizar_tabela"]({"pagina": 99}, 1, "")
+    assert "Página 4 de 4" in list(_textos(rodape))
+    *_, rodape = tela["atualizar_tabela"]({"pagina": 2, "situacao": "lidas"}, 1, "")
+    assert "Página 1 de 1" in list(_textos(rodape))
+    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "pagina", "v": "3", "k": ""}))
+    assert tela["escolher_na_tabela"]([1], {"pagina": 1})[0]["pagina"] == 3
+    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "porpagina", "v": "50", "k": ""}))
+    filtro = tela["escolher_na_tabela"]([1], {"pagina": 3, "por_pagina": 10})[0]
+    assert filtro["por_pagina"] == 50 and filtro["pagina"] == 1
+    monkeypatch.setattr(dash, "ctx", _Ctx({"tipo": tela["CLIQUE_DA_TABELA"], "o": "tipo", "v": "tela", "k": ""}))
+    assert tela["escolher_na_tabela"]([1], {"pagina": 3})[0]["pagina"] == 1
 
 
 # ── O sino do menu ──────────────────────────────────────────────────────────
