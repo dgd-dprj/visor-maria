@@ -30,6 +30,7 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import periodo
+from painel.aplicacoes import EM_BREVE
 from painel.componentes import conversas, filtro_de_dia, intervalo
 from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, quadro, quadro_do_canvas, texto_de_falha
 from painel.componentes.cabecalho import cabecalho
@@ -37,7 +38,7 @@ from painel.componentes.conversas import anterior, variacao
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
 from painel.dados.fontes import DIAS_DO_REGISTRO
-from painel.dados.modelo import FUSO, NOME_DO_FLUXO, Ambiente, Estado, Leitura, MariaPorHora, TipoDeProblema, nome_do_desfecho, nome_do_fluxo
+from painel.dados.modelo import FUSO, NOME_DO_FLUXO, Ambiente, Estado, Leitura, MariaPorHora, nome_do_desfecho, nome_do_fluxo
 from painel.dados.telas import ler_ja
 
 dash.register_page(__name__, path="/resultados", name="Resultados", order=3, title="Resultados · Visor")
@@ -48,14 +49,6 @@ PADRAO = periodo.Escolha.TRINTA_DIAS
 intervalo.registrar(ID_DO_PERIODO, TELA, PADRAO, com_ligados=False)
 CLIQUE = "result-clique"
 filtro_de_dia.registrar(TELA, "Os fluxos e os motivos passam a ser só daquele dia.", "O semana a semana segue com o período inteiro.")
-
-TOM_DO_TIPO = {
-    TipoDeProblema.FORA: "dourado",
-    TipoDeProblema.FALHA: "ruim",
-    TipoDeProblema.IDENTIFICACAO: "azul",
-    TipoDeProblema.ENTENDIMENTO: "rosa",
-    TipoDeProblema.SEM_MOTIVO: "suave",
-}
 
 
 class Outra(NamedTuple):
@@ -108,20 +101,10 @@ OUTRAS = {
         ("[painel 1]", "[painel 2]", "[painel 3]", "[painel 4]"),
         "BigQuery",
     ),
-    "coilab": Outra(
-        "CoiLab Web",
-        "COILAB WEB",
-        "certo",
-        "Projetos e tarefas",
-        (("Projetos ativos", "agora"), ("Tarefas no prazo", "das entregues"), ("Tarefas atrasadas", "das entregues")),
-        "Tarefas entregues por dia",
-        "Por projeto",
-        "tarefas entregues no prazo",
-        ("[projeto 1]", "[projeto 2]", "[projeto 3]", "[projeto 4]"),
-        "banco do CoiLab",
-    ),
 }
 ORDEM = ("maria", *OUTRAS)
+# As que abrem: a em breve (aplicacoes.EM_BREVE, 15/12) fica na aba, apagada.
+ABERTAS = tuple(k for k in ORDEM if k not in EM_BREVE)
 
 
 # ── O que se escolheu ────────────────────────────────────────────────────────
@@ -140,7 +123,7 @@ class Escolha(NamedTuple):
             return Escolha()
         app, fluxo, trecho, motivo, comparar = (guardado.get(c) for c in Escolha._fields)
         limpo = [v if isinstance(v, str) and v else None for v in (fluxo, trecho, motivo, comparar)]
-        return Escolha(app if app in ORDEM else "maria", *limpo)
+        return Escolha(app if app in ABERTAS else "maria", *limpo)
 
     def guardar(self) -> dict[str, Any]:
         return self._asdict()
@@ -164,7 +147,7 @@ def proxima(atual: Escolha, gatilho: Any) -> tuple[Escolha, bool]:
         return atual, False
     o, v = gatilho.get("o"), str(gatilho.get("v", ""))
     if o == "app":
-        return (Escolha(v), False) if v in ORDEM else (atual, False)
+        return (Escolha(v), False) if v in ABERTAS else (atual, False)
     if o == "fluxo":
         return atual._replace(fluxo=_trocar(atual.fluxo, v)), False
     if o == "trecho":
@@ -268,9 +251,16 @@ def _barra(d: conversas.Dia) -> html.Span:
 # ── O topo ───────────────────────────────────────────────────────────────────
 
 
+def _aba_em_breve(conteudo: list[Any], classe: str) -> html.Span:
+    """A aba de uma aplicação em breve (aplicacoes.EM_BREVE): apagada e sem clique."""
+    return html.Span([*conteudo, html.Small("em breve")], className=f"{classe} desativado", title="Em breve", **aria(disabled="true"))
+
+
 def _abas(escolha: Escolha) -> html.Section:
     abas = [
-        html.Button(
+        _aba_em_breve([icone(OUTRAS[chave].icone), OUTRAS[chave].nome], "porapp-aba")
+        if chave in EM_BREVE
+        else html.Button(
             [
                 icone("conversa" if chave == "maria" else OUTRAS[chave].icone),
                 "Maria" if chave == "maria" else OUTRAS[chave].nome,
@@ -724,7 +714,7 @@ def layout(
     """O endereço guarda o filtro, como na Visão geral: ?periodo=, ?de=&ate=, ?mes= e ?dia=."""
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
-    escolha = Escolha(app if app in ORDEM else "maria")
+    escolha = Escolha(app if app in ABERTAS else "maria")
     inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
     dados = ler(*intervalo.argumentos(inicial, PADRAO), escolhido)
     return html.Div(
@@ -750,7 +740,6 @@ TITULO = {
     "email": "Resultados · Envios do Email NUDECON",
     "autoriza": "Resultados · Logins do Autoriza Maria",
     "paineis": "Resultados · Cargas dos Painéis Analíticos",
-    "coilab": "Resultados · Projetos e tarefas do CoiLab Web",
 }
 
 

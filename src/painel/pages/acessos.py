@@ -83,7 +83,7 @@ PAPEIS = (
     (ADMINISTRACAO, "Administração", "está na lista da administração; vê esta tela inteira, com quem entrou e os emails recusados"),
 )
 NOME_DO_PAPEL = {chave: nome for chave, nome, _ in PAPEIS}
-APLICACOES = ("Maria", "Visor", "CoiLab", "Conta")
+APLICACOES = ("Maria", "Visor", "Conta")
 
 # Os motivos das recusas: o texto e a cor do desenho (fora da lista em vermelho, email sem confirmação
 # em amarelo, sessão expirada em cinza).

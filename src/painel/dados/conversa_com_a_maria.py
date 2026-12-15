@@ -27,7 +27,6 @@ registro = logging.getLogger(__name__)
 
 PREFIXO_DO_CHAT = "teste-visor-"
 PRAZO_S = 40.0
-TAMANHO_MAXIMO = 600
 _DOCUMENTO = re.compile(r"(?:\d[.\-/ ]?){6}\d")
 SEM_DOCUMENTO = (
     "Esta mensagem tem um número longo, que parece RG, CPF ou processo. No teste não se usa documento: o Verde de homologação "

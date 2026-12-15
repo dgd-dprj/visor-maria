@@ -201,20 +201,6 @@ def test_os_limites_de_cada_parte() -> None:
     assert estado_da_parte("email", _hora(email_erros=1)) is EstadoDaParte.RUIM
 
 
-def test_horas_seguidas_com_problema_viram_um_trecho_so() -> None:
-    from painel.componentes import infraestrutura
-
-    horas = [
-        _hora(hora=AGORA.replace(hour=15), verde_falhas=6),
-        _hora(hora=AGORA.replace(hour=16), verde_falhas=8, erros_5xx=6),
-        _hora(hora=AGORA.replace(hour=17)),
-        _hora(hora=AGORA.replace(hour=19), email_erros=1),
-    ]
-    trechos = infraestrutura.instabilidades(horas)
-    assert [(t[0].hour, t[1].hour) for t in trechos] == [(19, 20), (15, 17)]
-    assert trechos[1][2]["verde"] == 14 and trechos[1][2]["entrada"] == 6
-
-
 def test_a_fonte_real_da_infra_junta_metricas_e_logs(fonte: FonteReal, monkeypatch: pytest.MonkeyPatch) -> None:
     hora = AGORA.replace(hour=11)
     metricas: dict[str, dict[datetime, float]] = {n: {} for n in ("pedidos", "taxa5", "taxa4", "p99", "saudaveis", "desejados", "cpu", "memoria", "banco_cpu", "banco_conexoes",

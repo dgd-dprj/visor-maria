@@ -310,7 +310,7 @@ def menu() -> list[html.Div | html.Nav]:
                                 # A marca escolhida em 11/12 (proposta B, "Mira"): os cantos de um visor e o pulso de um monitor.
                                 html.Img(src=SIMBOLO, alt="", className="menu-simbolo"),
                                 html.Div(
-                                    [html.P("VISOR", className="menu-marca"), html.P("Aplicações da DGD · Defensoria RJ", className="menu-instituicao")],
+                                    [html.P("VISOR", className="menu-marca"), html.P("Aplicações da DGD", className="menu-instituicao")],
                                     className="menu-marca-texto",
                                 ),
                             ],

@@ -15,9 +15,6 @@ from painel.componentes.formato import sem_hifen
 from painel.dados import fontes
 from painel.dados.modelo import Estado, Leitura, MudancaNaAplicacao, MudancaNaConta
 
-# O prefixo dos títulos dos pedidos: ":rocket: release:", ":sparkles: feat:", "fix:".
-PREFIXO_DO_TITULO = re.compile(r"^((:[a-z_]+:\s*)+)?([a-z]+(\([^)]*\))?!?:\s*)?", re.IGNORECASE)
-
 GITMOJI = re.compile(r"^(:[a-z_]+:\s*)+")
 # O tipo do commit no começo do título ("release:", "feat(api):", "fix:").
 TIPO = re.compile(r"^[a-z]+(\([^)]*\))?!?:\s*", re.IGNORECASE)
@@ -57,15 +54,7 @@ def aplicacao_de(texto: str) -> str:
         return "Visor"
     if "maria" in baixo:
         return "Maria"
-    if "coilab" in baixo:
-        return "CoiLab"
     return "Conta"
-
-
-def titulo_do_pedido(titulo: str) -> str:
-    """Sem o código de emoji e o tipo do começo (":rocket: release:"), e sem hífen."""
-    limpo = sem_hifen(PREFIXO_DO_TITULO.sub("", titulo, count=1)).strip()
-    return (limpo[:1].upper() + limpo[1:]) if limpo else sem_hifen(titulo)
 
 
 def _codigo(nome: str) -> html.Code:

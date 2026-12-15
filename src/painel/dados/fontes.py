@@ -133,7 +133,6 @@ REGISTRO_DO = {Ambiente.PRODUCAO: "registro da aplicação em produção", Ambie
 # o proxy e a saída NAT são os mesmos do release (bancos diferentes na mesma instância).
 DISTRIBUICAO = {Ambiente.PRODUCAO: "E15UCXS2V6UD8I", Ambiente.RELEASE: "E1ZY4LVRDV8EK3"}
 BANCO = {Ambiente.PRODUCAO: "maria-chat-sp-pg", Ambiente.RELEASE: "maria-chat-sp-pg"}
-PROXY_DO_BANCO = {Ambiente.PRODUCAO: "maria-chat-sp-proxy", Ambiente.RELEASE: "maria-chat-sp-proxy"}
 SAIDA_NAT = {Ambiente.PRODUCAO: "nat-02426cb2130abd20b", Ambiente.RELEASE: "nat-02426cb2130abd20b"}
 # Uma função só, na Virgínia, para os dois ambientes.
 FUNCAO_DO_EMAIL = "maria-email-nudecon"
@@ -423,11 +422,12 @@ def fonte_recursos_do_servico(ambiente: Ambiente) -> Fonte:
 # As peças das outras aplicações da DGD que as métricas da conta mostram (varredura de
 # 27/11, conferida em 30/11 pelo ListMetrics): (aplicação, tipo, nome, região). O Visor
 # só lê as métricas delas; a Autoriza Maria não aparece em nenhuma.
+# 15/12 (pedido da Nicole): a aplicação de projetos e tarefas saiu do Visor (a API e o banco
+# dela não são mais acompanhados). Fica a função que confere quem entra no Visor: o login do
+# Visor usa o grupo de usuários e essa função, que guardam o nome técnico antigo.
 RECURSOS_DAS_APLICACOES: tuple[tuple[str, str, str, str], ...] = (
     ("email", "funcao", "maria-email-nudecon", "us-east-1"),
-    ("coilab", "funcao", "coilab-api-prod-api", "us-east-1"),
-    ("coilab", "funcao", "coilab-pre-authentication", "us-east-1"),
-    ("coilab", "banco", "coilab-db", "us-east-1"),
+    ("visor", "funcao", "coilab-pre-authentication", "us-east-1"),
     ("paineis", "banco", "db-dashboards", "us-east-1"),
     ("maria", "banco", BANCO[Ambiente.PRODUCAO], REGIAO[Ambiente.PRODUCAO]),
 )
@@ -910,13 +910,6 @@ def fonte_triagem(ambiente: Ambiente, dia: date | None = None, entre: tuple[date
     )
 
 
-# O histórico dos fluxos: o período escolhido na tela, entre estes, até onde os
-# logs guardam (DIAS_DO_REGISTRO). A comparação com o período anterior precisa do
-# dobro: com 30 dias de logs, só 7 e 15 dias têm com o que comparar.
-PERIODOS_DO_HISTORICO = tuple(p for p in (7, 15, 30, 90) if p <= DIAS_DO_REGISTRO)
-PERIODO_PADRAO_DO_HISTORICO = 15
-
-
 def fonte_historico_dos_fluxos(ambiente: Ambiente) -> Fonte:
     return _logs(
         ambiente,
@@ -998,10 +991,6 @@ def fonte_infra_por_dia(ambiente: Ambiente) -> Fonte:
     return _fonte_infra(ambiente, f"juntada por dia, nos últimos {DIAS_DA_INFRA} dias")
 
 
-# ── Tela Sistema do layout novo (Sistema.dc.html, 03/12) ──────────────────
-# O período da tela: a última hora (de 5 em 5 minutos), as últimas 24 horas, os 7 ou 14 dias até
-# hoje e um mês inteiro ("2026-11"), hora a hora. A métrica de 1 minuto fica só 15 dias na AWS.
-JANELAS_DO_SISTEMA = ("1h", "24h", "7dias", "14dias")
 DIAS_DA_METRICA_DE_MINUTO = 15
 
 

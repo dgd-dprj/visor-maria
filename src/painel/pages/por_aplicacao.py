@@ -28,6 +28,7 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import periodo
+from painel.aplicacoes import EM_BREVE
 from painel.componentes import conversas, filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, nota_de_fonte, quadro, quadro_do_canvas, texto_de_falha
 from painel.componentes.conversas import anterior, faixa_de_horas, variacao
@@ -133,22 +134,10 @@ OUTRAS = {
         ("BigQuery", "logs do Django"),
         "atualizações e atraso por dia",
     ),
-    "coilab": Outra(
-        "CoiLab Web",
-        "COILAB WEB",
-        "certo",
-        ("Usuários e login",),
-        (
-            ("Projetos ativos", "agora", "banco do CoiLab"),
-            ("Tarefas no prazo", "das entregues", "banco do CoiLab"),
-            ("Entregas no mês", "concluídas", "banco do CoiLab"),
-            ("Pessoas ativas", "na semana", "logs de acesso"),
-        ),
-        ("banco do CoiLab", "logs de acesso"),
-        "tarefas entregues por dia",
-    ),
 }
 ORDEM = ("maria", *OUTRAS)
+# As que abrem: a em breve (aplicacoes.EM_BREVE, 15/12) fica na aba, apagada.
+ABERTAS = tuple(k for k in ORDEM if k not in EM_BREVE)
 
 # Onde cada motivo de atendimento humano se decide, na ordem do fluxo do atendimento.
 ETAPAS = ("Consulta ao Verde", "Análise do processo", "Pedido do RG", "Número do processo", "Outros motivos")
@@ -228,7 +217,7 @@ class Escolha(NamedTuple):
             return Escolha()
         app, fluxo, sem, motivo, comparar = (guardado.get(c) for c in Escolha._fields)
         return Escolha(
-            app if app in ORDEM else "maria",
+            app if app in ABERTAS else "maria",
             fluxo if isinstance(fluxo, str) and fluxo else None,
             sem if isinstance(sem, int) and 0 <= sem < 7 else None,
             motivo if isinstance(motivo, str) and motivo else None,
@@ -264,7 +253,7 @@ def proxima(atual: Escolha, gatilho: Any, valor: Any, faixa: tuple[int, int] | N
         return (atual._replace(motivo=_trocar(atual.motivo, motivo)), False) if motivo else (atual, False)
     o, v = gatilho.get("o"), str(gatilho.get("v", ""))
     if o == "app":
-        return Escolha(v) if v in ORDEM else atual, False
+        return Escolha(v) if v in ABERTAS else atual, False
     if o == "fluxo":
         return atual._replace(fluxo=None if v == "todos" else _trocar(atual.fluxo, v)), False
     if o == "sem" and v.isdigit():
@@ -505,12 +494,20 @@ def _titulo(escolha: Escolha) -> list[Any]:
     ]
 
 
+def _aba_em_breve(conteudo: list[Any], classe: str) -> html.Span:
+    """A aba de uma aplicação em breve (aplicacoes.EM_BREVE): apagada e sem clique."""
+    return html.Span([*conteudo, html.Small("em breve")], className=f"{classe} desativado", title="Em breve", **aria(disabled="true"))
+
+
 def _abas(escolha: Escolha) -> html.Section:
-    abas = []
+    abas: list[Any] = []
     for chave in ORDEM:
         nome = "Maria" if chave == "maria" else OUTRAS[chave].nome
         nome_do_icone = "conversa" if chave == "maria" else OUTRAS[chave].icone
         dica = "dados reais" if chave == "maria" else "a ler quando conectar"
+        if chave in EM_BREVE:
+            abas.append(_aba_em_breve([icone(nome_do_icone), nome], "porapp-aba"))
+            continue
         abas.append(
             html.Button(
                 [icone(nome_do_icone), nome, html.Span(className=f"porapp-ponto porapp-ponto-{'real' if chave == 'maria' else 'falta'}", title=dica)],
@@ -1232,7 +1229,8 @@ def _hora_a_hora(dados: Leituras, escolha: Escolha, base: dict[datetime, int]) -
     media = [m / dias_no_periodo for m in media]
     divisor = max(len(dias_do_recorte), 1) if comparar else 1
     barras = [n / divisor for n in por_hora]
-    maior = max([*barras, *(media if comparar else [])], default=0) or 1
+    alturas: list[float] = barras + media if comparar else barras
+    maior = max(alturas, default=0.0) or 1.0
     colunas = []
     for i, v in enumerate(barras):
         texto = f"{v:.1f}".replace(".", ",") if comparar else numero(int(v))
@@ -1529,7 +1527,7 @@ def layout(
     ?dia=, ?horas=14-16 e ?app=."""
     agora = datetime.now(FUSO)
     escolhido = filtro_de_dia.dia_de(filtro_de_dia.ler(dia, agora))
-    escolha = Escolha(app if app in ORDEM else "maria")
+    escolha = Escolha(app if app in ABERTAS else "maria")
     inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
     faixa = faixa_de_horas(horas)
     dados = ler(*intervalo.argumentos(inicial, PADRAO), escolhido, faixa)

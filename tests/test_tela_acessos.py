@@ -192,16 +192,10 @@ def test_a_tela_abre_pelo_endereco_com_periodo_e_horario() -> None:
 
 @pytest.mark.parametrize(
     ("recurso", "app"),
-    [("visor-maria-painel", "Visor"), ("maria-langgraph-pp-prod/app", "Maria"), ("coilab-web", "CoiLab"), ("AmazonBedrockS3Policy", "Conta")],
+    [("visor-maria-painel", "Visor"), ("maria-langgraph-pp-prod/app", "Maria"), ("AmazonBedrockS3Policy", "Conta")],
 )
 def test_a_aplicacao_pelo_nome_do_recurso(recurso: str, app: str) -> None:
     assert mudancas_comum.aplicacao_de(recurso) == app
-
-
-def test_o_titulo_do_pedido_sai_sem_emoji_nem_tipo() -> None:
-    assert mudancas_comum.titulo_do_pedido(":rocket: release: Promove staging para main") == "Promove staging para main"
-    assert mudancas_comum.titulo_do_pedido("fix(login): sessão de 8 horas") == "Sessão de 8 horas"
-    assert mudancas_comum.titulo_do_pedido("Tela Custos no layout novo") == "Tela Custos no layout novo"
 
 
 def test_a_mudanca_da_conta_nunca_mostra_valor_e_diz_a_rotina() -> None:

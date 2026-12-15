@@ -32,10 +32,9 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel.componentes import graficos
-from painel.componentes.blocos import Valor, indicador
-from painel.componentes.formato import dia_da_semana_e_data, numero
+from painel.componentes.formato import dia_da_semana_e_data
 from painel.dados.fontes import DIAS_DO_REGISTRO
-from painel.dados.modelo import FUSO, NOME_DO_PROBLEMA, RESULTADOS_DO_VERDE, Desfecho, Leitura, nome_da_ocorrencia, nome_do_desfecho, nome_do_fluxo
+from painel.dados.modelo import FUSO, NOME_DO_PROBLEMA, RESULTADOS_DO_VERDE, nome_da_ocorrencia, nome_do_desfecho, nome_do_fluxo
 
 GRAFICO = "grafico-de-dia"
 ARMAZEM = "dia-escolhido"
@@ -238,7 +237,8 @@ def destacar(figura: go.Figure, escolha: Filtro | date | None, tema: str | None,
     serie = f.serie if f.serie in series else None
     if f.dia is None and serie is None:
         return figura
-    for n, trace in enumerate(figura.data):
+    tracos: list[Any] = list(figura.data)
+    for n, trace in enumerate(tracos):
         if trace.type != "bar" or trace.x is None:
             continue
         outra_serie = serie is not None and n < len(series) and series[n] != serie
@@ -255,7 +255,8 @@ def destacar_hora(figura: go.Figure, escolha: Filtro) -> go.Figure:
     escolhida = escolha.quando if isinstance(escolha.quando, datetime) else None
     if escolhida is None:
         return figura
-    for trace in figura.data:
+    tracos: list[Any] = list(figura.data)
+    for trace in tracos:
         if trace.type != "bar" or trace.x is None:
             continue
         chaves = trace.customdata if trace.customdata is not None and all(isinstance(c, str) for c in trace.customdata) else trace.x
@@ -263,31 +264,7 @@ def destacar_hora(figura: go.Figure, escolha: Filtro) -> go.Figure:
     return figura
 
 
-def destacar_categoria(figura: go.Figure, motivos: list[str], escolha: Filtro) -> go.Figure:
-    """Num gráfico de categorias (uma barra por motivo): contorno na escolhida."""
-    if escolha.motivo is None:
-        return figura
-    for trace in figura.data:
-        if trace.type == "bar":
-            _contornar(trace, [m == escolha.motivo for m in motivos])
-    return figura
-
-
 # ── Os números com o motivo escolhido ─────────────────────────────────────
-
-
-def terminaram_no_motivo(desfechos: Leitura[list[Desfecho]], motivo: str | None, vazio: str, agora: datetime) -> html.Section | None:
-    """Com um motivo escolhido em "Como terminaram", o indicador "Terminaram" conta só ele.
-    Sem motivo, None: a tela mostra o indicador de sempre."""
-    if motivo is None:
-        return None
-
-    def valor() -> Valor:
-        todos = desfechos.valor or []
-        deste = sum(d.atendimentos for d in todos if d.motivo == motivo)
-        return Valor(numero(deste), legenda=f"de {numero(sum(d.atendimentos for d in todos))} que terminaram")
-
-    return indicador(f"Terminaram: {nome_do_desfecho(motivo)}", "certo", [desfechos], valor, vazio, agora)
 
 
 # ── A faixa no topo da tela ───────────────────────────────────────────────

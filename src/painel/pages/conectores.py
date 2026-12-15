@@ -826,6 +826,7 @@ def _ultimas(dados: Leituras) -> html.Section:
         className="cia-quadro-topo cia-topo-base",
     )
     cabeca = html.Thead(html.Tr([html.Th(t) for t in ("Data", "Hora", "Quem", "IA", "Ferramenta", "Resultado")]))
+    sao_antigas = False
     if dados.chamadas.estado is Estado.INDISPONIVEL:
         corpo = [
             html.Tr(

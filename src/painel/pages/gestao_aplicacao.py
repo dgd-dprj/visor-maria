@@ -16,7 +16,7 @@ import dash
 from dash import Input, Output, State, callback, dcc, html
 
 from painel import aplicacoes, periodo
-from painel.aplicacoes import ESTADOS, ICONES, NOMES, O_QUE_FAZ, ORDEM, SIGLAS, Cartao, Leituras, codigo, ler
+from painel.aplicacoes import EM_BREVE, ESTADOS, ICONES, NOMES, O_QUE_FAZ, ORDEM, SIGLAS, Cartao, Leituras, codigo, ler
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
 from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import MESES, dinheiro, numero
@@ -49,7 +49,6 @@ NOTA_DO_CUSTO = {
     "email": "A função entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
     "autoriza": "Sem recurso achado pelo nome. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
     "paineis": "O banco db-dashboards entra no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
-    "coilab": "O banco coilab-db e as funções entram no custo da conta. Fica separado quando os recursos tiverem a etiqueta Aplicacao.",
 }
 # Onde ver mais sobre cada aplicação: (nome, caminho, nota).
 LINKS = {
@@ -69,11 +68,6 @@ LINKS = {
         ("Resultados", "/resultados?app=paineis", "cargas dos painéis"),
         ("Custos", "/custos?app=paineis", "aba Painéis Analíticos"),
     ),
-    "coilab": (
-        ("Por aplicação", "/por-aplicacao?app=coilab", "aba CoiLab Web"),
-        ("Resultados", "/resultados?app=coilab", "projetos e tarefas"),
-        ("Custos", "/custos?app=coilab", "aba CoiLab Web"),
-    ),
     "email": (
         ("Por aplicação", "/por-aplicacao?app=email", "aba Email NUDECON"),
         ("Resultados", "/resultados?app=email", "envios"),
@@ -90,7 +84,7 @@ def _links(chave: str) -> tuple[tuple[str, str, str], ...]:
 
 
 def _chave(app: str | None) -> str:
-    return app if app in ORDEM else "maria"
+    return app if app in ORDEM and app not in EM_BREVE else "maria"
 
 
 def _ler_extra(chave: str, agora: datetime) -> tuple[Leitura[list[Alarme]], Leitura[GastoDeIA] | None]:
@@ -109,7 +103,9 @@ def _botoes(chave: str, lista: list[Cartao]) -> html.Nav:
         [
             dcc.Link([icone("grade"), "Todas"], href="/visao-geral", className="geral-botao"),
             *(
-                dcc.Link(
+                html.Span([icone(ICONES[k]), NOMES[k], html.Small("em breve")], className="geral-botao desativado", title="Em breve")
+                if k in EM_BREVE
+                else dcc.Link(
                     [icone(ICONES[k]), NOMES[k], html.Span(className=f"geral-ponto geral-{estado[k]}")],
                     href=f"/gestao/{k}",
                     className="geral-botao" + (" atual" if k == chave else ""),
@@ -142,25 +138,11 @@ def _funcao_do_email(dados: Leituras) -> RecursoDaAplicacao | None:
     return next((r for r in aplicacoes.recursos_de(dados, "email") or [] if r.nome == "maria-email-nudecon"), None)
 
 
-def _funcoes_do_coilab(dados: Leituras) -> tuple[RecursoDaAplicacao | None, RecursoDaAplicacao | None]:
-    recursos = aplicacoes.recursos_de(dados, "coilab") or []
-    achar = lambda nome: next((r for r in recursos if r.nome == nome), None)  # noqa: E731
-    return achar("coilab-api-prod-api"), achar("coilab-pre-authentication")
-
-
 def _resumo(dados: Leituras, c: Cartao) -> list[Any]:
     """O que a aplicação faz e como está, como no canvas."""
     if c.chave == "email" and (funcao := _funcao_do_email(dados)) is not None:
         erros = "sem nenhum erro" if not funcao.erros else f"com {numero(funcao.erros)} erros"
         return [O_QUE_FAZ["email"], f" A função rodou {numero(funcao.chamadas)} vezes na última semana {erros}; entrega e devolução ainda não são lidas."]
-    if c.chave == "coilab":
-        api, login = _funcoes_do_coilab(dados)
-        if api is not None and login is not None:
-            api_txt = "A API responde sem erro" if not api.erros else f"A API teve {numero(api.erros)} erros"
-            if login.erros:
-                falhas = f"o login falhou {numero(login.erros)} vezes em {numero(login.chamadas)} na última semana"
-                return [O_QUE_FAZ["coilab"], f" {api_txt}, mas {falhas}; é a mesma função de login que o Visor usa."]
-            return [O_QUE_FAZ["coilab"], f" {api_txt} e o login não falhou na última semana."]
     if c.chave == "autoriza":
         return [
             O_QUE_FAZ["autoriza"],
@@ -193,16 +175,6 @@ def _numeros(dados: Leituras, c: Cartao) -> html.Section:
             _numero("ERROS", numero(funcao.erros), f"em {fontes.DIAS_DAS_APLICACOES} dias", "ruim" if funcao.erros else "bom"),
             _numero("ENTREGUES", "[n]", "a ler quando conectar o SES"),
             _numero("DEVOLVIDOS", "[n]", "a ler quando conectar o SES"),
-        ]
-    elif c.chave == "coilab" and None not in (funcoes := _funcoes_do_coilab(dados)):
-        api, login = funcoes
-        assert api is not None and login is not None
-        dias = f"em {fontes.DIAS_DAS_APLICACOES} dias"
-        caixas = [
-            _numero("CHAMADAS À API", numero(api.chamadas), dias),
-            _numero("ERROS DA API", numero(api.erros), dias, "ruim" if api.erros else "bom"),
-            _numero("LOGINS COM ERRO", f"{numero(login.erros)} de {numero(login.chamadas)}", dias, "ruim" if login.erros else "bom"),
-            _numero("PROJETOS ATIVOS", "[n]", "a ler quando conectar"),
         ]
     elif c.chave in NUMEROS_A_LER:
         caixas = [_numero(rotulo, "[n]", "a ler quando conectar") for rotulo in NUMEROS_A_LER[c.chave]]
@@ -271,13 +243,6 @@ def _alertas(dados: Leituras, c: Cartao, alarmes: Leitura[list[Alarme]]) -> html
     ]
     if c.chave == "email":
         linhas += _alerta_dos_logs(dados)
-    if c.chave == "coilab":
-        # O login do CoiLab vira o alerta do canvas, em atenção, com o período.
-        _, login = _funcoes_do_coilab(dados)
-        linhas = [linha for linha in linhas if not linha[2].startswith("Login")]
-        if login is not None and login.erros:
-            quando = f"últimos {fontes.DIAS_DAS_APLICACOES} dias (até {dados.agora:%d/%m})"
-            linhas.insert(0, ("ATENÇÃO", "Ativo", f"Login do CoiLab falhou {numero(login.erros)} vezes em {numero(login.chamadas)}", quando, "atencao"))
     if alarmes.estado is Estado.OK and alarmes.valor:
         # Os alarmes de infra/alertas são todos da Maria.
         disparados = [a for a in alarmes.valor if a.estado is EstadoDoAlarme.DISPARADO] if c.chave == "maria" else []
