@@ -381,6 +381,10 @@ NOTIFICACOES = Tela(
     ),
     perguntas=(
         Pergunta(
+            "Onde vejo a explicação da tela que estou?",
+            "No alto da tela, à direita, no botão ?: ele mostra para que a tela serve, como usar e o que tem em cada quadro, e o link para o Guia do Visor.",
+        ),
+        Pergunta(
             "Onde vejo com que conta entrei?",
             "No alto da tela, à direita, no círculo com a foto da sua conta Google: o clique mostra o seu nome, o seu email e o botão Sair.",
         ),

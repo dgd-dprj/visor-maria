@@ -105,6 +105,22 @@ NOVIDADES: tuple[Novidade, ...] = (
         "A tela Todas as aplicações com o Email NUDECON apagado e o selo Em breve.",
     ),
     _n(
+        "ajuda-desta-tela",
+        _d(14, DEZ),
+        "botao",
+        "Ajuda desta tela: um tour pelo botão ?",
+        "No alto de toda tela, o botão ? faz um tour pela tela aberta: cada quadro fica em destaque, um por vez, com uma explicação curta ao lado.",
+        "No alto da tela, à direita, ao lado do sino.",
+        (
+            "Clique no ? no alto da tela.",
+            "Leia o balão e clique em Próximo para ir ao quadro seguinte (ou use as setas do teclado).",
+            "Voltar mostra o quadro anterior; o X ou a tecla Esc saem do tour.",
+            "No último passo, abra o Guia do Visor para o passo a passo completo.",
+        ),
+        "/",
+        "O tour aberto na tela Todas as aplicações, com o quadro Conectadas ao Visor em destaque e o balão ao lado.",
+    ),
+    _n(
         "menu-mais-curto-e-perfil",
         _d(14, DEZ),
         "mudanca",

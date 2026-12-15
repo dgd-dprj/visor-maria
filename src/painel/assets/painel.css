@@ -3635,3 +3635,25 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 /* 15/12: a aba de uma aplicação em breve (aplicacoes.EM_BREVE): apagada e sem clique. */
 .porapp-aba.desativado { opacity: 0.45; filter: grayscale(1); cursor: default; pointer-events: none; }
 .porapp-aba.desativado small, .geral-botao.desativado small { font-size: 0.65rem; margin-left: 4px; }
+/* A ajuda desta tela: desde 15/12, um tour guiado (navegador.TOUR). A tela escurece em volta do quadro em destaque,
+   e o balão fica ao lado; no celular, embaixo, na largura toda. Cores da paleta do Visor. */
+.topo-ajuda-icone { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 50%; font-size: 13px; font-weight: 800; line-height: 1; box-sizing: border-box; }
+button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit; }
+.tour-fundo { position: fixed; inset: 0; z-index: 1000; background: transparent; }
+.tour-fundo-escuro { background: rgba(10, 32, 22, 0.62); }
+.tour-foco { position: fixed; z-index: 1001; border-radius: 14px; box-shadow: 0 0 0 4px #ccc692, 0 0 0 9999px rgba(10, 32, 22, 0.62); pointer-events: none; transition: left 0.25s, top 0.25s, width 0.25s, height 0.25s; }
+.tour-balao { position: fixed; z-index: 1002; width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; background: #ffffff; border-radius: 14px; padding: 14px 16px 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); color: #1d2a24; }
+.tour-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.tour-contador { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9b8748; }
+.tour-sair { background: none; border: 0; font-size: 22px; line-height: 1; color: #55605a; cursor: pointer; padding: 0 2px; }
+.tour-titulo { margin: 0 0 6px; font-size: 18px; color: #114e2f; }
+.tour-texto { margin: 0 0 6px; font-size: 0.92rem; line-height: 1.45; }
+.tour-detalhe { margin: 0 0 6px; font-size: 0.84rem; line-height: 1.45; color: #55605a; }
+.tour-itens { margin: 4px 0 8px; padding-left: 18px; font-size: 0.88rem; line-height: 1.5; }
+.tour-guia { display: inline-block; margin: 2px 0 6px; color: #114e2f; font-size: 0.86rem; font-weight: 700; }
+.tour-pe { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e6e9e2; }
+.tour-voltar, .tour-proximo { border-radius: 999px; padding: 7px 16px; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.tour-voltar { background: #ffffff; border: 1px solid #ccc; color: #114e2f; }
+.tour-voltar:disabled { opacity: 0.4; cursor: default; }
+.tour-proximo { background: #114e2f; border: 1px solid #114e2f; color: #ffffff; }
+@media (max-width: 599px) { .tour-balao { width: auto; right: 12px; max-height: 55vh; } }
