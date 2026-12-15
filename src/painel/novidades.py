@@ -88,6 +88,23 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "pagina-digitada",
+        _d(15, DEZ),
+        "mudanca",
+        "Todas as novidades: digite a página",
+        "Embaixo da tabela de Todas as novidades, o menu de linhas por página saiu. No lugar, Página [n] de N: "
+        "digite o número da página e tecle Enter. O de N mostra até onde a lista vai.",
+        "Em Todas as novidades, embaixo da tabela, à direita.",
+        (
+            "Abra o sino e clique em Ver todas.",
+            "Embaixo da tabela, clique no número da página e digite outro.",
+            "Tecle Enter (ou clique fora do campo) para ir até ela.",
+            "Um número maior que o limite leva à última página; as setas continuam indo e voltando.",
+        ),
+        "/notificacoes/todas",
+        "A tabela de Todas as novidades com o campo da página embaixo, à direita.",
+    ),
+    _n(
         "aplicacoes-em-breve",
         _d(15, DEZ),
         "mudanca",
