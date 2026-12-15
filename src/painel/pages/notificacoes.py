@@ -39,7 +39,7 @@ from painel import notificacoes
 from painel.componentes.blocos import aria, icone
 from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
-from painel.novidades import MESES, NOVIDADES, Novidade
+from painel.novidades import MESES, NOVIDADES, TIPOS, Novidade
 
 dash.register_page(
     __name__,
@@ -506,9 +506,14 @@ CLIQUE_DA_TABELA = "nvt-clique"
 BUSCA = "nvt-busca"
 ID_DO_MES, ID_DO_TIPO = "nvt-mes", "nvt-tipo"
 SITUACOES = (("", "Todas"), ("naolidas", "Não lidas"), ("lidas", "Lidas"), ("salvas", "Salvas"))
+# Ícones do Lucide (lucide.dev), desenhados em painel.css como os demais.
+ICONE_DA_SITUACAO = {"": "caixa", "naolidas": "envelope", "lidas": "envelope-aberto", "salvas": "marcador"}
 TIPOS_DO_FILTRO = (("", "Todos os tipos"), ("tela", "Telas novas"), ("botao", "Botões novos"), ("mudanca", "Mudanças"))
-ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc"}  # o primeiro clique numa coluna
-ORDENS = ("data-desc", "data-asc", "titulo-asc", "titulo-desc")
+ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc", "tipo": "tipo-asc", "aplicacao": "aplicacao-asc"}  # o primeiro clique numa coluna
+ORDENS = ("data-desc", "data-asc", "titulo-asc", "titulo-desc", "tipo-asc", "tipo-desc", "aplicacao-asc", "aplicacao-desc")
+POR_PAGINA = (10, 20, 50)
+# Trocar o filtro, a situação ou a ordem volta para a primeira página; trocar de página ou de tamanho, não.
+MUDAM_A_PAGINA = ("situacao", "tipo", "mes", "ordem", "limpar")
 COLUNAS = 5
 # Cada aplicação com a sua cor, diferente da cor do tipo (verde): Maria em dourado, Visor em branco, todas em cinza.
 CHIP_DA_APLICACAO = {"Maria": "alr-chip-ouro", "Visor": "nvt-app-visor", "Todas as aplicações": "alr-chip-cinza"}
@@ -519,17 +524,21 @@ class Filtro(NamedTuple):
     tipo: str = ""  # vazio: todos
     mes: str = ""  # vazio: todos os meses (a tabela completa); senão "AAAA-MM"
     ordem: str = "data-desc"
+    pagina: int = 1  # a página da tabela, a partir de 1
+    por_pagina: int = 10  # as linhas por página (POR_PAGINA)
 
 
 def de_filtro(guardado: Any) -> Filtro:
     if not isinstance(guardado, dict):
         return Filtro()
-    situacao, tipo, mes, ordem = (guardado.get(k) for k in ("situacao", "tipo", "mes", "ordem"))
+    situacao, tipo, mes, ordem, pagina, por_pagina = (guardado.get(k) for k in ("situacao", "tipo", "mes", "ordem", "pagina", "por_pagina"))
     return Filtro(
         situacao if situacao in dict(SITUACOES) else "",
         tipo if tipo in dict(TIPOS_DO_FILTRO) else "",
         mes if isinstance(mes, str) and _MES.match(mes) else "",
         ordem if ordem in ORDENS else "data-desc",
+        pagina if isinstance(pagina, int) and pagina >= 1 else 1,
+        por_pagina if por_pagina in POR_PAGINA else POR_PAGINA[0],
     )
 
 
@@ -547,7 +556,13 @@ def proximo_filtro(guardado: Any, gatilho: Any) -> dict[str, Any]:
             campo, sentido = f.ordem.split("-")
             f = f._replace(ordem=f"{v}-{'asc' if sentido == 'desc' else 'desc'}" if campo == v else ORDEM_PADRAO[v])
         elif o == "limpar":
-            f = Filtro(ordem=f.ordem)
+            f = Filtro(ordem=f.ordem, por_pagina=f.por_pagina)
+        elif o == "pagina" and v.isdigit():
+            f = f._replace(pagina=max(1, int(v)))
+        elif o == "porpagina" and v.isdigit() and int(v) in POR_PAGINA:
+            f = f._replace(por_pagina=int(v), pagina=1)
+        if o in MUDAM_A_PAGINA:
+            f = f._replace(pagina=1)
     return f._asdict()
 
 
@@ -571,6 +586,10 @@ def linhas_da_tabela(f: Filtro, marcas: Marcas, busca: str = "", todas: tuple[No
     # A lista já vem da mais nova para a mais antiga: a ordenação estável mantém a ordem dentro do mesmo dia.
     if campo == "titulo":
         linhas.sort(key=lambda n: _sem_acento(n.titulo), reverse=sentido == "desc")
+    elif campo == "tipo":
+        linhas.sort(key=lambda n: _sem_acento(TIPOS[n.tipo]), reverse=sentido == "desc")
+    elif campo == "aplicacao":
+        linhas.sort(key=lambda n: _sem_acento(n.nome_da_aplicacao), reverse=sentido == "desc")
     else:
         linhas.sort(key=lambda n: n.quando, reverse=sentido == "desc")
     return linhas
@@ -635,7 +654,7 @@ def seletor_da_situacao(f: Filtro, por_situacao: dict[str, int]) -> html.Div:
                 CLIQUE_DA_TABELA,
                 "situacao",
                 v,
-                [html.Span(nome), html.Span(str(por_situacao[v]), className="nvt-n")],
+                [icone(ICONE_DA_SITUACAO[v]), html.Span(nome), html.Span(str(por_situacao[v]), className="nvt-n")],
                 "nvt-segmento" + (" ativo" if v == f.situacao else ""),
                 **aria(pressed="true" if v == f.situacao else "false"),
             )
@@ -711,8 +730,8 @@ def cabeca(f: Filtro) -> html.Thead:
         html.Tr(
             [
                 html.Th(_ordenar("Novidade", "titulo", f), scope="col", **aria(sort=_ordem_aria("titulo", f))),
-                html.Th("Tipo", scope="col"),
-                html.Th("Aplicação", scope="col"),
+                html.Th(_ordenar("Tipo", "tipo", f), scope="col", **aria(sort=_ordem_aria("tipo", f))),
+                html.Th(_ordenar("Aplicação", "aplicacao", f), scope="col", **aria(sort=_ordem_aria("aplicacao", f))),
                 html.Th(_ordenar("Data", "data", f), scope="col", **aria(sort=_ordem_aria("data", f))),
                 html.Th(html.Span("Ações", className="visualmente-oculto"), scope="col"),
             ]
@@ -729,10 +748,24 @@ def _acoes(n: Novidade, marcas: Marcas) -> html.Details:
             html.Summary("⋯", className="nvt-acoes-botao", title="Ações", **aria(label=f"Ações: {n.titulo}")),
             html.Div(
                 [
-                    dcc.Link("Abrir", href=_link_da_novidade(n), className="nvt-acao"),
-                    _botao(NOTA, "naolida" if lida else "lida", n.chave, "Marcar como não lida" if lida else "Marcar como lida", "nvt-acao", k="tabela"),
-                    _botao(NOTA, "salvar", n.chave, "Tirar dos salvos" if salva else "Salvar para ler depois", "nvt-acao", k="tabela"),
-                    dcc.Link(ir, href=n.tela, className="nvt-acao") if ir else None,
+                    dcc.Link([icone("ler"), "Abrir"], href=_link_da_novidade(n), className="nvt-acao"),
+                    _botao(
+                        NOTA,
+                        "naolida" if lida else "lida",
+                        n.chave,
+                        [icone("envelope" if lida else "envelope-aberto"), "Marcar como não lida" if lida else "Marcar como lida"],
+                        "nvt-acao",
+                        k="tabela",
+                    ),
+                    _botao(
+                        NOTA,
+                        "salvar",
+                        n.chave,
+                        [icone("marcador-x" if salva else "marcador"), "Tirar dos salvos" if salva else "Salvar para ler depois"],
+                        "nvt-acao",
+                        k="tabela",
+                    ),
+                    dcc.Link([icone("grade"), ir], href=n.tela, className="nvt-acao") if ir else None,
                 ],
                 className="nvt-acoes-painel",
             ),
@@ -775,8 +808,84 @@ def _linha(n: Novidade, marcas: Marcas, agora: date | None = None) -> html.Tr:
     )
 
 
+def _pagina_da_tabela(f: Filtro, marcas: Marcas, busca: str = "") -> tuple[list[Novidade], int, int]:
+    """As linhas da página escolhida, a página e o total de páginas (a página é limitada ao que existe, p. ex. depois da busca)."""
+    linhas = linhas_da_tabela(f, marcas, busca)
+    paginas = max(1, -(-len(linhas) // f.por_pagina))
+    atual = min(max(1, f.pagina), paginas)
+    inicio = (atual - 1) * f.por_pagina
+    return linhas[inicio : inicio + f.por_pagina], atual, paginas
+
+
+def _botao_de_pagina(alvo: int, nome: str, icone_da_seta: str, desligado: bool) -> html.Button:
+    return _botao(
+        CLIQUE_DA_TABELA,
+        "pagina",
+        str(alvo),
+        [icone(icone_da_seta)],
+        "nvt-pagina-botao",
+        disabled=desligado,
+        title=nome,
+        **aria(label=nome),
+    )
+
+
+def rodape_da_tabela(f: Filtro, marcas: Marcas, busca: str = "") -> html.Div:
+    """Embaixo da tabela, à direita: as linhas por página, a página atual e as setas para ir e voltar (como nas listas do sistema)."""
+    _, atual, paginas = _pagina_da_tabela(f, marcas, busca)
+    tamanho = html.Details(
+        [
+            html.Summary(
+                [html.Span(str(f.por_pagina)), icone("abaixo")],
+                className="intervalo-botao regua-botao nvt-pagina-tamanho",
+                title="Linhas por página",
+                **aria(label=f"Linhas por página: {f.por_pagina}"),
+            ),
+            html.Div(
+                html.Div(
+                    [
+                        _botao(
+                            CLIQUE_DA_TABELA,
+                            "porpagina",
+                            str(n),
+                            str(n),
+                            "regua-atalho nvt-tipo-opcao" + (" ativo" if n == f.por_pagina else ""),
+                            **aria(pressed="true" if n == f.por_pagina else "false"),
+                        )
+                        for n in POR_PAGINA
+                    ],
+                    className="regua-atalhos",
+                ),
+                className="intervalo-painel regua-painel nvt-pagina-painel",
+                role="dialog",
+                **aria(label="Linhas por página"),
+            ),
+        ],
+        className="regua-caixa nov-filtro-caixa nvt-pagina-caixa",
+    )
+    return html.Div(
+        [
+            html.Span("Linhas por página", className="nvt-pagina-rotulo"),
+            tamanho,
+            html.Span(f"Página {atual} de {paginas}", className="nvt-pagina-texto"),
+            html.Div(
+                [
+                    _botao_de_pagina(1, "Primeira página", "setas-esquerda", atual == 1),
+                    _botao_de_pagina(atual - 1, "Página anterior", "seta-esquerda", atual == 1),
+                    _botao_de_pagina(atual + 1, "Próxima página", "seta-direita", atual == paginas),
+                    _botao_de_pagina(paginas, "Última página", "setas-direita", atual == paginas),
+                ],
+                className="nvt-pagina-botoes",
+            ),
+        ],
+        id="nvt-paginacao",
+        className="nvt-paginacao",
+    )
+
+
 def montar_tabela(f: Filtro, marcas: Marcas, busca: str = "", agora: date | None = None) -> list[Any]:
     linhas = linhas_da_tabela(f, marcas, busca)
+    fatia = _pagina_da_tabela(f, marcas, busca)[0]
     total = len(NOVIDADES)
     conta = f"{total} novidades" if len(linhas) == total else f"{len(linhas)} de {total} novidades"
     # No topo da tabela: quantas aparecem e, à direita, marcar todas como lidas.
@@ -797,7 +906,7 @@ def montar_tabela(f: Filtro, marcas: Marcas, busca: str = "", agora: date | None
         ),
         className="nvt-vazio",
     )
-    return [topo, html.Table([cabeca(f), html.Tbody([_linha(n, marcas, agora) for n in linhas] or [vazia])], className="nvt-tabela")]
+    return [topo, html.Table([cabeca(f), html.Tbody([_linha(n, marcas, agora) for n in fatia] or [vazia])], className="nvt-tabela")]
 
 
 def layout_todas(**_: str) -> html.Div:
@@ -845,6 +954,7 @@ def layout_todas(**_: str) -> html.Div:
             ),
             # A tabela com a largura toda (14/12).
             html.Section(montar_tabela(f, marcas), id="nvt-tabela", className="nvt-tabela-quadro"),
+            rodape_da_tabela(f, marcas),
         ],
         className="tela tela-larga nov-tela nvt-tela",
     )
@@ -866,6 +976,7 @@ dash.register_page(
     Output(f"{ID_DO_MES}-miolo", "children"),
     Output(f"{ID_DO_TIPO}-rotulo", "children"),
     Output(f"{ID_DO_TIPO}-miolo", "children"),
+    Output("nvt-paginacao", "children"),
     Input("nvt-filtro", "data"),
     Input("notif-marcou", "data"),
     Input(BUSCA, "value"),
@@ -883,6 +994,7 @@ def atualizar_tabela(guardado: Any, _marcou: Any, busca: Any = "") -> tuple[Any,
         opcoes_do_mes(f),
         rotulo_do_tipo(f),
         opcoes_do_tipo(f, por_tipo),
+        rodape_da_tabela(f, marcas, texto),
     )
 
 
