@@ -3761,7 +3761,7 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 /* Cabeçalho padrão das telas (18/12): ← Voltar, trilha, ícone ao lado do título, título, descrição. */
 .tela-topo { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
 .tela-topo .tela-sobretitulo { margin: 0; }
-.tela-topo .tela-cabecalho { margin: 0; }
+.tela-topo .tela-cabecalho { display: grid; row-gap: 14px; margin: 0; }
 .tela-voltar { margin-bottom: 2px; }
 .tela-nome-com-icone { display: flex; align-items: center; gap: 12px; }
 .tela-nome-icone { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: #e7eee9; color: #114e2f; }
