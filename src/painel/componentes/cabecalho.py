@@ -245,3 +245,42 @@ def cabecalho(nome: Any, pergunta: Any, acoes: list[Any] | None = None, filtro: 
         ],
         className="tela-cabecalho" + (" com-filtro" if filtro is not None else ""),
     )
+
+
+def cabecalho_da_tela(
+    titulo: Any,
+    descricao: Any,
+    *,
+    trilha: str,
+    voltar: tuple[str, str] | None = None,
+    icone_do_titulo: str | None = None,
+    filtro: Any = None,
+    rotulo_do_filtro: str = "PERÍODO",
+    acoes: list[Any] | None = None,
+    classe: str = "",
+) -> html.Div:
+    """O cabeçalho padrão de todas as telas (18/12), de cima para baixo: o "← Voltar" para a tela-mãe, a trilha
+    pequena, o ícone ao lado do título, o título, a descrição e, à direita, o filtro com o rótulo. `voltar` é
+    (nome da tela, endereço); `classe` entra no <header> para a tela ainda poder ajustar o próprio espaçamento."""
+    cabeca = cabecalho(titulo, descricao, acoes=acoes, filtro=None if filtro is None else _com_rotulo(filtro, rotulo_do_filtro))
+    if icone_do_titulo is not None:
+        h1 = cabeca.children[0]
+        h1.children = [html.Span(icone(icone_do_titulo), className="tela-nome-icone"), html.Span(h1.children)]
+        h1.className = "tela-nome tela-nome-com-icone"
+    if classe:
+        cabeca.className = f"{cabeca.className} {classe}"
+    return html.Div(
+        [
+            dcc.Link([icone("voltar"), voltar[0]], href=voltar[1], className="hpub-voltar tela-voltar") if voltar else None,
+            html.P(trilha, className="tela-sobretitulo"),
+            cabeca,
+        ],
+        className="tela-topo",
+    )
+
+
+def _com_rotulo(filtro: Any, rotulo: str) -> Any:
+    """O `cabecalho` já põe "PERÍODO" em cima do filtro; para outro rótulo, o filtro vem com o dele."""
+    if rotulo == "PERÍODO":
+        return filtro
+    return html.Div([html.Span(rotulo, className="tela-filtro-rotulo-proprio"), filtro])
