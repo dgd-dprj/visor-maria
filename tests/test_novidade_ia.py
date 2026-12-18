@@ -177,3 +177,64 @@ def test_a_tela_de_revisao_mostra_estado_checagens_origem_e_historico(rascunho_g
     for esperado in ("Rascunho", "CHECAGENS", "ORIGEM", "#9001", "global.anthropic.claude-sonnet-5-5", "sa-east-1", "HISTÓRICO", "Marcar como revisado"):
         assert esperado in texto, esperado
     assert "Rascunho não encontrado" in _textos(tela_de_revisao.layout("nao-existe"))
+
+
+# ── A fila Novidades para revisar ─────────────────────────────────────────────────────────────────────────────
+
+
+def _fila() -> Any:
+    import dash
+
+    return next(p for p in dash.page_registry.values() if p["path"] == "/novidades-para-revisar")["layout"].__globals__
+
+
+def test_a_fila_conta_e_lista_por_status(rascunho_gravado: str) -> None:
+    antes = revisao.contagens()
+    assert antes["rascunho"] >= 1 and antes["publicado"] >= 37 and revisao.pendentes() == antes["rascunho"]
+    linha = next(x for x in revisao.fila("rascunho") if x.chave == rascunho_gravado)
+    assert linha.pr_numero == 9001 and linha.verificacoes == (True, True, True, False) and linha.aplicacao == "Visor"
+    assert [x.chave for x in revisao.fila("rascunho", busca="9001")] == [rascunho_gravado]
+    assert revisao.fila("rascunho", aplicacao="Maria") == [] and revisao.fila("qualquer") == []
+    assert revisao.fila("rascunho", mes="2001-01") == []
+
+
+def test_a_fila_acompanha_o_ciclo_e_a_rejeitada_volta(rascunho_gravado: str) -> None:
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    assert next(x for x in revisao.fila("revisado") if x.chave == rascunho_gravado).verificacoes[3]
+    revisao.rejeitar(rascunho_gravado, "p")
+    assert rascunho_gravado in {x.chave for x in revisao.fila("rejeitado")}
+    revisao.reabrir(rascunho_gravado, "p")
+    linha = next(x for x in revisao.fila("rascunho") if x.chave == rascunho_gravado)
+    assert not linha.verificacoes[3]
+    assert [e.evento for e in revisao.eventos(rascunho_gravado)] == ["gerado", "revisado", "rejeitado", "reaberto"]
+    with pytest.raises(revisao.Recusado):
+        revisao.reabrir(rascunho_gravado, "p")  # só a rejeitada volta
+
+
+def test_a_pagina_da_fila_mostra_abas_lista_e_acoes(rascunho_gravado: str) -> None:
+    tela = _fila()
+    texto = _textos(tela["layout"]())
+    for esperado in ("Novidades para revisar", "VISOR · NOVIDADES DO VISOR · REVISÃO", "fila-busca", "Prints com dados fictícios"):
+        assert esperado in texto, esperado
+    lista = _textos(tela["montar_lista"](revisao.fila("rascunho"), "rascunho"))
+    for esperado in ("#9001", "Abrir revisão", "Publicar (só se revisado)", "Rejeitar", "Abrir o PR", "GERADA EM"):
+        assert esperado in lista, esperado
+    assert "PUBLICADA EM" in _textos(tela["montar_lista"](revisao.fila("publicado"), "publicado"))
+    assert "Nenhuma novidade em rejeitado" in _textos(tela["montar_lista"]([], "rejeitado"))
+    abas = _textos(tela["_abas"]("revisado", revisao.contagens()))
+    assert all(nome in abas for nome in ("Rascunho", "Revisado", "Rejeitado", "Publicado"))
+
+
+def test_a_acao_rapida_publica_so_o_revisado_e_grava_o_evento(rascunho_gravado: str) -> None:
+    tela = _fila()
+    ve = tela["quem_ve"]()
+    assert "Não deu" in tela["_agir"]("publicar", rascunho_gravado, ve)  # rascunho ainda não publica
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    assert tela["_agir"]("publicar", rascunho_gravado, ve) == "Publicada."
+    assert [e.evento for e in revisao.eventos(rascunho_gravado)][-1] == "publicado"
+    assert tela["_agir"]("apagar", rascunho_gravado, ve) == ""
+
+
+def test_o_contador_do_menu_mostra_os_rascunhos(rascunho_gravado: str) -> None:
+    tela = _fila()
+    assert tela["contar_no_menu"](0, "/") == str(revisao.pendentes())

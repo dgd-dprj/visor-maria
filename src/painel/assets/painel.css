@@ -3937,3 +3937,30 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 .anu-slider:has(.anu-controle:active) .anu-botao-arrastar { transform: translate(-50%, -50%) scale(.95); }
 .anu-controle:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) { .anu-botao-arrastar { transition: none; } }
+
+/* ── A fila Novidades para revisar (issue #118) ─────────────────────────────────────────────────────────────────── */
+.fil-barra { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 4px 0 12px; }
+.fil-abas { display: flex; flex-wrap: wrap; gap: 8px; }
+.fil-aba { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px 0 16px; border-radius: 999px; border: 1px solid #c9d3cc; background: #fff; color: #1d2a24; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fil-aba.ativa { background: #114e2f; border-color: #114e2f; color: #fff; }
+.fil-aba-n { min-width: 26px; padding: 2px 8px; border-radius: 999px; background: #e7eee9; color: #114e2f; font-size: 12px; font-weight: 700; text-align: center; }
+.fil-aba.ativa .fil-aba-n { background: #ccc692; }
+.fil-busca { flex: 1 1 260px; min-width: 220px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #c9d3cc; background: #fff; font-size: 13px; }
+.fil-filtro { min-width: 170px; font-size: 13px; }
+.fil-aviso { min-height: 20px; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #114e2f; }
+.fil-quadro { overflow: visible; }
+.fil-tabela td { vertical-align: top; }
+.fil-chave { margin-top: 2px; font-size: 11px; color: #7a847d; overflow-wrap: anywhere; }
+.fil-pr { color: #114e2f; font-weight: 700; text-decoration: none; }
+.fil-verificacoes { display: flex; gap: 6px; }
+.fil-ver { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.4px solid #b9c2bb; color: #6f7a73; font-size: 11px; font-weight: 700; }
+.fil-ver.ok { background: #114e2f; border-color: #114e2f; color: #fff; }
+.fil-acoes { display: flex; gap: 6px; align-items: center; }
+.fil-abrir { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid #c9d3cc; background: #fff; color: #114e2f; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.nvt-acao.fil-perigo { color: #b3261e; }
+.nvt-acao:disabled { color: #9aa59d; cursor: not-allowed; }
+.fil-vazio { padding: 28px; text-align: center; }
+.fil-legenda { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 12px; color: #55605a; }
+.fil-legenda li { display: flex; align-items: center; gap: 8px; }
+.menu-contador { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #c98a12; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
+.menu-contador:empty { display: none; }

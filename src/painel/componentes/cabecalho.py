@@ -258,6 +258,7 @@ VOLTAR_DAS_TELAS: dict[str, tuple[str, str]] = {
     "Conversas": _RAIZ,
     "Análise do tom": ("Conversas", "/conversas"),
     "Todas as novidades": ("Novidades do Visor", "/notificacoes"),
+    "Novidades para revisar": ("Novidades do Visor", "/notificacoes"),
 }
 _PADRAO: Any = object()
 
