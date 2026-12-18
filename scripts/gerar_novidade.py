@@ -1,6 +1,7 @@
 """Gera o rascunho da novidade de um PR de feature (issue #118), de ponta a ponta, na máquina de quem roda.
 
     VISOR_BANCO_URL=... uv run python scripts/gerar_novidade.py --pr 116 --telas /notificacoes
+    VISOR_BUCKET_IMAGENS=... uv run python scripts/gerar_novidade.py --pr 116 --destino pacote   (a CI: telas pelo diff)
 
 1. Lê o PR no GitHub (`gh`): título, descrição, commit do merge. O "antes" é o commit-base (pai do merge); o "depois", o merge.
    `--antes REF` e `--depois REF` trocam; `--sem-antes` é para tela nova.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -80,16 +82,37 @@ def tirar_print(url: str, destino: Path) -> bytes:
     return destino.read_bytes()
 
 
+def telas_do_pr(base: str, depois: str) -> tuple[tuple[str, ...], bool]:
+    """Os endereços das telas que o PR mexeu (`path="/x"` em src/painel/pages/*.py) e se todas são novas (sem print do antes)."""
+    achadas: list[str] = []
+    novas = True
+    for linha in sh("git", "diff", "--name-status", base, depois, "--", "src/painel/pages").splitlines():
+        status, _, arquivo = linha.partition("\t")
+        if not arquivo.endswith(".py") or status.startswith("D"):
+            continue
+        codigo = sh("git", "show", f"{depois}:{arquivo}")
+        enderecos = re.findall(r'register_page\([^)]*?path="(/[^"*]*)"', codigo, re.S)
+        if enderecos:
+            achadas.extend(e for e in enderecos if e not in achadas)
+            novas = novas and status.startswith("A")
+    return tuple(achadas), bool(achadas) and novas
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pr", type=int, required=True)
-    ap.add_argument("--telas", required=True, help="endereços das telas (separados por vírgula); o primeiro leva os prints")
+    ap.add_argument("--telas", help="endereços das telas (separados por vírgula); o primeiro leva os prints. Sem ele, saem do que o PR mexeu em pages/")
+    ap.add_argument(
+        "--destino",
+        choices=("banco", "pacote"),
+        default="banco",
+        help="banco: grava direto (precisa de VISOR_BANCO_URL); pacote: guarda no S3 de VISOR_BUCKET_IMAGENS, que o Visor importa (é o que a CI faz)",
+    )
     ap.add_argument("--antes", help="commit do antes (padrão: o pai do merge)")
     ap.add_argument("--depois", help="commit do depois (padrão: o merge)")
     ap.add_argument("--sem-antes", action="store_true", help="tela nova: só o print do depois")
     ap.add_argument("--forcar", action="store_true", help="gera mesmo se o PR não for de feature")
     args = ap.parse_args()
-    telas = tuple(t.strip() for t in args.telas.split(",") if t.strip())
 
     pr = json.loads(sh("gh", "pr", "view", str(args.pr), "--json", "title,body,url,labels,headRefName,mergeCommit,state"))
     eh_feature = pr["headRefName"].startswith("feat/") or any(rotulo["name"] in ("feat", "enhancement", "feature") for rotulo in pr["labels"])
@@ -99,12 +122,24 @@ def main() -> int:
     depois = args.depois or (pr["mergeCommit"] or {}).get("oid")
     if not depois:
         raise SystemExit("o PR não foi mergeado: passe --depois")
-    antes = None if args.sem_antes else (args.antes or sh("git", "rev-parse", f"{depois}^1"))
+    base = args.antes or sh("git", "rev-parse", f"{depois}^1")
+    if args.telas:
+        telas = tuple(t.strip() for t in args.telas.split(",") if t.strip())
+        tela_nova = args.sem_antes
+    else:
+        telas, tela_nova = telas_do_pr(base, depois)
+        if not telas:
+            print(f"PR #{args.pr} não mexeu em nenhuma tela de src/painel/pages: nada a gerar.")
+            return 0
+    antes = None if tela_nova else base
 
     from painel.dados import banco
-    from painel.novidades_ia import gerador, gravar
+    from painel.novidades_ia import armazenamento, gerador, gravar, pacote
 
-    banco.endereco()  # falha cedo, antes dos prints
+    if args.destino == "banco":
+        banco.endereco()  # falha cedo, antes dos prints
+    elif not armazenamento.bucket():
+        raise SystemExit(f"--destino pacote pede {armazenamento.VARIAVEL_DO_BUCKET}")
     prints = Path(tempfile.mkdtemp(prefix="prints-"))
     pastas: list[Path] = []
     servidores: list[subprocess.Popen[bytes]] = []
@@ -127,15 +162,19 @@ def main() -> int:
         if rascunho.problemas:
             print("Rascunho BLOQUEADO, nada gravado:", *rascunho.problemas, sep="\n  - ")
             return 1
-        id_, novo = gravar.gravar(
-            rascunho,
-            pr_numero=args.pr,
-            pr_url=pr["url"],
-            commit_sha=depois,
-            antes=imagens["antes"],
-            depois=imagens["depois"] or b"",
-            entrada={"titulo_do_pr": pr["title"], "descricao_do_pr": pr["body"] or "", "trecho": trecho, "telas": list(telas)},
-        )
+        dados = {
+            "pr_numero": args.pr,
+            "pr_url": pr["url"],
+            "commit_sha": depois,
+            "antes": imagens["antes"],
+            "depois": imagens["depois"] or b"",
+            "entrada": {"titulo_do_pr": pr["title"], "descricao_do_pr": pr["body"] or "", "trecho": trecho, "telas": list(telas)},
+        }
+        if args.destino == "pacote":
+            chave = pacote.enviar(armazenamento.S3(armazenamento.bucket()), rascunho, **dados)
+            print(f"Pacote enviado: {chave}. O Visor importa na próxima vez que a fila abrir.")
+            return 0
+        id_, novo = gravar.gravar(rascunho, **dados)
         print(("Rascunho criado: " if novo else "Este PR já tinha rascunho: ") + id_)
         return 0
     finally:

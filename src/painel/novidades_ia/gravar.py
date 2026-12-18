@@ -8,15 +8,14 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-import uuid
 from pathlib import Path
 from typing import Any
 
 from painel.dados import banco
-from painel.novidades_ia import conteudo
+from painel.novidades_ia import armazenamento, conteudo
 from painel.novidades_ia.gerador import Rascunho
 
-PASTA_DAS_IMAGENS = Path(__file__).resolve().parent.parent / "assets" / "novidades" / "geradas"
+PASTA_DAS_IMAGENS = armazenamento.PASTA_LOCAL
 
 
 def fazer_chave(titulo: str) -> str:
@@ -34,9 +33,31 @@ def gravar(
     depois: bytes,
     issue_numero: int | None = None,
     entrada: dict[str, Any] | None = None,
-    pasta: Path = PASTA_DAS_IMAGENS,
+    pasta: Path | None = None,
+    guarda: armazenamento.Armazenamento | None = None,
 ) -> tuple[str, bool]:
-    """Devolve o id da novidade e se foi criada agora (False: este PR já tinha rascunho)."""
+    """Guarda as imagens (no S3 se VISOR_BUCKET_IMAGENS existir; senão, na pasta) e grava o rascunho.
+
+    Devolve o id da novidade e se foi criada agora (False: este PR já tinha rascunho)."""
+    guarda = guarda or armazenamento.do_ambiente(pasta)
+    return gravar_guardadas(
+        rascunho, pr_numero=pr_numero, pr_url=pr_url, commit_sha=commit_sha, issue_numero=issue_numero, entrada=entrada,
+        antes=guarda.guardar(antes) if antes else None, depois=guarda.guardar(depois),
+    )  # fmt: skip
+
+
+def gravar_guardadas(
+    rascunho: Rascunho,
+    *,
+    pr_numero: int,
+    pr_url: str,
+    commit_sha: str,
+    antes: armazenamento.Guardada | None,
+    depois: armazenamento.Guardada,
+    issue_numero: int | None = None,
+    entrada: dict[str, Any] | None = None,
+) -> tuple[str, bool]:
+    """O mesmo, com as imagens já guardadas (o importador dos pacotes da CI chega aqui)."""
     if rascunho.problemas:
         raise ValueError("rascunho com problemas não é gravado: " + "; ".join(rascunho.problemas))
     c = rascunho.conteudo
@@ -82,17 +103,13 @@ def gravar(
         ).fetchone()
         assert linha
         id_ = str(linha[0])
-        pasta.mkdir(parents=True, exist_ok=True)
-        imagens: list[tuple[str, int, bytes, str]] = []
+        imagens = [("depois", depois, "Como a tela ficou")]
         if antes:
-            imagens.append(("antes", 0, antes, "Como a tela era antes"))
-        imagens.append(("depois", 0, depois, "Como a tela ficou"))
-        for papel, ordem, dados, alt in imagens:
-            nome = f"{uuid.uuid4()}.png"
-            (pasta / nome).write_bytes(dados)
+            imagens.insert(0, ("antes", antes, "Como a tela era antes"))
+        for papel, onde, alt in imagens:
             conexao.execute(
-                "insert into visor.novidade_imagens (novidade_id, papel, ordem, arquivo, alt, largura, altura) values (%s, %s, %s, %s, %s, 1400, 900)",
-                (id_, papel, ordem, f"geradas/{nome}", alt),
+                "insert into visor.novidade_imagens (novidade_id, papel, ordem, arquivo, s3_chave, alt, largura, altura) values (%s, %s, 0, %s, %s, %s, 1400, 900)",
+                (id_, papel, onde.arquivo, onde.s3_chave, alt),
             )
         conexao.execute(
             "insert into visor.novidade_versoes (novidade_id, numero, origem, conteudo, modelo, versao_prompt, tokens_entrada, tokens_saida, por) values (%s, 1, 'gerada', %s::jsonb, %s, %s, %s, %s, 'sistema')",

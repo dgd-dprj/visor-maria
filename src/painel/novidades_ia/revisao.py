@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 
 from painel import novidades
 from painel.dados import banco
-from painel.novidades_ia import conteudo, esquema, gerador, gravar, varredura
+from painel.novidades_ia import armazenamento, conteudo, esquema, gerador, pacote, varredura
 
 
 class Evento(NamedTuple):
@@ -201,20 +201,19 @@ def regerar(chave: str, instrucao: str, por: str, cliente: Any = None, pasta: An
             raise Recusado("esta novidade não guardou o que o modelo recebeu: gere de novo pelo script")
         feitas = c.execute("select count(*) from visor.novidade_eventos where novidade_id = %s and evento = 'pedida_outra'", (linha[0],)).fetchone()[0]  # type: ignore[index]
         imagens = {
-            p: a
-            for p, a in c.execute(
-                "select papel, arquivo from visor.novidade_imagens where novidade_id = %s and arquivo is not null and papel in ('antes', 'depois')", (linha[0],)
+            p: (a, s)
+            for p, a, s in c.execute(
+                "select papel, arquivo, s3_chave from visor.novidade_imagens where novidade_id = %s and papel in ('antes', 'depois')", (linha[0],)
             )
         }
     if feitas >= MAXIMO_DE_OUTRAS:
         raise Recusado(f"já foram {MAXIMO_DE_OUTRAS} pedidos de outra: edite o texto à mão")
-    raiz = pasta or gravar.PASTA_DAS_IMAGENS.parent
     if "depois" not in imagens:
         raise Recusado("a novidade não tem o print do depois")
     entrada = linha[2]
     gerado = gerador.gerar(
         entrada["titulo_do_pr"], entrada["descricao_do_pr"], entrada["trecho"], tuple(entrada["telas"]),
-        (raiz / imagens["antes"]).read_bytes() if "antes" in imagens else None, (raiz / imagens["depois"]).read_bytes(),
+        armazenamento.ler_imagem(*imagens["antes"], pasta=pasta) if "antes" in imagens else None, armazenamento.ler_imagem(*imagens["depois"], pasta=pasta),
         cliente=cliente, instrucao=instrucao, anterior=texto_atual(chave) or None,
     )  # fmt: skip
     if gerado.problemas:
@@ -240,7 +239,8 @@ class Linha(NamedTuple):
 
 
 def contagens() -> dict[str, int]:
-    """Quantas há em cada status (as abas)."""
+    """Quantas há em cada status (as abas). Antes, importa os pacotes que a CI deixou no S3 (pacote.py), se houver."""
+    pacote.importar_se_preciso()
     with banco.conectar() as c:
         achadas = dict(c.execute("select status, count(*) from visor.novidades group by status").fetchall())
     return {s: int(achadas.get(s, 0)) for s in STATUS}

@@ -23,7 +23,11 @@ def eh_anuncio(n: Novidade) -> bool:
 
 
 def _imagem(i: Imagem, classe: str = "") -> html.Img:
-    return html.Img(src=dash.get_asset_url(f"novidades/{i.arquivo}"), alt=i.alt, className=classe)  # type: ignore[no-untyped-call]
+    if i.s3_chave:
+        endereco = f"/imagens-das-novidades/{i.nome_no_s3}"
+    else:
+        endereco = dash.get_asset_url(f"novidades/{i.arquivo}")  # type: ignore[no-untyped-call]
+    return html.Img(src=endereco, alt=i.alt, className=classe)
 
 
 def _do_papel(n: Novidade, papel: str) -> list[Imagem]:

@@ -188,6 +188,13 @@ export VISOR_BANCO_URL=postgresql://visor:visor@127.0.0.1:5442/visor
 uv run python scripts/gerar_novidade.py --pr 116 --telas /notificacoes
 ```
 
+**Na CI** (`.github/workflows/novidade-ia.yml`, a cada push na `main`): para cada PR de feature da subida, o mesmo script roda com
+`--destino pacote` (as telas saem do que o PR mexeu em `src/painel/pages`). O banco fica em rede privada, então a CI só fala com o S3
+(`VISOR_BUCKET_IMAGENS`): guarda as imagens com nome uuid e um JSON em `pendentes/pr-<n>.json`. O Visor importa os pendentes para o
+banco ao abrir a fila (no máximo uma vez por minuto), conferindo de novo o texto, e serve as imagens por
+`/imagens-das-novidades/<uuid>.png`, só depois do login. Sem `VISOR_BUCKET_IMAGENS`, as imagens ficam em
+`src/painel/assets/novidades/geradas/` (ignorada pelo git).
+
 ### Variáveis de ambiente
 
 | Variável | Valores | Para quê |
@@ -198,6 +205,7 @@ uv run python scripts/gerar_novidade.py --pr 116 --telas /notificacoes
 | `PAINEL_CENARIO` | `normal` (padrão), `vazio`, `falha` | O que o simulado devolve em todas as leituras. `vazio` e `falha` servem para conferir o texto próprio de cada estado. |
 | `PAINEL_DEPURACAO` | `1` | Liga o modo de depuração do Dash (só fora do Docker). |
 | `VISOR_BANCO_URL` | `postgresql://usuario:senha@maquina:5432/banco` | O banco do Visor (as novidades). Sem ela, a tela Notificações mostra um aviso. |
+| `VISOR_BUCKET_IMAGENS` | nome de um bucket S3 | Onde ficam as imagens das novidades geradas e os pacotes da CI. Sem ela, as imagens ficam numa pasta local. |
 | `VISOR_BANCO_URL_TESTE` | idem | Só nos testes: o banco que a suíte apaga e refaz a cada execução. Padrão: `postgresql://visor:visor@127.0.0.1:5442/visor_teste`. |
 | `PAINEL_CACHE` | uma pasta | Onde o cache das leituras fica em disco, dividido pelos processos do servidor. Sem ela, uma pasta `visor-maria-cache` na área temporária do sistema. |
 

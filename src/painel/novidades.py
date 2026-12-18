@@ -34,9 +34,14 @@ class Imagem(NamedTuple):
 
     papel: str  # capa, antes, depois ou passo
     ordem: int
-    arquivo: str  # em assets/novidades/ (as antigas e, em teste local, as geradas)
+    arquivo: str  # em assets/novidades/ (as antigas e, em teste local, as geradas); vazio quando a imagem está no S3
     alt: str
     legenda: str = ""
+    s3_chave: str = ""  # a imagem no S3 (as geradas, em produção): o Visor a serve por /imagens-das-novidades/
+
+    @property
+    def nome_no_s3(self) -> str:
+        return self.s3_chave.rsplit("/", 1)[-1]
 
 
 class Novidade(NamedTuple):
@@ -72,9 +77,9 @@ class Novidade(NamedTuple):
 
 _COLUNAS = """n.id::text, n.chave, n.tipo, n.titulo, n.resumo, n.aplicacao, n.corpo,
        (coalesce(n.publicado_em, n.criado_em) at time zone 'America/Sao_Paulo')::date, n.status"""
-_IMAGENS = """select n.chave, i.papel, i.ordem, i.arquivo, i.alt, coalesce(i.legenda, '')
+_IMAGENS = """select n.chave, i.papel, i.ordem, coalesce(i.arquivo, ''), i.alt, coalesce(i.legenda, ''), coalesce(i.s3_chave, '')
 from visor.novidade_imagens i join visor.novidades n on n.id = i.novidade_id
-where i.arquivo is not null and {onde} order by i.papel, i.ordem"""
+where {onde} order by i.papel, i.ordem"""
 
 _SQL = f"select {_COLUNAS} from visor.novidades n where n.status = 'publicado' order by n.publicado_em desc, n.chave"
 _SQL_DA_CHAVE = f"select {_COLUNAS} from visor.novidades n where n.chave = %s"
@@ -100,8 +105,8 @@ def _da_linha(linha: tuple[Any, ...], imagens: tuple[Imagem, ...]) -> Novidade:
 
 def _imagens_por_chave(conexao: Any, onde: str, parametros: tuple[Any, ...] = ()) -> dict[str, list[Imagem]]:
     por_chave: dict[str, list[Imagem]] = {}
-    for chave, papel, ordem, arquivo, alt, legenda in conexao.execute(_IMAGENS.format(onde=onde), parametros):
-        por_chave.setdefault(chave, []).append(Imagem(papel, ordem, arquivo, alt, legenda))
+    for chave, papel, ordem, arquivo, alt, legenda, s3_chave in conexao.execute(_IMAGENS.format(onde=onde), parametros):
+        por_chave.setdefault(chave, []).append(Imagem(papel, ordem, arquivo, alt, legenda, s3_chave))
     return por_chave
 
 
