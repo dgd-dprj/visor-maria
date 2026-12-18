@@ -29,7 +29,7 @@ SKILLS = Tela(
             ),
             de_onde="Produção lê o ramo main do repositório da Maria; Release lê o ramo staging. O uso vem dos logs do ambiente escolhido, no CloudWatch.",
             por_dentro=(
-                "abas_dos_fluxos.topo com filtro_de_ambiente e filtro_de_periodo (padrão periodo.Escolha.TRINTA_DIAS, sem data específica). "
+                "abas_dos_fluxos.cabecalho_da_tela_de_fluxos com filtro_de_ambiente e filtro_de_periodo (padrão periodo.Escolha.TRINTA_DIAS, sem data específica). "
                 "O callback atualizar refaz o corpo a cada minuto (dcc.Interval relogio) e a cada troca de filtro. "
                 "A tabela das skills de desenvolvimento não muda com o ambiente: lê sempre a develop (fontes.RAMO_DAS_FERRAMENTAS)."
             ),
@@ -250,7 +250,7 @@ CONECTORES = Tela(
             nome="Período",
             mostra="No topo, à direita: o período (Hoje, 7, 15 ou 30 dias, ou um mês no calendário). A tela abre em 7 dias.",
             como_ler="O período muda só a coluna de chamadas da tabela de ferramentas. O resto da tela é de agora.",
-            por_dentro="abas_dos_fluxos.topo sem id_do_ambiente (esta tela não tem filtro de ambiente), padrão periodo.Escolha.SETE_DIAS.",
+            por_dentro="abas_dos_fluxos.cabecalho_da_tela_de_fluxos sem id_do_ambiente (esta tela não tem filtro de ambiente), padrão periodo.Escolha.SETE_DIAS.",
         ),
         Quadro(
             nome="Servidor MCP do Visor",

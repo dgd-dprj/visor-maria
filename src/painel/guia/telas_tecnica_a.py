@@ -35,7 +35,7 @@ FLUXOS = Tela(
             de_onde="Só recorta as mesmas leituras: os logs guardam 30 dias.",
             por_dentro=(
                 "componentes/intervalo (ID_DO_PERIODO 'fluxos-periodo', registrar com com_ligados=False) e componentes/regua "
-                "(ID_DAS_HORAS 'fluxos-horas'); abas_dos_fluxos.topo(..., periodo_e_horas=). As contas por hora passam por "
+                "(ID_DAS_HORAS 'fluxos-horas'); abas_dos_fluxos.cabecalho_da_tela_de_fluxos(..., periodo_e_horas=). As contas por hora passam por "
                 "conversas.so_nas_horas (_nas_horas). Endereço: ?periodo=, ?de=&ate=, ?mes=, ?dia= e ?horas=14-16."
             ),
         ),
@@ -356,7 +356,7 @@ HISTORICO = Tela(
             de_onde="Só recorta a mesma leitura: os logs guardam 30 dias. Um período que começa antes disso ganha um aviso e conta só os dias guardados.",
             por_dentro=(
                 "componentes/intervalo (ID_DO_PERIODO 'historico-periodo', registrar com com_ligados=False, PADRAO 30 dias) e componentes/regua "
-                "(ID_DAS_HORAS 'historico-horas'); abas_dos_fluxos.topo(..., periodo_e_horas=). Leituras.nas_horas passa por conversas.so_nas_horas; "
+                "(ID_DAS_HORAS 'historico-horas'); abas_dos_fluxos.cabecalho_da_tela_de_fluxos(..., periodo_e_horas=). Leituras.nas_horas passa por conversas.so_nas_horas; "
                 "o incidente usa Leituras.valor, o dia todo. Endereço: ?periodo=, ?de=&ate=, ?mes= e ?horas=14-16."
             ),
         ),

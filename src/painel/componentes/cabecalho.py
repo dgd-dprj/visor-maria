@@ -232,21 +232,6 @@ def filtro_de_mes(id_: str, agora: datetime, mes: date) -> html.Div:
     )
 
 
-def cabecalho(nome: Any, pergunta: Any, acoes: list[Any] | None = None, filtro: Any = None) -> html.Header:
-    """Como no canvas (01/12): o nome à esquerda e o `filtro` (o período) no canto direito, com o
-    rótulo "PERÍODO" em cima; a `pergunta` vem embaixo, na largura toda. Em tela estreita o
-    filtro desce para baixo do nome. `pergunta` pode ser um componente com id, para um callback trocá-la."""
-    return html.Header(
-        [
-            html.H1(nome, className="tela-nome"),
-            html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro") if filtro is not None else None,
-            html.P(pergunta, className="tela-pergunta"),
-            html.Div(acoes or [], className="tela-acoes") if acoes else None,
-        ],
-        className="tela-cabecalho" + (" com-filtro" if filtro is not None else ""),
-    )
-
-
 _RAIZ = ("Todas as aplicações", "/")
 # O "← Voltar" de cada tela (nome da tela registrada -> (nome da tela-mãe, endereço)): as de primeiro nível voltam
 # para a entrada; as de dentro, para a tela de onde se chega a elas.

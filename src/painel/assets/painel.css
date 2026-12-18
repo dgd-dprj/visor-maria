@@ -1960,14 +1960,6 @@ button.cus-legenda-item { cursor: pointer; }
 
 /* ── Fluxos da Técnica, como no canvas (Fluxos.dc.html, 02/12) ───────────────────────── */
 .flx-tela { gap: 20px; }
-.flx-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
-.flx-trilha { margin: 0; padding-bottom: 12px; font-size: 13px; color: #55605a; }
-.flx-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
-.flx-grupo { grid-column: auto; grid-row: auto; align-items: flex-start; }
-.flx-grupo .filtro-periodo { justify-content: flex-start; }
-.flx-cabecalho { display: flex; flex-direction: column; gap: 6px; }
-.flx-cabecalho .tela-nome { font-family: var(--fonte-titulo); font-size: 32px; font-weight: 800; color: #114e2f; }
-.flx-cabecalho .tela-pergunta { font-size: 14px; color: #55605a; }
 .flx-abas { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #e6e9e2; }
 .flx-aba { display: flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 14px; color: #55605a; text-decoration: none; border-bottom: 3px solid transparent; }
 .flx-aba:hover { color: #114e2f; }
@@ -2050,7 +2042,7 @@ button.cus-legenda-item { cursor: pointer; }
   .flx-etapa { grid-template-columns: minmax(0, 1fr) 64px; }
   .flx-etapa-trilho { grid-column: 1 / -1; grid-row: 2; }
 }/* Fluxos no celular: o topo, os filtros e os quadros encolhem até a largura da tela. */
-.flx-tela, .flx-corpo, .flx-topo, .flx-topo > *, .flx-filtros, .flx-grupo, .flx-grupo .filtro-periodo, .flx-cartoes, .flx-par > * { min-width: 0; max-width: 100%; }
+.flx-tela, .flx-corpo, .flx-cartoes, .flx-par > * { min-width: 0; max-width: 100%; }
 .flx-cartao { overflow: hidden; }.flx-tabela td.flx-nenhuma { color: var(--suave); font-style: italic; }
 
 /* ── Fluxos › Histórico, como no canvas (Historico.dc.html, 02/12) ───────────────────── */
@@ -2422,9 +2414,6 @@ span.sis-zona { cursor: default; }
 .icone-skl-integracoes { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'/></svg>"); }
 .skl-tela, .skl-corpo { gap: 22px; }
 .skl-tela, .skl-corpo, .skl-corpo > *, .skl-cartoes, .skl-grupos, .skl-rodape { min-width: 0; max-width: 100%; }
-.skl-cabecalho { gap: 8px; max-width: 820px; }
-.skl-cabecalho .tela-nome { font-size: 34px; letter-spacing: -0.5px; }
-.skl-cabecalho .tela-pergunta { font-size: 15px; line-height: 1.55; color: #55605a; }
 .skl-tela .flx-filtro { padding: 10px 12px; }
 .skl-tela .flx-filtro-rotulo { letter-spacing: 1.2px; }
 .skl-falta { color: #8a928c; }
@@ -2441,7 +2430,6 @@ span.sis-zona { cursor: default; }
 .skl-cartao-n.skl-falta { color: #8a928c; }
 .skl-cartao-sub { font-size: 12px; }
 /* O que a Maria sabe fazer, e as skills de desenvolvimento */
-.skl-cabecalho .tela-pergunta code { font-family: inherit; font-size: inherit; color: inherit; background: none; padding: 0; }
 .skl-quadro { overflow: visible; min-width: 0; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .skl-quadro-dev { gap: 14px; }
 .skl-quadro-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -2489,9 +2477,6 @@ span.sis-zona { cursor: default; }
 /* ── Conectores de IA (ConectoresIA.dc.html, 03/12) ─────────────────────────── */
 .cia-tela, .cia-corpo { gap: 22px; }
 .cia-tela, .cia-corpo, .cia-corpo > *, .cia-par > *, .cia-dupla > * { min-width: 0; max-width: 100%; }
-.cia-cabecalho { gap: 8px; max-width: 860px; }
-.cia-cabecalho .tela-nome { font-size: 34px; letter-spacing: -0.5px; }
-.cia-cabecalho .tela-pergunta { font-size: 15px; line-height: 1.55; color: #55605a; }
 .cia-falta { color: #8a928c; }
 .cia-sub, .cia-nota { font-size: 13px; color: #55605a; }
 .cia-nota { font-size: 12px; }
@@ -2638,10 +2623,6 @@ span.sis-zona { cursor: default; }
 .gov-tela, .gov-corpo { gap: 20px; }
 .gov-corpo { display: flex; flex-direction: column; }
 .gov-tela, .gov-corpo, .gov-corpo > *, .gov-par > *, .gov-cartoes, .gov-mons { min-width: 0; max-width: 100%; }
-.gov-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.gov-cabecalho-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.gov-cabecalho .tela-nome { margin: 0; font-size: 32px; font-weight: 800; color: #114e2f; }
-.gov-cabecalho .tela-pergunta { margin: 0; font-size: 14px; color: #55605a; }
 .gov-selo { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #7a4f00; background: #fdf4e3; border: 1px solid #efd59f; border-radius: 999px; padding: 6px 12px; }
 .gov-selo .icone { width: 14px; height: 14px; }
 .gov-tela .flx-filtro { padding: 10px 12px; }
@@ -2720,10 +2701,6 @@ span.sis-zona { cursor: default; }
 .ver-tela, .ver-corpo { gap: 18px; }
 .ver-corpo { display: flex; flex-direction: column; }
 .ver-tela, .ver-corpo, .ver-corpo > *, .ver-par > *, .ver-kpis { min-width: 0; max-width: 100%; }
-.ver-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
-.ver-cabecalho-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ver-cabecalho .tela-nome { margin: 0; font-size: 32px; font-weight: 800; color: #114e2f; }
-.ver-cabecalho .tela-pergunta { margin: 0; font-size: 14px; color: #55605a; }
 .ver-lido { font-size: 12px; color: #55605a; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 999px; padding: 6px 12px; }
 .ver-falta { color: #8a928c !important; }
 .ver-vazio { margin: 0; font-size: 13px; color: #55605a; }
@@ -2857,7 +2834,6 @@ span.sis-zona { cursor: default; }
 .ver-historico .icone { width: 16px; height: 16px; }
 .hpub-voltar { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 13px; font-weight: 600; color: #114e2f; text-decoration: none; }
 .hpub-voltar .icone { width: 16px; height: 16px; }
-.hpub-sobre { font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: #55605a; }
 .hpub-tela .tela-nome { font-size: 30px; }
 .hpub-meses { display: flex; flex-wrap: wrap; gap: 10px; }
 .hpub-mes { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; border: 1px solid #e6e9e2; background: #ffffff; border-radius: 16px; padding: 12px 14px; font: inherit; color: inherit; cursor: pointer; }
@@ -3003,7 +2979,6 @@ span.sis-zona { cursor: default; }
 .cnv-tabela td .cnv-tom { display: inline-block; margin: 0 4px 4px 0; }
 .cnv-tabela-texto { min-width: 240px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cnv-tabela td.cnv-mono, .cnv-tabela .cnv-legenda { white-space: nowrap; }
-.tom-tela .flx-trilha a { color: #114e2f; font-weight: 600; text-decoration: none; }
 .cnv-cabecalho-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .cnv-ir-para { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid #114e2f; border-radius: 12px; color: #114e2f; font-size: 13px; font-weight: 700; text-decoration: none; }
 .cnv-ir-para:hover { background: #e7eee9; color: #114e2f; }
@@ -3031,8 +3006,6 @@ span.sis-zona { cursor: default; }
 .tom-bc-trilho { height: 10px; border-radius: 999px; background: #eef0ec; overflow: hidden; }
 .tom-bc-cheio { display: block; height: 100%; border-radius: 999px; }
 .tom-bc-valor { font-family: var(--fonte-mono); font-size: 12px; color: #55605a; min-width: 64px; text-align: right; white-space: nowrap; }
-.tom-tela .tom-voltar { min-height: 32px; padding: 0 14px; border-radius: 999px; background: #f1ede0; font-weight: 700; }
-.tom-tela .tom-voltar:hover, .tom-tela .tom-voltar:focus-visible { background: #e8e1cb; }
 .tom-alerta { color: #b3261e; font-weight: 700; }
 .tom-etiqueta { font-size: 11px; font-weight: 700; color: #1d2a24; white-space: nowrap; }
 /* #89: o emoticon com a emoção, a frase de cada conversa, os botões da Maria e o desfecho da conversa de teste. */
@@ -3063,7 +3036,6 @@ span.sis-zona { cursor: default; }
 }
 /* ── Todas as mudanças (MudancasHistorico.dc.html, 07/12) ─────────── */
 .gov-acoes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.tmud-cabecalho-direita { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .tmud-filtros { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
 .tmud-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tmud-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; color: #55605a; }
@@ -3331,10 +3303,10 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .flx-mapa-legenda { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 11px; color: #55605a; }
 /* No topo da Fluxos os botões ficam à direita: o calendário e a régua abrem alinhados pela direita deles. */
 @media (min-width: 600px) and (max-width: 1099px) {
-  .flx-topo .intervalo-caixa { position: static; }
-  .flx-topo .intervalo-caixa .intervalo-painel, .flx-topo .regua-caixa .intervalo-painel { left: auto; right: 0; }
+  .tela-filtros .intervalo-caixa { position: static; }
+  .tela-filtros .intervalo-caixa .intervalo-painel, .tela-filtros .regua-caixa .intervalo-painel { left: auto; right: 0; }
   /* Quando a trilha é longa e os filtros descem de linha, eles continuam à direita: o quadro aberto cabe na tela (Análise do tom, 768). */
-  .flx-topo > .flx-filtros { margin-left: auto; }
+  .tela-filtros { margin-left: auto; }
 }
 @media (max-width: 599px) {
   .flx-mapa-grade { grid-template-columns: 56px repeat(24, minmax(11px, 1fr)); }
@@ -3376,12 +3348,8 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 }
 
 /* Custos (11/12): o mês e a tendência lado a lado no alto; o sinal da lente na lista dos maiores gastos. */
-.cus-filtros-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 14px; }
 .cus-tend-miolo { width: 340px; }
-.cus-filtros-topo .tela-filtro { align-items: flex-start; }
-.cus-filtros-topo .tela-filtro-rotulo { text-align: left; }
 .cus-sinal { margin-left: 6px; padding: 0 6px; border: 1px solid #e3e6de; border-radius: 6px; font-size: 0.7rem; font-weight: 700; color: #114e2f; }
-@media (max-width: 1099px) { .cus-filtros-topo { justify-content: flex-start; } }
 @media (max-width: 599px) { .cus-tend-miolo { width: auto; } }
 
 /* Custos (11/12): na rosca estreita (1440 com quatro cartões), o nome da categoria não encolhe por baixo do valor; o valor desce de linha. */
@@ -3787,3 +3755,22 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
   .tela-filtros { grid-column: 1; grid-row: auto; justify-content: flex-start; }
 }
 .tela-figura { display: contents; }
+
+/* ── Abas num estilo só (#112, 18/12): o das abas do Sistema, para todas as telas ──────────────────────────────────
+   Um quadro branco com borda, e dentro as abas: a escolhida em verde com o texto branco, as outras sem fundo, com o
+   verde-claro ao passar o mouse. Vale para as abas das aplicações (Por aplicação, Resultados, Custos), da família
+   Fluxos, do Sistema e da Todas as aplicações. */
+:is(.porapp-abas, .flx-abas, .sis-abas, .todas-abas) {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: #ffffff; border: 1px solid #e6e9e2; border-radius: 14px;
+}
+:is(.porapp-aba, .flx-aba, .sis-aba, .todas-aba) {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: transparent; color: #1d2a24; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer;
+}
+:is(.porapp-aba, .flx-aba, .sis-aba, .todas-aba):hover { background: #f5f4e9; color: #1d2a24; }
+:is(.porapp-aba, .flx-aba, .sis-aba, .todas-aba):focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+:is(.porapp-aba.escolhido, .flx-aba-atual, .sis-aba.ativa, .todas-aba.ativa) { background: #114e2f; border: 0; color: #ffffff; font-weight: 700; }
+:is(.porapp-aba.escolhido, .flx-aba-atual, .sis-aba.ativa, .todas-aba.ativa):hover { background: #114e2f; color: #ffffff; }
+:is(.porapp-aba, .flx-aba, .sis-aba, .todas-aba) .icone { color: #114e2f; }
+:is(.porapp-aba.escolhido, .flx-aba-atual, .sis-aba.ativa, .todas-aba.ativa) .icone { color: #ccc692; }
+.flx-aba-desligada, .flx-aba-desligada:hover { background: transparent; color: #a3aba5; cursor: default; }
