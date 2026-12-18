@@ -176,6 +176,18 @@ uv run python -m painel.dados.banco migrar                     # aplica o que fa
 
 Sem `VISOR_BANCO_URL`, a tela Notificações avisa que não leu as novidades; as outras telas seguem normais.
 
+### Novidade gerada por IA (issue #118, em teste local)
+
+Para um PR de feature já mergeado, o script sobe o Visor no commit-base e no do PR (dados simulados), tira os prints, pede o
+rascunho ao Bedrock (`sa-east-1`, perfil global do Claude Sonnet 5.5, projeto com retenção zero), varre dado pessoal e texto e
+grava como `rascunho`. Quem revisa abre `/notificacoes/<chave>/revisao`, marca revisado e publica. Nada publica sozinho.
+
+```sh
+export VISOR_BANCO_URL=postgresql://visor:visor@127.0.0.1:5442/visor
+# precisa do Node com o pacote playwright (NODE_PATH) e, se não for o do Playwright, CHROME=<navegador>
+uv run python scripts/gerar_novidade.py --pr 116 --telas /notificacoes
+```
+
 ### Variáveis de ambiente
 
 | Variável | Valores | Para quê |
