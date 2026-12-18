@@ -715,12 +715,6 @@ def _ids(montado: Any) -> list[str]:
     return [json.dumps(i, sort_keys=True) if isinstance(i, dict) else str(i) for c in _componentes(montado) if (i := _props(c).get("id")) is not None]
 
 
-def _ids(montado: Any) -> list[str]:
-    import json
-
-    return [json.dumps(i, sort_keys=True) if isinstance(i, dict) else str(i) for c in _componentes(montado) if (i := _props(c).get("id")) is not None]
-
-
 def test_nenhum_id_repetido_em_nenhuma_visualizacao(monkeypatch: pytest.MonkeyPatch) -> None:
     """Com id repetido o Dash não dispara o clique: o item da lista e "Próxima não lida" da mesma novidade
     tinham o mesmo id, e clicar nela na lista não abria nada (achado em 14/12)."""
