@@ -33,7 +33,7 @@ from painel import periodo
 from painel.aplicacoes import EM_BREVE
 from painel.componentes import conversas, filtro_de_dia, intervalo
 from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, quadro, quadro_do_canvas, texto_de_falha
-from painel.componentes.cabecalho import cabecalho
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import anterior, variacao
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
@@ -719,11 +719,12 @@ def layout(
     dados = ler(*intervalo.argumentos(inicial, PADRAO), escolhido)
     return html.Div(
         [
-            html.P(_sobretitulo(escolha), className="tela-sobretitulo", id="result-sobretitulo"),
-            cabecalho(
+            cabecalho_da_tela(
                 html.Span(_titulo(escolha), id="result-titulo"),
                 "O resultado do que é próprio de cada aplicação: na Maria, como terminam as conversas de cada fluxo; nas outras, envios, logins, cargas ou projetos.",
-                filtro=intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
+                trilha=html.P(_sobretitulo(escolha), className="tela-sobretitulo", id="result-sobretitulo"),
+                tela="Resultados",
+                filtros=[("PERÍODO", intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial))],
             ),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),

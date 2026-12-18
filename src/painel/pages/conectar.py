@@ -10,10 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 import dash
-from dash import dcc, html
+from dash import html
 
-from painel.componentes.blocos import aria
-from painel.componentes.cabecalho import cabecalho
+from painel.componentes.cabecalho import cabecalho_da_tela
 
 dash.register_page(__name__, path="/conectar", name="Conectar aplicação", order=-1, title="Conectar aplicação · Visor")
 
@@ -76,14 +75,13 @@ POR_DENTRO = (
 def layout(**_: str) -> html.Div:
     return html.Div(
         [
-            html.P(
-                [dcc.Link("Todas as aplicações", href="/"), html.Span(" › ", **aria(hidden="true")), "Conectar aplicação"],
-                className="tela-sobretitulo trilha",
-            ),
-            cabecalho(
+            cabecalho_da_tela(
                 "Conectar uma aplicação nova",
                 "Para o Visor servir às próximas aplicações sem refazer telas, toda aplicação entra do mesmo jeito: um arquivo de cadastro "
                 "no repositório dela, as fontes de dados que ela já tem, e um padrão mínimo de eventos nos logs. As telas comuns aparecem sozinhas.",
+                trilha="TODAS AS APLICAÇÕES · CONECTAR APLICAÇÃO",
+                tela="Conectar aplicação",
+                icone_do_titulo="mais",
             ),
             html.Section(
                 [

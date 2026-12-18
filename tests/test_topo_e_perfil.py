@@ -26,7 +26,7 @@ def test_o_topo_tem_o_sino_e_o_perfil() -> None:
         assert i in ids, i
     assert "topo-perfil-nome" in ids and "topo-perfil-email" in ids
     links = {_props(c).get("href") for c in _componentes(topo) if _props(c).get("href")}
-    assert {"/notificacoes", "/notificacoes/todas", "/sair"} <= links
+    assert {"/notificacoes", "/sair"} <= links and "/notificacoes/todas" not in links
     textos = list(_textos(topo))
     assert SEM_LOGIN in textos and "Sair" in textos and "Ver todas" in textos
 

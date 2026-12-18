@@ -18,7 +18,7 @@ from dash import ALL, Dash, Input, Output, State, callback, clientside_callback,
 from flask import g, redirect, request, session
 from werkzeug.wrappers import Response
 
-from painel import conector_ia, login, navegador
+from painel import conector_ia, imagens_das_novidades, login, navegador
 from painel.componentes.ajuda import passos_do_tour
 from painel.componentes.menu import EM_BREVE, GUIA_DE_ESTUDO, menu, quem_mostrar, topo_da_tela
 from painel.dados import fonte_simulada_ligada, obter_fonte, sem_credencial_da_aws
@@ -49,6 +49,7 @@ PAGINA = (
     + navegador.GRAFICO_ACOMPANHA_A_CAIXA
     + navegador.SESSAO
     + navegador.TOUR
+    + navegador.CARTAO_DO_MENU
     + """</script>
 </head>
 <body>
@@ -116,6 +117,9 @@ login.instalar(server)
 
 # O conector de IA (MCP) em /mcp: o mesmo login, pelo token que o Cognito dá à IA (conector_ia.py).
 conector_ia.instalar(server)
+
+# As imagens das novidades que estão no S3 privado, entregues a quem passou pelo login.
+imagens_das_novidades.instalar(server)
 
 # Falha na subida, e não na primeira tela, se PAINEL_FONTE pedir uma fonte que não existe.
 obter_fonte()

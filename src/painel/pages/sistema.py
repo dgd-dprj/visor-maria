@@ -38,7 +38,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
-from painel.componentes.cabecalho import filtro_de_ambiente
+from painel.componentes.cabecalho import cabecalho_da_tela, filtro_de_ambiente
 from painel.componentes.conversas import faixa_de_horas
 from painel.componentes.formato import numero, segundos, sem_hifen
 from painel.componentes.infraestrutura import estado_agora
@@ -356,28 +356,8 @@ def proxima(guardado: Any, gatilho: Any, janela: str) -> dict[str, Any]:
 # ── Topo, filtro e abas ──────────────────────────────────────────────────────
 
 
-def _trilha(aba: str) -> list[Any]:
-    partes: list[Any] = []
-    for i, nome in enumerate(["Maria", "Técnica", "Sistema", NOME_DA_ABA.get(aba, "Visão geral")]):
-        partes += ([" ", html.Span("›", **aria(hidden="true")), " "] if i else []) + [nome]
-    return partes
-
-
-def _grupo(rotulo: str, filtro: Any) -> html.Div:
-    return html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro flx-grupo")
-
-
-def _topo(aba: str, filtros: Any) -> html.Div:
-    return html.Div(
-        [
-            html.P(_trilha(aba), id="sistema-trilha", className="flx-trilha"),
-            html.Div(
-                [_grupo("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE)), _grupo("PERÍODO E HORÁRIO", filtros)],
-                className="flx-filtros",
-            ),
-        ],
-        className="flx-topo",
-    )
+def _trilha(aba: str) -> str:
+    return " · ".join(["MARIA", "TÉCNICA", "SISTEMA", NOME_DA_ABA.get(aba, "Visão geral").upper()])
 
 
 def _chip(campo: str, texto: str, rotulo: str) -> html.Button:
@@ -1544,8 +1524,13 @@ def layout(
     )
     return html.Div(
         [
-            _topo(inicial, filtros),
-            html.Header([html.H1("Sistema", className="tela-nome"), html.P(PERGUNTA, className="tela-pergunta")], className="flx-cabecalho"),
+            cabecalho_da_tela(
+                "Sistema",
+                PERGUNTA,
+                trilha=html.P(_trilha(inicial), id="sistema-trilha", className="tela-sobretitulo"),
+                tela="Sistema",
+                filtros=[("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE)), ("PERÍODO E HORÁRIO", filtros)],
+            ),
             dcc.Store(id="sistema-aba", data=inicial),
             # O calendário lê e grava o dia escolhido da tela; o Sistema não tem filtro de dia, e ele fica vazio.
             filtro_de_dia.armazem(TELA, None),

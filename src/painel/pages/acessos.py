@@ -41,6 +41,7 @@ from dash.exceptions import PreventUpdate
 from painel import conector_ia, login, periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES, data_curta, data_e_hora_curta, dinheiro, hora_curta, lista, numero
 from painel.componentes.mudancas import Mudanca, mudancas_de
@@ -757,14 +758,6 @@ def _selo(ve: QuemVe) -> html.Span:
     return html.Span([icone("cadeado"), texto], className="gov-selo")
 
 
-def _topo(filtros: Any) -> html.Div:
-    """A trilha e, à direita, o período e o horário, como nas outras telas."""
-    seta = html.Span("›", **aria(hidden="true"))
-    trilha = html.P(["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Acessos e mudanças"], className="flx-trilha")
-    grupo = html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo")
-    return html.Div([trilha, html.Div(grupo, className="flx-filtros")], className="flx-topo")
-
-
 def texto_do_periodo(dados: Leituras) -> str:
     """Embaixo do botão do calendário: "dezembro de 2026, hoje até 15:40, das 14h às 16h · horário de brasília"."""
     return f"{periodo.descrever(dados.p)}{', ' + escrever_faixa(dados.faixa) if dados.faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}"
@@ -821,15 +814,13 @@ def layout(
     )
     return html.Div(
         [
-            _topo(filtros),
-            html.Header(
-                [
-                    html.Div(
-                        [html.H1("Acessos e mudanças", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"
-                    ),
-                    _selo(ve),
-                ],
-                className="gov-cabecalho",
+            cabecalho_da_tela(
+                "Acessos e mudanças",
+                APRESENTACAO,
+                trilha="MARIA · TÉCNICA · ACESSOS E MUDANÇAS",
+                tela="Acessos e mudanças",
+                selo=_selo(ve),
+                filtros=[("PERÍODO E HORÁRIO", filtros)],
             ),
             dcc.Store(id="gov-escolha", data=escolha.guardar()),
             # O calendário lê e grava o dia escolhido da tela; esta tela não tem filtro de dia, e ele fica vazio.

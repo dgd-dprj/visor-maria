@@ -15,8 +15,14 @@ docker pull ${imagem}
 # O token do GitHub vai por arquivo (só root lê, na memória), nunca na linha de comando.
 install -m 600 /dev/null /run/visor-maria.env
 printf 'GITHUB_TOKEN=%s\n' "$(aws secretsmanager get-secret-value --secret-id ${segredo} --query SecretString --output text --region ${regiao})" > /run/visor-maria.env
+# O banco do Visor: a senha é do segredo que o RDS gerencia (JSON com username e password), e vai codificada para a URL.
+SEGREDO_DO_BANCO=$(aws secretsmanager get-secret-value --secret-id ${banco_segredo} --query SecretString --output text --region ${regiao})
+BANCO_URL=$(SEGREDO_DO_BANCO="$SEGREDO_DO_BANCO" python3 -c 'import json, os, urllib.parse as u; s = json.loads(os.environ["SEGREDO_DO_BANCO"]); print("postgresql://%s:%s@${banco_endereco}:5432/${banco_nome}" % (u.quote(s["username"], safe=""), u.quote(s["password"], safe="")))')
+printf 'VISOR_BANCO_URL=%s\n' "$BANCO_URL" >> /run/visor-maria.env
+# Aplica as migrações do banco (uma trava no banco impede duas ao mesmo tempo); sem banco, o painel sobe mesmo assim.
+docker run --rm --env-file /run/visor-maria.env ${imagem} python -m painel.dados.banco migrar || echo "migracao do banco falhou: o painel sobe sem ele"
 exec docker run --rm --name painel -p 80:8050 --env-file /run/visor-maria.env \
-  -e PAINEL_FONTE=real -e AWS_REGION=${regiao} -e PAINEL_CACHE=/tmp/visor-maria-cache \
+  -e VISOR_BUCKET_IMAGENS=${bucket} -e PAINEL_FONTE=real -e AWS_REGION=${regiao} -e PAINEL_CACHE=/tmp/visor-maria-cache \
   --log-driver awslogs --log-opt awslogs-region=${regiao} --log-opt awslogs-group=${grupo} ${imagem}
 EOS
 chmod 755 /usr/local/bin/visor-maria-iniciar.sh

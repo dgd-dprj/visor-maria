@@ -880,9 +880,15 @@ def layout(**_: str) -> html.Div:
     dados = ler(None, None, None)
     return html.Div(
         [
-            abas_dos_fluxos.topo(["Maria", "Técnica", "Conectores de IA"], None, ID_DO_PERIODO, dados.agora, periodo.Escolha.SETE_DIAS),
-            html.Header(
-                [html.H1("Conectores de IA", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="flx-cabecalho cia-cabecalho"
+            abas_dos_fluxos.cabecalho_da_tela_de_fluxos(
+                "Conectores de IA",
+                APRESENTACAO,
+                ["Maria", "Técnica", "Conectores de IA"],
+                "Conectores de IA",
+                None,
+                ID_DO_PERIODO,
+                dados.agora,
+                periodo.Escolha.SETE_DIAS,
             ),
             dcc.Store(id="cia-escolha", data=Escolha()._asdict()),
             dcc.Store(id="cia-aviso", data={"texto": "", "vez": 0}),

@@ -28,7 +28,7 @@ from painel import aplicacoes, periodo
 from painel.aplicacoes import ESTADOS, ICONES, NOMES, ORDEM, TIPOS, Cartao, Leituras, codigo, ler
 from painel.componentes import filtro_de_dia, intervalo
 from painel.componentes.blocos import Valor, aria, icone, indicador, lista_de_fontes
-from painel.componentes.cabecalho import cabecalho
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.formato import MESES, numero
 from painel.dados.fontes import DIAS_DAS_APLICACOES, DIAS_DO_REGISTRO
 from painel.dados.modelo import (
@@ -249,11 +249,12 @@ def layout(dia: str | None = None, periodo: str | None = None, de: str | None = 
     dados = ler(*intervalo.argumentos(inicial, PADRAO), escolhido)
     return html.Div(
         [
-            html.P("GESTÃO · TODAS AS APLICAÇÕES", className="tela-sobretitulo"),
-            cabecalho(
+            cabecalho_da_tela(
                 "Visão geral",
                 "Todas as aplicações da DGD num só lugar: o que está funcionando, o que pede atenção e quanto a conta gasta. Abra cada aplicação para ver o detalhe.",
-                filtro=intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial),
+                trilha="GESTÃO · TODAS AS APLICAÇÕES",
+                tela="Visão geral",
+                filtros=[("PERÍODO", intervalo.filtro_de_intervalo(ID_DO_PERIODO, dados.agora, inicial))],
             ),
             intervalo.ligados(ID_DO_PERIODO, inicial, filtro_de_dia.Filtro(escolhido), dados.agora, PADRAO),
             filtro_de_dia.armazem(TELA, escolhido),

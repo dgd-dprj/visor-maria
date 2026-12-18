@@ -36,6 +36,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES, data_curta, hora_curta, numero, sem_hifen
 from painel.dados import obter_fonte
@@ -720,21 +721,6 @@ def _lido_em(dados: Leituras) -> str:
     return f"lido em {data_curta(dados.versoes.lido_em)}"
 
 
-def _topo(filtros: Any) -> html.Div:
-    seta = html.Span("›", **aria(hidden="true"))
-    trilha: list[Any] = ["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Versões e publicações"]
-    return html.Div(
-        [
-            html.P(trilha, className="flx-trilha"),
-            html.Div(
-                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
-                className="flx-filtros",
-            ),
-        ],
-        className="flx-topo",
-    )
-
-
 def layout(
     periodo: str | None = None,
     de: str | None = None,
@@ -774,21 +760,13 @@ def layout(
     )
     return html.Div(
         [
-            _topo(filtros),
-            html.Header(
-                [
-                    html.Div(
-                        [
-                            html.H1("Versões e publicações", className="tela-nome"),
-                            html.P(
-                                "O que está em cada ambiente, o que espera para subir e como foi cada publicação · lido do GitHub", className="tela-pergunta"
-                            ),
-                        ],
-                        className="ver-cabecalho-texto",
-                    ),
-                    html.Span(_lido_em(dados), id="ver-lido", className="ver-lido"),
-                ],
-                className="ver-cabecalho",
+            cabecalho_da_tela(
+                "Versões e publicações",
+                "O que está em cada ambiente, o que espera para subir e como foi cada publicação · lido do GitHub",
+                trilha="MARIA · TÉCNICA · VERSÕES E PUBLICAÇÕES",
+                tela="Versões e publicações",
+                selo=html.Span(_lido_em(dados), id="ver-lido", className="ver-lido"),
+                filtros=[("PERÍODO E HORÁRIO", filtros)],
             ),
             dcc.Store(id="ver-escolha", data=escolha._asdict()),
             # O calendário lê e grava o dia escolhido da tela; aqui o dia é o do gráfico (ver-escolha), e este fica vazio.

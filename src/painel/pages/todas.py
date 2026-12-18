@@ -36,7 +36,7 @@ from painel.componentes.blocos import (
     ponto,
     texto_de_falha,
 )
-from painel.componentes.cabecalho import cabecalho
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.filtro_de_dia import Filtro
 from painel.componentes.formato import contagem, data_curta, dinheiro, numero
 from painel.dados import obter_fonte
@@ -589,11 +589,12 @@ def _tela(escolha_do_dia: Filtro) -> html.Div:
     escolha = Escolha()
     return html.Div(
         [
-            html.P("DIRETORIA DE GESTÃO DE DADOS", className="tela-sobretitulo"),
-            cabecalho(
+            cabecalho_da_tela(
                 "Todas as aplicações",
                 "A saúde, os custos e os prazos de cada aplicação da DGD, num lugar só.",
-                [
+                trilha="DIRETORIA DE GESTÃO DE DADOS",
+                tela="Todas as aplicações",
+                acoes=[
                     html.Label(
                         [
                             html.Span("Procurar aplicação", className="visualmente-escondido"),

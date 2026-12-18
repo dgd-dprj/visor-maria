@@ -31,6 +31,7 @@ from painel import periodo
 from painel.aplicacoes import EM_BREVE
 from painel.componentes import conversas, filtro_de_dia, intervalo, regua
 from painel.componentes.blocos import aria, grafico_a_ler, icone, lista_de_fontes, nota_de_fonte, quadro, quadro_do_canvas, texto_de_falha
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import anterior, faixa_de_horas, variacao
 from painel.componentes.formato import DIAS_DA_SEMANA, MESES, data_curta, numero
 from painel.dados import obter_fonte
@@ -475,23 +476,24 @@ def _botao(o: str, v: Any, filhos: Any, classe: str, escolhido: bool, dica: str 
 # ── O topo: abas, fluxos e o que está filtrado ───────────────────────────────
 
 
-def _titulo(escolha: Escolha) -> list[Any]:
-    """O topo do canvas: o rosto da Maria (ou o ícone da aplicação), o sobretítulo e o nome.
-    Sem o selo de atenção ao lado do nome da Maria (pedido de 01/12, como na tela de cada
-    aplicação); as outras seguem com "a ler quando conectar"."""
-    selo: Any = None
+def _figura(escolha: Escolha) -> Any:
+    """O rosto da Maria (ou o ícone da aplicação) ao lado do nome."""
     if escolha.app == "maria":
-        figura: Any = html.Img(src="/assets/maria-rosto.webp", alt="", className="porapp-rosto")
-        sigla = "MARIA"
-    else:
-        figura = html.Span(icone(OUTRAS[escolha.app].icone), className="app-titulo-icone porapp-titulo-icone")
-        sigla = OUTRAS[escolha.app].sigla
-        selo = html.Span([html.Span(className="porapp-selo-ponto"), "a ler quando conectar"], className="porapp-selo porapp-selo-falta")
-    return [
-        figura,
-        html.Div([html.P(f"{sigla} · GESTÃO · POR APLICAÇÃO", className="app-sobretitulo"), html.H1("Visão geral", className="tela-nome")]),
-        selo,
-    ]
+        return html.Img(src="/assets/maria-rosto.webp", alt="", className="porapp-rosto")
+    return html.Span(icone(OUTRAS[escolha.app].icone), className="tela-nome-icone")
+
+
+def _selo_da_aplicacao(escolha: Escolha) -> Any:
+    """Sem o selo de atenção ao lado do nome da Maria (pedido de 01/12, como na tela de cada aplicação); as outras
+    seguem com "a ler quando conectar"."""
+    if escolha.app == "maria":
+        return None
+    return html.Span([html.Span(className="porapp-selo-ponto"), "a ler quando conectar"], className="porapp-selo porapp-selo-falta")
+
+
+def _trilha_da_aplicacao(escolha: Escolha) -> str:
+    sigla = "MARIA" if escolha.app == "maria" else OUTRAS[escolha.app].sigla
+    return f"{sigla} · GESTÃO · POR APLICAÇÃO"
 
 
 def _aba_em_breve(conteudo: list[Any], classe: str) -> html.Span:
@@ -1540,18 +1542,17 @@ def layout(
     )
     return html.Div(
         [
-            # Como no canvas (MariaGeral, 01/12): o rosto, o sobretítulo, o nome e o selo; o período à direita.
-            html.Header(
-                [
-                    html.Div(_titulo(escolha), id="porapp-titulo", className="app-titulo"),
-                    html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtro], className="tela-filtro"),
-                ],
-                className="tela-cabecalho app-cabecalho",
-            ),
-            html.P(
+            # O cabeçalho padrão (#112): Voltar, trilha, rosto ou ícone, título, descrição e o período. A trilha, a figura
+            # e o selo mudam com a aplicação escolhida (o callback `atualizar`).
+            cabecalho_da_tela(
+                "Visão geral",
                 "O dia a dia de cada aplicação: quanto foi usada, como terminou cada atendimento, em que dias e horas, e o que pede atenção. "
                 "Clique nos gráficos para filtrar a tela.",
-                className="tela-pergunta",
+                trilha=html.P(_trilha_da_aplicacao(escolha), id="porapp-trilha", className="tela-sobretitulo"),
+                tela="Por aplicação",
+                icone_do_titulo=html.Span(_figura(escolha), id="porapp-figura", className="tela-figura"),
+                selo=html.Span(_selo_da_aplicacao(escolha), id="porapp-selo-slot", className="tela-figura"),
+                filtros=[("PERÍODO E HORÁRIO", filtro)],
             ),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),
@@ -1572,7 +1573,9 @@ def _texto(dados: Leituras) -> str:
     Output(f"{ID_DO_PERIODO}-texto", "children"),
     Output("porapp-corpo", "children"),
     Output("porapp-fontes", "children"),
-    Output("porapp-titulo", "children"),
+    Output("porapp-trilha", "children"),
+    Output("porapp-figura", "children"),
+    Output("porapp-selo-slot", "children"),
     Output(f"{ID_DAS_HORAS}-miolo", "children"),
     Output(f"{ID_DAS_HORAS}-rotulo", "children"),
     Input("relogio", "n_intervals"),
@@ -1590,7 +1593,9 @@ def atualizar(_: int | None, escolhido: Any, horas: Any, tema: str | None, guard
         _texto(dados),
         corpo(dados, esta, tema),
         lista_de_fontes(dados.todas(), dados.agora),
-        _titulo(esta),
+        _trilha_da_aplicacao(esta),
+        _figura(esta),
+        _selo_da_aplicacao(esta),
         regua.miolo(ID_DAS_HORAS, faixa, _volume(dados, esta)),
         regua.rotulo(faixa),
     )

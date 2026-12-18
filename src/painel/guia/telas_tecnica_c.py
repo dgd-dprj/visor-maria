@@ -29,7 +29,7 @@ SKILLS = Tela(
             ),
             de_onde="Produção lê o ramo main do repositório da Maria; Release lê o ramo staging. O uso vem dos logs do ambiente escolhido, no CloudWatch.",
             por_dentro=(
-                "abas_dos_fluxos.topo com filtro_de_ambiente e filtro_de_periodo (padrão periodo.Escolha.TRINTA_DIAS, sem data específica). "
+                "abas_dos_fluxos.cabecalho_da_tela_de_fluxos com filtro_de_ambiente e filtro_de_periodo (padrão periodo.Escolha.TRINTA_DIAS, sem data específica). "
                 "O callback atualizar refaz o corpo a cada minuto (dcc.Interval relogio) e a cada troca de filtro. "
                 "A tabela das skills de desenvolvimento não muda com o ambiente: lê sempre a develop (fontes.RAMO_DAS_FERRAMENTAS)."
             ),
@@ -250,7 +250,7 @@ CONECTORES = Tela(
             nome="Período",
             mostra="No topo, à direita: o período (Hoje, 7, 15 ou 30 dias, ou um mês no calendário). A tela abre em 7 dias.",
             como_ler="O período muda só a coluna de chamadas da tabela de ferramentas. O resto da tela é de agora.",
-            por_dentro="abas_dos_fluxos.topo sem id_do_ambiente (esta tela não tem filtro de ambiente), padrão periodo.Escolha.SETE_DIAS.",
+            por_dentro="abas_dos_fluxos.cabecalho_da_tela_de_fluxos sem id_do_ambiente (esta tela não tem filtro de ambiente), padrão periodo.Escolha.SETE_DIAS.",
         ),
         Quadro(
             nome="Servidor MCP do Visor",
@@ -1342,7 +1342,72 @@ TODAS_AS_MUDANCAS = Tela(
     apelidos=("todas as mudanças", "histórico de mudanças", "auditoria completa"),
 )
 
-TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS, ANALISE_DO_TOM, TODAS_AS_MUDANCAS)
+# ── Novidades para revisar (18/12, issue #118) ───────────────────────────────
+
+NOVIDADES_PARA_REVISAR = Tela(
+    chave="/novidades-para-revisar",
+    nome="Novidades para revisar",
+    onde_fica="No menu, na visão Técnica, o item Novidades para revisar, com o número de rascunhos esperando. Só a administração vê a tela.",
+    em_uma_frase="A fila dos rascunhos de novidade que a IA escreve a partir dos PRs de feature em produção: a administração revisa, publica ou rejeita.",
+    para_quem="Para a administração do Visor, que decide o que a equipe vai ler em Novidades do Visor.",
+    quando_usar="Quando o menu mostrar um número ao lado de Novidades para revisar: há rascunho esperando.",
+    quadros=(
+        Quadro(
+            "Abas",
+            "Rascunho, Revisado, Rejeitado e Publicado, cada uma com a contagem. Ao lado, a busca por título, PR ou palavra; no alto, os filtros de mês e de aplicação.",
+            "O normal é o rascunho virar revisado e depois publicado. Só o publicado aparece para a equipe.",
+            "A tabela novidades do banco do Visor, agrupada pelo status.",
+            "pages/novidades_para_revisar.py; novidades_ia/revisao.py (fila e contagens).",
+        ),
+        Quadro(
+            "Lista",
+            "Para cada novidade: título, PR de origem, tipo, aplicação, data e quatro verificações (prints com dados fictícios, sem dado pessoal, texto sem hífen e em português, revisado por uma pessoa).",
+            "Círculo verde é verificação feita; vazio, ainda não. As três primeiras vêm da geração; a quarta só fica verde depois que uma pessoa revisa.",
+            "O campo checagem da novidade.",
+            "novidades_ia/varredura.py faz a varredura; novidades_ia/revisao.py marca a revisão.",
+        ),
+        Quadro(
+            "Ações da linha",
+            "Abrir revisão (a tela do rascunho), e no menu ⋯: Publicar, Rejeitar, Voltar a rascunho (para uma rejeitada) e Abrir o PR.",
+            "Publicar só libera depois de revisado. Cada ação entra no histórico da novidade, com o resumo de quem agiu, nunca o email.",
+            "A tabela novidade_eventos.",
+            "revisao.publicar, rejeitar e reabrir: cada uma muda o status e grava o evento na mesma transação.",
+        ),
+    ),
+    tarefas=(
+        Tarefa(
+            "Publicar um rascunho",
+            (
+                "Abra Novidades para revisar e fique na aba Rascunho.",
+                "Clique em Abrir revisão, leia o anúncio e os prints, marque que leu e clique em Marcar como revisado.",
+                "Clique em Publicar: a novidade aparece em Novidades do Visor.",
+            ),
+        ),
+        Tarefa(
+            "Achar um rascunho de um PR",
+            (
+                "Abra Novidades para revisar.",
+                "Escreva o número do PR, como 116, ou uma palavra do título na busca.",
+                "Se precisar, escolha o mês e a aplicação nos filtros do alto, à direita.",
+            ),
+        ),
+    ),
+    perguntas=(
+        Pergunta("Rejeitei sem querer. Dá para voltar?", "Dá: na aba Rejeitado, abra o menu ⋯ da linha e clique em Voltar a rascunho."),
+        Pergunta(
+            "Por que o Publicar está cinza?",
+            "Porque a novidade ainda é rascunho. Abra a revisão, marque que leu o texto e os prints e clique em Marcar como revisado: só então o Publicar libera.",
+        ),
+        Pergunta(
+            "A equipe vê os rascunhos?", "Não. A equipe só vê o que está publicado, em Novidades do Visor. Rascunho, revisado e rejeitado ficam só nesta tela."
+        ),
+    ),
+    cuidados=("A equipe só vê o que está publicado; rascunho, revisado e rejeitado ficam só aqui.",),
+    codigo="pages/novidades_para_revisar.py (path /novidades-para-revisar); contador menu-revisar-n no menu; migrações 0001 a 0003 em painel/migracoes/.",
+    apelidos=("fila de novidades", "revisar novidades", "rascunhos"),
+)
+
+TELAS: tuple[Tela, ...] = (SKILLS, CONECTORES, VERSOES, ACESSOS, HISTORICO_DE_PUBLICACOES, CONVERSAS, ANALISE_DO_TOM, TODAS_AS_MUDANCAS, NOVIDADES_PARA_REVISAR)
 
 TERMOS: dict[str, Termo] = {
     "skill": Termo(

@@ -52,6 +52,8 @@ TECNICA = (
     ("Acessos e mudanças", "Acessos e mudanças", "escudo"),
     # 07/12, sem desenho no canvas: a conversa inteira de cada atendimento do release, só para a administração.
     ("Conversas", "Conversas", "conversa"),
+    # 18/12 (issue #118): a fila dos rascunhos de novidade gerados por IA, só para a administração (a tela confere). O contador de rascunhos vai ao lado do nome.
+    ("Novidades para revisar", "Novidades para revisar", "sino"),
 )
 # A tela de entrada, que o seletor de aplicação no topo do menu abre. Desde 01/12, a marca
 # VISOR (e "Visor Maria", no topo do celular) também volta para ela, de qualquer tela.
@@ -77,12 +79,12 @@ TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA + NOTIFICACOES if t[0] not i
 VISOES = (("gestao", "Gestão", GESTAO), ("tecnica", "Técnica", TECNICA))
 # #92: o símbolo de cada visão, para a chave Gestão/Técnica caber no menu recolhido (só os símbolos).
 ICONE_DA_VISAO = {"gestao": "pasta", "tecnica": "ferramenta"}
-RECOLHER = "Recolher o menu"
+RECOLHER = "Recolher menu"
 # O símbolo do Visor (#92, proposta B escolhida em 11/12): em palha, para o fundo verde do menu; e no quadrado
 # verde, para o fundo claro do topo do celular e para o ícone da aba do navegador.
 SIMBOLO = "/assets/visor-simbolo.svg"
 SIMBOLO_EM_FUNDO = "/assets/visor-icone.svg"
-EXPANDIR = "Expandir o menu"
+EXPANDIR = "Expandir menu (Ctrl + B)"
 SEM_LOGIN = "Sem login nesta máquina"
 
 
@@ -108,7 +110,11 @@ def _itens(telas: tuple[tuple[str, str, str], ...] = TELAS) -> list[dcc.Link | h
             # #92: o nome fica num elemento próprio (o menu recolhido o esconde só da vista) e no title.
             itens.append(
                 dcc.Link(
-                    [icone(nome_do_icone), html.Span(rotulo, className="menu-item-rotulo")],
+                    [
+                        icone(nome_do_icone),
+                        html.Span(rotulo, className="menu-item-rotulo"),
+                        html.Span("", id="menu-revisar-n", className="menu-contador") if nome == "Novidades para revisar" else None,
+                    ],
                     href=caminhos[nome],
                     className="menu-item",
                     id={"tipo": "menu-link", "caminho": caminhos[nome]},
@@ -159,13 +165,18 @@ def _quadro_de_notificacoes(prefixo: str) -> html.Div:
             html.Div(
                 [
                     # O título leva à tela Notificações (as últimas); "Ver todas", à página Todas as novidades.
-                    dcc.Link(html.Strong("Notificações"), href="/notificacoes", className="menu-sino-tela", title="Abrir a tela Notificações"),
+                    dcc.Link(
+                        [html.Span(icone("sino"), className="menu-sino-icone"), html.Strong("Notificações")],
+                        href="/notificacoes",
+                        className="menu-sino-tela",
+                        title="Abrir a tela Notificações",
+                    ),
                     html.Span(id=f"{prefixo}-resumo", className="menu-sino-resumo"),
                 ],
                 className="menu-sino-topo",
             ),
             html.Div(id=f"{prefixo}-lista", className="menu-sino-lista"),
-            dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes/todas", className="menu-sino-todas"),
+            dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes", className="menu-sino-todas"),
         ],
         className="topo-painel menu-sino-painel",
         role="dialog",

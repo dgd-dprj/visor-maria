@@ -1,0 +1,105 @@
+name: Novidade por IA
+
+# Issue #118. Ao entrar em produção (push na main, a mesma regra do Publicar), gera o rascunho da novidade de cada PR de
+# feature que entrou nesta subida: sobe o Visor no commit-base e no do PR (dados simulados, os mesmos nos dois), tira os prints,
+# manda ao Bedrock e deixa o pacote no S3 (imagens com nome uuid e um JSON por PR). O Visor importa o pacote para o banco e uma
+# pessoa revisa em /novidades-para-revisar; nada é publicado sozinho.
+#
+# Só roda com as variáveis do repositório NOVIDADE_IA_ROLE_ARN (o papel visor-maria-novidade-ia, infra/painel/novidades_ia.tf) e
+# VISOR_BUCKET_IMAGENS (o bucket privado). Sem elas, não faz nada. Um PR que não é de feature, ou que não mexe em src/painel/pages,
+# não gera nada. Rodar duas vezes o mesmo PR não duplica: o banco só aceita um rascunho por PR.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Número do PR a gerar de novo (vazio: os PRs desta subida)"
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: novidade-ia
+  cancel-in-progress: false
+
+env:
+  REGIAO: sa-east-1
+
+jobs:
+  gerar:
+    if: vars.NOVIDADE_IA_ROLE_ARN != '' && vars.VISOR_BUCKET_IMAGENS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VISOR_BUCKET_IMAGENS: ${{ vars.VISOR_BUCKET_IMAGENS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # o git guarda o commit-base de cada PR; os prints do antes saem dele
+
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.NOVIDADE_IA_ROLE_ARN }}
+          aws-region: ${{ env.REGIAO }}
+
+      - name: Quais PRs de feature entraram nesta subida
+        id: prs
+        env:
+          PR_PEDIDO: ${{ inputs.pr }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          if [ -n "$PR_PEDIDO" ]; then
+            case "$PR_PEDIDO" in *[!0-9]*) echo "::error::pr deve ser um número"; exit 1 ;; esac
+            echo "numeros=$PR_PEDIDO" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          antes="$ANTES"
+          # Primeira subida da main, ou histórico reescrito: só o commit atual.
+          if [ -z "$antes" ] || [ "$antes" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$antes^{commit}" 2>/dev/null; then
+            commits="$GITHUB_SHA"
+          else
+            commits=$(git rev-list "$antes..$GITHUB_SHA")
+          fi
+          numeros=""
+          for c in $commits; do
+            # Os PRs ligados ao commit; só os já mergeados na develop (o PR de release, develop para main, fica de fora).
+            achados=$(gh api "repos/$GITHUB_REPOSITORY/commits/$c/pulls" --jq '.[] | select(.merged_at != null and .base.ref == "develop") | .number')
+            numeros="$numeros $achados"
+          done
+          numeros=$(echo $numeros | tr ' ' '\n' | sort -un | tr '\n' ' ')
+          echo "PRs desta subida: ${numeros:-nenhum}"
+          echo "numeros=$numeros" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar uv
+        if: steps.prs.outputs.numeros != ''
+        uses: astral-sh/setup-uv@v6
+
+      - name: Instalar o Visor e o navegador dos prints
+        if: steps.prs.outputs.numeros != ''
+        run: |
+          uv sync --frozen
+          # O Playwright do Node (o repositório não tem arquivo .js: o código do print fica em scripts/gerar_novidade.py).
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install playwright > /dev/null
+          npx playwright install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+
+      - name: Gerar o pacote de cada PR
+        if: steps.prs.outputs.numeros != ''
+        env:
+          NUMEROS: ${{ steps.prs.outputs.numeros }}
+        run: |
+          # Um PR com problema não impede os outros: o job só falha no fim, se algum falhou.
+          falhou=0
+          for pr in $NUMEROS; do
+            echo "::group::PR #$pr"
+            uv run python scripts/gerar_novidade.py --pr "$pr" --destino pacote || { echo "::error::PR #$pr não gerou a novidade"; falhou=1; }
+            echo "::endgroup::"
+          done
+          exit $falhou

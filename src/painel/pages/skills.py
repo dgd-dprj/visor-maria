@@ -570,8 +570,9 @@ def layout(**_: str) -> html.Div:
     dados = ler(None, None, None, None)
     return html.Div(
         [
-            abas_dos_fluxos.topo(["Maria", "Técnica", "Skills"], ID_DO_AMBIENTE, ID_DO_PERIODO, dados.agora),
-            html.Header([html.H1("Skills", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="flx-cabecalho skl-cabecalho"),
+            abas_dos_fluxos.cabecalho_da_tela_de_fluxos(
+                "Skills", APRESENTACAO, ["Maria", "Técnica", "Skills"], "Skills", ID_DO_AMBIENTE, ID_DO_PERIODO, dados.agora
+            ),
             dcc.Store(id="skl-escolha", data=Escolha().guardar()),
             html.Div(corpo(dados, Escolha()), id="skl-corpo", className="tela-corpo flx-corpo skl-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="skl-fontes"),

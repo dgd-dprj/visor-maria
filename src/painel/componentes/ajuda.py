@@ -23,7 +23,7 @@ def _tela(caminho: str | None) -> Tela | None:
     endereco = (caminho or "/").split("?")[0]
     tela = achar_tela(endereco)
     if tela is None and endereco.strip("/").count("/") >= 1:
-        # Uma página de dentro sem ficha própria (/notificacoes/todas) usa a ficha da tela de cima.
+        # Uma página de dentro sem ficha própria (uma página de dentro) usa a ficha da tela de cima.
         tela = achar_tela("/" + endereco.strip("/").rsplit("/", 1)[0])
     return tela
 

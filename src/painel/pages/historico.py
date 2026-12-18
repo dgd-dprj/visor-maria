@@ -726,8 +726,17 @@ def layout(
     )
     return html.Div(
         [
-            abas_dos_fluxos.topo(["Maria", "Técnica", "Fluxos", "Histórico"], ID_DO_AMBIENTE, ID_DO_PERIODO, dados.agora, periodo_e_horas=filtros),
-            abas_dos_fluxos.cabecalho(PERGUNTA, "hist-pergunta"),
+            abas_dos_fluxos.cabecalho_da_tela_de_fluxos(
+                "Histórico dos fluxos",
+                html.P(PERGUNTA, id="hist-pergunta", className="tela-pergunta"),
+                ["Maria", "Técnica", "Fluxos", "Histórico"],
+                "Histórico dos fluxos",
+                ID_DO_AMBIENTE,
+                ID_DO_PERIODO,
+                dados.agora,
+                periodo_e_horas=filtros,
+                icone_do_titulo="calendario",
+            ),
             abas_dos_fluxos.abas(abas_dos_fluxos.HISTORICO),
             # O calendário lê e grava o dia escolhido da tela; o Histórico guarda o dia dele no
             # hist-escolha, e este fica vazio.
