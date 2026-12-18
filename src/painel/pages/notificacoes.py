@@ -33,12 +33,14 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import notificacoes, novidades
+from painel.componentes.anuncio import anuncio, eh_anuncio
 from painel.componentes.blocos import aria, icone
 from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.dados.banco import BancoIndisponivel
 from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
 from painel.novidades import MESES, TIPOS, Novidade
+from painel.novidades_ia import tela_de_revisao
 
 PAGINA = "/notificacoes"
 dash.register_page(
@@ -722,16 +724,22 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_p
             ],
             className="alr-det-topo",
         ),
-        html.Figure(
-            [html.Img(src=dash.get_asset_url(f"novidades/{n.foto}"), alt=n.descricao_da_foto, className="nov-foto")],
-            className="nov-figura",
-        )
-        if n.foto
-        else None,
-        html.Div([html.Span("ONDE FICA", className="alr-rotulo"), html.Span(n.onde)], className="alr-bloco"),
-        html.Div(
-            [html.Span("COMO USAR", className="alr-rotulo"), html.Ol([html.Li(p) for p in n.passos], className="alr-passos-lista")],
-            className="alr-bloco",
+        *(
+            anuncio(n)
+            if eh_anuncio(n)
+            else [
+                html.Figure(
+                    [html.Img(src=dash.get_asset_url(f"novidades/{n.foto}"), alt=n.descricao_da_foto, className="nov-foto")],
+                    className="nov-figura",
+                )
+                if n.foto
+                else None,
+                html.Div([html.Span("ONDE FICA", className="alr-rotulo"), html.Span(n.onde)], className="alr-bloco"),
+                html.Div(
+                    [html.Span("COMO USAR", className="alr-rotulo"), html.Ol([html.Li(p) for p in n.passos], className="alr-passos-lista")],
+                    className="alr-bloco",
+                ),
+            ]
         ),
         html.Div(_botoes_de_ir(n, seguinte, False), className="nov-acoes") if not na_pagina and (ir or seguinte) else None,
     ]
@@ -1091,6 +1099,8 @@ def _partes_da_novidade(n: Novidade, marcas: Marcas) -> tuple[list[Any], list[An
 def layout_da_novidade(chave: str | None) -> html.Div:
     """A novidade numa página só dela (painel de leitura desligado, o sino e os links compartilhados): o topo padrão com ←
     Voltar para a lista, o título e o resumo, e o detalhe. Abrir a página marca como lida."""
+    if chave and chave.endswith("/revisao"):
+        return tela_de_revisao.layout(chave.removesuffix("/revisao"))
     n = next((x for x in _todas() if x.chave == chave), None)
     voltar = ("Novidades do Visor", PAGINA)
     if n is None:

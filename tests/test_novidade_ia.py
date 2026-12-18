@@ -1,0 +1,179 @@
+"""A novidade gerada por IA (issue #118): checagens, esquema, o modelo (sem chamar a AWS), a gravação e a revisão."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from painel import novidades
+from painel.componentes.anuncio import anuncio, eh_anuncio
+from painel.dados import banco
+from painel.novidades_ia import esquema, gerador, gravar, revisao, tela_de_revisao, varredura
+
+TELAS = ("/notificacoes", "/custos")
+BOM: dict[str, Any] = {
+    "tipo": "tela",
+    "aplicacao": "Visor",
+    "selo": "TELA NOVA",
+    "titulo": "Tela de teste da novidade",
+    "titulo_chamativo": "Veja tudo numa tela só",
+    "subtitulo": "Menos cliques para chegar ao que importa.",
+    "resumo": "Uma tela reúne tudo o que a equipe consultava em duas.",
+    "onde_fica": "No menu, Gestão, Teste.",
+    "passos": [{"titulo": "Abra a tela", "descricao": "Clique em Teste no menu."}, {"titulo": "Escolha o mês", "descricao": "Use o filtro do alto."}],
+    "legenda_antes_depois": "Antes eram duas telas, agora é uma.",
+    "rotulo_do_botao": "Experimente agora",
+    "tela": "/custos",
+}
+
+
+# ── Varredura e esquema ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("texto", "problema"),
+    [
+        ("Fale com ana@exemplo.org", "email"),
+        ("CPF 123.456.789-09 da pessoa", "cpf"),
+        ("Ligue para (21) 99999-8888", "telefone"),
+        ("Máquina 10.0.0.12 fora", "ip"),
+        ("Conta 185327115563 da AWS", "conta_aws"),
+        ("Chave AKIAABCDEFGHIJKLMNOP", "chave_de_acesso"),
+        ("Recebe e-mail do sistema", "hífen"),
+    ],
+)
+def test_a_varredura_pega_dado_pessoal_segredo_e_hifen(texto: str, problema: str) -> None:
+    assert any(problema in p for p in varredura.varrer({"resumo": texto}))
+
+
+def test_texto_limpo_passa_e_o_endereco_do_botao_e_ignorado() -> None:
+    assert varredura.varrer({"resumo": "Veja o gasto do mês por aplicação.", "passos": [{"titulo": "Abra", "descricao": "Clique em Custos."}]}) == []
+    assert varredura.varrer({"tela": "/gestao/maria-1", "resumo": "ok"}, ignorar=("tela",)) == []
+
+
+def test_o_esquema_aceita_o_bom_e_recusa_o_ruim() -> None:
+    assert esquema.validar(json.dumps(BOM), TELAS)[1] == []
+    assert any("tela deve ser" in p for p in esquema.validar({**BOM, "tela": "/outra"}, TELAS)[1])
+    assert any("passos" in p for p in esquema.validar({**BOM, "passos": [BOM["passos"][0]]}, TELAS)[1])
+    assert any("passa de 60" in p for p in esquema.validar({**BOM, "titulo": "x" * 61}, TELAS)[1])
+    assert esquema.validar("isto não é json", TELAS)[1] and esquema.validar([1], TELAS)[1]
+
+
+# ── O modelo, com um cliente de mentira ───────────────────────────────────────────────────────────────────────
+
+
+class _Cliente:
+    def __init__(self, respostas: list[str]) -> None:
+        self.respostas, self.pedidos = respostas, []  # type: list[str], list[dict[str, Any]]
+
+    def converse(self, **pedido: Any) -> dict[str, Any]:
+        self.pedidos.append(pedido)
+        texto = self.respostas[min(len(self.pedidos), len(self.respostas)) - 1]
+        return {"output": {"message": {"content": [{"text": texto}]}}, "usage": {"inputTokens": 100, "outputTokens": 50}}
+
+
+def _gerar(cliente: _Cliente, antes: bytes | None = b"a") -> gerador.Rascunho:
+    return gerador.gerar("Título do PR", "Descrição", "diff", TELAS, antes, b"d", cliente=cliente)
+
+
+def test_o_modelo_roda_em_sao_paulo_com_retencao_zero_e_esquema_json() -> None:
+    cliente = _Cliente([json.dumps(BOM)])
+    r = _gerar(cliente)
+    pedido = cliente.pedidos[0]
+    assert r.problemas == [] and r.tentativas == 1 and (r.tokens_entrada, r.tokens_saida) == (100, 50) and r.regiao == "sa-east-1"
+    assert pedido["modelId"] == "global.anthropic.claude-sonnet-5-5" and pedido["projectIdentifier"].startswith("proj_")
+    assert pedido["outputConfig"]["textFormat"]["type"] == "json_schema"
+    imagens = [b for b in pedido["messages"][0]["content"] if "image" in b]
+    assert len(imagens) == 2 and "temperature" not in pedido.get("inferenceConfig", {})
+
+
+def test_tela_nova_manda_so_o_print_do_depois() -> None:
+    cliente = _Cliente([json.dumps(BOM)])
+    _gerar(cliente, antes=None)
+    assert sum("image" in b for b in cliente.pedidos[0]["messages"][0]["content"]) == 1
+
+
+def test_resposta_com_problema_volta_ao_modelo_com_o_aviso() -> None:
+    ruim = {**BOM, "resumo": "Recebe e-mail com o resumo."}
+    cliente = _Cliente([json.dumps(ruim), json.dumps(BOM)])
+    r = _gerar(cliente)
+    assert r.tentativas == 2 and r.problemas == [] and r.tokens_entrada == 200
+    assert "hífen" in json.dumps(cliente.pedidos[1]["messages"][-1], ensure_ascii=False)
+
+
+def test_sem_conserto_o_rascunho_sai_com_problemas_e_nao_e_gravado(tmp_path: Path) -> None:
+    ruim = {**BOM, "resumo": "Escreva para ana@exemplo.org"}
+    r = _gerar(_Cliente([json.dumps(ruim)]))
+    assert r.tentativas == gerador.TENTATIVAS and r.problemas
+    with pytest.raises(ValueError, match="não é gravado"):
+        gravar.gravar(r, pr_numero=9001, pr_url="", commit_sha="x", antes=None, depois=b"d", pasta=tmp_path)
+
+
+# ── Gravar e revisar, no banco de testes ─────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def rascunho_gravado(tmp_path: Path) -> Iterator[str]:
+    r = _gerar(_Cliente([json.dumps(BOM)]))
+    id_, novo = gravar.gravar(r, pr_numero=9001, pr_url="https://github.com/x/y/pull/9001", commit_sha="abc", antes=b"antes", depois=b"depois", pasta=tmp_path)
+    assert novo
+    novidades.esquecer()
+    yield gravar.fazer_chave(BOM["titulo"])
+    with banco.conectar() as c:
+        c.execute("delete from visor.novidades where id = %s::uuid", (id_,))
+    novidades.esquecer()
+
+
+def test_um_pr_gera_um_rascunho_so(rascunho_gravado: str, tmp_path: Path) -> None:
+    id_, novo = gravar.gravar(_gerar(_Cliente([json.dumps(BOM)])), pr_numero=9001, pr_url="", commit_sha="abc", antes=None, depois=b"d", pasta=tmp_path)
+    assert not novo and id_
+    n = novidades.ler_uma(rascunho_gravado)
+    assert n is not None and n.status == "rascunho" and sorted(i.papel for i in n.imagens) == ["antes", "depois"]
+    assert rascunho_gravado not in {x.chave for x in novidades.ler_do_banco()}  # a equipe não vê rascunho
+
+
+def test_so_publica_depois_de_revisar_e_cada_passo_entra_no_historico(rascunho_gravado: str) -> None:
+    with pytest.raises(revisao.Recusado):
+        revisao.publicar(rascunho_gravado, "p")
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    assert rascunho_gravado not in {x.chave for x in novidades.ler_do_banco()}
+    revisao.publicar(rascunho_gravado, "p")
+    n = novidades.ler_uma(rascunho_gravado)
+    assert n is not None and n.status == "publicado" and rascunho_gravado in {x.chave for x in novidades.ler_do_banco()}
+    assert [e.evento for e in revisao.eventos(rascunho_gravado)] == ["gerado", "revisado", "publicado"]
+    with pytest.raises(revisao.Recusado):
+        revisao.rejeitar(rascunho_gravado, "p")  # publicada não volta
+
+
+def test_rejeitado_nao_aparece_e_nao_publica(rascunho_gravado: str) -> None:
+    revisao.rejeitar(rascunho_gravado, "p")
+    with pytest.raises(revisao.Recusado):
+        revisao.publicar(rascunho_gravado, "p")
+    assert rascunho_gravado not in {x.chave for x in novidades.ler_do_banco()}
+
+
+def test_quem_agiu_nunca_e_o_email() -> None:
+    assert "@" not in revisao.quem_agiu("ana@exemplo.org") and revisao.quem_agiu("local") == "local"
+
+
+def _textos(no: Any) -> str:
+    return json.dumps(no.to_plotly_json() if hasattr(no, "to_plotly_json") else no, default=lambda o: o.to_plotly_json(), ensure_ascii=False)
+
+
+def test_o_anuncio_tem_capa_slider_passos_e_botao(rascunho_gravado: str) -> None:
+    n = novidades.ler_uma(rascunho_gravado)
+    assert n is not None and eh_anuncio(n)
+    texto = _textos(anuncio(n))
+    assert "Experimente agora" in texto and "Veja a diferença" in texto and "Passo a passo" in texto and "nov-slider-valor" in texto
+    assert "Abra a tela" in texto and "/custos" in texto
+
+
+def test_a_tela_de_revisao_mostra_estado_checagens_origem_e_historico(rascunho_gravado: str) -> None:
+    texto = _textos(tela_de_revisao.layout(rascunho_gravado))
+    for esperado in ("Rascunho", "CHECAGENS", "ORIGEM", "#9001", "global.anthropic.claude-sonnet-5-5", "sa-east-1", "HISTÓRICO", "Marcar como revisado"):
+        assert esperado in texto, esperado
+    assert "Rascunho não encontrado" in _textos(tela_de_revisao.layout("nao-existe"))

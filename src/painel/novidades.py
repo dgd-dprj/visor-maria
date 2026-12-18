@@ -29,6 +29,16 @@ VISOR, MARIA, TODAS_AS_APLICACOES = "Visor", "Maria", "Todas as aplicações"
 MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
 
 
+class Imagem(NamedTuple):
+    """Uma imagem da novidade: um print (antes, depois, passo) ou a capa."""
+
+    papel: str  # capa, antes, depois ou passo
+    ordem: int
+    arquivo: str  # em assets/novidades/ (as antigas e, em teste local, as geradas)
+    alt: str
+    legenda: str = ""
+
+
 class Novidade(NamedTuple):
     chave: str
     quando: date
@@ -42,6 +52,9 @@ class Novidade(NamedTuple):
     descricao_da_foto: str = ""  # o texto alternativo
     aplicacao: str = VISOR  # Visor, Maria ou Todas as aplicações
     id: str = ""  # o uuid da linha no banco
+    status: str = "publicado"
+    corpo: dict[str, Any] = {}  # o conteúdo estruturado (capa, antes_depois, passos...); vazio nas antigas
+    imagens: tuple[Imagem, ...] = ()
 
     @property
     def nome_do_tipo(self) -> str:
@@ -57,19 +70,15 @@ class Novidade(NamedTuple):
         return f"{MESES[self.quando.month - 1].capitalize()} de {self.quando.year}"
 
 
-_SQL = """
-select n.id::text, n.chave, n.tipo, n.titulo, n.resumo, n.aplicacao, n.corpo,
-       (n.publicado_em at time zone 'America/Sao_Paulo')::date,
-       c.arquivo, c.alt
-from visor.novidades n
-left join lateral (
-    select arquivo, alt from visor.novidade_imagens i
-    where i.novidade_id = n.id and i.papel = 'capa' and i.arquivo is not null
-    order by i.ordem limit 1
-) c on true
-where n.status = 'publicado'
-order by n.publicado_em desc, n.chave
-"""
+_COLUNAS = """n.id::text, n.chave, n.tipo, n.titulo, n.resumo, n.aplicacao, n.corpo,
+       (coalesce(n.publicado_em, n.criado_em) at time zone 'America/Sao_Paulo')::date, n.status"""
+_IMAGENS = """select n.chave, i.papel, i.ordem, i.arquivo, i.alt, coalesce(i.legenda, '')
+from visor.novidade_imagens i join visor.novidades n on n.id = i.novidade_id
+where i.arquivo is not null and {onde} order by i.papel, i.ordem"""
+
+_SQL = f"select {_COLUNAS} from visor.novidades n where n.status = 'publicado' order by n.publicado_em desc, n.chave"
+_SQL_DA_CHAVE = f"select {_COLUNAS} from visor.novidades n where n.chave = %s"
+
 
 # As novidades mudam pouco: um minuto de cache poupa uma ida ao banco a cada clique.
 VALIDADE_EM_SEGUNDOS = 60.0
@@ -79,16 +88,38 @@ _guardadas: tuple[float, tuple[Novidade, ...]] | None = None
 _falhou_em: float | None = None
 
 
-def _da_linha(linha: tuple[Any, ...]) -> Novidade:
-    id_, chave, tipo, titulo, resumo, aplicacao, corpo, quando, arquivo, alt = linha
+def _da_linha(linha: tuple[Any, ...], imagens: tuple[Imagem, ...]) -> Novidade:
+    id_, chave, tipo, titulo, resumo, aplicacao, corpo, quando, status = linha
     passos = tuple(p["titulo"] for p in corpo.get("passos", []))
-    return Novidade(chave, quando, tipo, titulo, resumo, corpo.get("onde_fica", ""), passos, corpo.get("tela", "/"), arquivo or "", alt or "", aplicacao, id_)
+    capa = next((i for i in imagens if i.papel == "capa"), None)
+    return Novidade(
+        chave, quando, tipo, titulo, resumo, corpo.get("onde_fica", ""), passos, corpo.get("tela", "/"),
+        capa.arquivo if capa else "", capa.alt if capa else "", aplicacao, id_, status, corpo, imagens,
+    )  # fmt: skip
+
+
+def _imagens_por_chave(conexao: Any, onde: str, parametros: tuple[Any, ...] = ()) -> dict[str, list[Imagem]]:
+    por_chave: dict[str, list[Imagem]] = {}
+    for chave, papel, ordem, arquivo, alt, legenda in conexao.execute(_IMAGENS.format(onde=onde), parametros):
+        por_chave.setdefault(chave, []).append(Imagem(papel, ordem, arquivo, alt, legenda))
+    return por_chave
 
 
 def ler_do_banco() -> tuple[Novidade, ...]:
     """As novidades publicadas, a mais nova primeiro. Levanta `BancoIndisponivel` se o banco não responde."""
     with banco.conectar() as conexao:
-        return tuple(_da_linha(linha) for linha in conexao.execute(_SQL))
+        imagens = _imagens_por_chave(conexao, "n.status = 'publicado'")
+        return tuple(_da_linha(linha, tuple(imagens.get(linha[1], ()))) for linha in conexao.execute(_SQL))
+
+
+def ler_uma(chave: str) -> Novidade | None:
+    """Uma novidade em qualquer status (a tela de revisão abre rascunhos). Sem cache."""
+    with banco.conectar() as conexao:
+        linha = conexao.execute(_SQL_DA_CHAVE, (chave,)).fetchone()
+        if linha is None:
+            return None
+        imagens = _imagens_por_chave(conexao, "n.chave = %s", (chave,))
+        return _da_linha(linha, tuple(imagens.get(chave, ())))
 
 
 def todas() -> tuple[Novidade, ...]:

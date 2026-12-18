@@ -3880,3 +3880,51 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .alr-item .nov-app.nov-app-maria { color: #6b5a1c; background: #f5f0d8; box-shadow: inset 0 0 0 1px #d9cf9a; }
 .alr-item.aberto .nov-tipo, .alr-item.aberto .nov-app { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #114e2f; }
 a.nov-proxima, a.nov-ir { text-decoration: none; }
+
+/* ── A novidade em estilo de anúncio e a revisão do rascunho (issue #118) ─────────────────────────────────────────── */
+.anu-capa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: center; padding: 28px; border-radius: 18px; background: linear-gradient(135deg, #eef6ee 0%, #f8faf6 100%); border: 1px solid #dfe8dc; }
+.anu-selo { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #1f6f43; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .06em; }
+.anu-manchete { margin: 14px 0 8px; font-size: 30px; line-height: 1.15; color: #17301f; }
+.anu-sub { margin: 0 0 18px; font-size: 16px; color: #3f5646; }
+.anu-botao { display: inline-block; padding: 11px 20px; border-radius: 10px; background: #1f6f43; color: #fff; font-weight: 600; text-decoration: none; }
+.anu-botao:hover, .anu-botao:focus-visible { background: #17573a; }
+.anu-capa-imagem img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #dfe8dc; box-shadow: 0 8px 28px rgba(23, 48, 31, .14); }
+.anu-bloco { margin-top: 28px; }
+.anu-subtitulo { margin: 0 0 12px; font-size: 18px; color: #17301f; }
+.anu-slider { --pos: 50%; position: relative; overflow: hidden; border-radius: 12px; border: 1px solid #dfe8dc; background: #f6f7f4; user-select: none; }
+.anu-slider img { display: block; width: 100%; height: auto; }
+.anu-antes { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+.anu-antes img { height: 100%; object-fit: cover; object-position: left top; }
+.anu-alca { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 3px; margin-left: -1px; background: #1f6f43; pointer-events: none; }
+.anu-rotulo { position: absolute; top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(23, 48, 31, .82); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; pointer-events: none; }
+.anu-rotulo-antes { left: 10px; }
+.anu-rotulo-depois { right: 10px; }
+.anu-controle { position: absolute; left: 0; right: 0; top: 0; bottom: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.anu-controle:focus-visible { opacity: 1; outline: 3px solid #1f6f43; outline-offset: -3px; background: transparent; }
+.anu-dica, .anu-legenda { margin: 8px 0 0; font-size: 13px; color: #5d6f63; }
+.anu-passos { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.anu-passo { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: start; }
+.anu-passo p { margin: 4px 0 0; color: #3f5646; }
+.anu-numero { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #1f6f43; color: #fff; font-weight: 700; }
+.anu-passo-imagem { max-width: 100%; margin-top: 10px; border-radius: 10px; border: 1px solid #dfe8dc; }
+.anu-onde { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.rev-faixa { margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: #fff7e0; border: 1px solid #f0dc9b; color: #6b5200; font-weight: 600; }
+.rev-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.rev-lateral { display: grid; gap: 14px; position: sticky; top: 16px; }
+.rev-bloco { padding: 14px 16px; border-radius: 12px; border: 1px solid #e6e9e2; background: #fff; display: grid; gap: 8px; }
+.rev-linha { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.rev-rotulo { color: #5d6f63; }
+.rev-valor { text-align: right; overflow-wrap: anywhere; }
+.rev-lista { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.rev-marca { display: inline-block; width: 18px; color: #8a948c; }
+.rev-marca.ok { color: #1f6f43; font-weight: 700; }
+.rev-estado { justify-self: start; padding: 3px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; background: #fff7e0; color: #6b5200; }
+.rev-estado-revisado { background: #e6f1ff; color: #174a7c; }
+.rev-estado-publicado { background: #e3f4e8; color: #1f6f43; }
+.rev-estado-rejeitado { background: #fde8e8; color: #8a1f1f; }
+.rev-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.rev-botoes button:disabled { opacity: .45; cursor: not-allowed; }
+.rev-aviso { margin: 0; font-size: 13px; color: #8a1f1f; }
+@media (max-width: 1000px) { .anu-capa, .rev-colunas { grid-template-columns: minmax(0, 1fr); } .rev-lateral { position: static; } }
+.anu-rotulo-do-controle { position: absolute; inset: 0; margin: 0; }
+.anu-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,0 +1,120 @@
+"""Grava o rascunho no banco do Visor (issue #118): a novidade, as imagens e o evento "gerado".
+
+Um PR gera no máximo um rascunho (`unique (aplicacao, pr_numero)`): rodar de novo para o mesmo PR não duplica.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+import uuid
+from pathlib import Path
+
+from painel.dados import banco
+from painel.novidades_ia.gerador import Rascunho
+
+PASTA_DAS_IMAGENS = Path(__file__).resolve().parent.parent / "assets" / "novidades" / "geradas"
+
+
+def fazer_chave(titulo: str) -> str:
+    base = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", base).strip("-")[:60].strip("-") or "novidade"
+
+
+def gravar(
+    rascunho: Rascunho,
+    *,
+    pr_numero: int,
+    pr_url: str,
+    commit_sha: str,
+    antes: bytes | None,
+    depois: bytes,
+    issue_numero: int | None = None,
+    pasta: Path = PASTA_DAS_IMAGENS,
+) -> tuple[str, bool]:
+    """Devolve o id da novidade e se foi criada agora (False: este PR já tinha rascunho)."""
+    if rascunho.problemas:
+        raise ValueError("rascunho com problemas não é gravado: " + "; ".join(rascunho.problemas))
+    c = rascunho.conteudo
+    chave = fazer_chave(c["titulo"])
+    passos = c["passos"]
+    corpo = {
+        "versao_esquema": 1,
+        "onde_fica": c["onde_fica"],
+        "passos": passos,
+        "tela": c["tela"],
+        "capa": {
+            "selo": c["selo"],
+            "titulo_chamativo": c["titulo_chamativo"],
+            "subtitulo": c["subtitulo"],
+            "cta": {"rotulo": c["rotulo_do_botao"], "destino": c["tela"]},
+        },
+        "antes_depois": {"legenda": c["legenda_antes_depois"]} if antes else None,
+    }
+    checagem = {
+        "dados_ficticios": True,
+        "varredura_de_dado_pessoal": "ok",
+        "texto": "ok",
+        "revisado_por_pessoa": False,
+        "tentativas_do_modelo": rascunho.tentativas,
+    }
+    with banco.conectar() as conexao:
+        ja = conexao.execute("select id::text from visor.novidades where aplicacao = %s and pr_numero = %s", (c["aplicacao"], pr_numero)).fetchone()
+        if ja:
+            return str(ja[0]), False
+        existe = conexao.execute("select 1 from visor.novidades where chave = %s", (chave,)).fetchone()
+        if existe:
+            chave = f"{chave[:50]}-pr{pr_numero}"
+        linha = conexao.execute(
+            """insert into visor.novidades (chave, tipo, aplicacao, titulo, resumo, corpo, status, pr_numero, pr_url, issue_numero, commit_sha,
+                   modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem)
+               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) returning id::text""",
+            (
+                chave,
+                c["tipo"],
+                c["aplicacao"],
+                c["titulo"],
+                c["resumo"],
+                json.dumps(corpo, ensure_ascii=False),
+                pr_numero,
+                pr_url,
+                issue_numero,
+                commit_sha,
+                rascunho.modelo,
+                rascunho.regiao,
+                rascunho.versao_prompt,
+                rascunho.tokens_entrada,
+                rascunho.tokens_saida,
+                json.dumps(checagem),
+            ),
+        ).fetchone()
+        assert linha
+        id_ = str(linha[0])
+        pasta.mkdir(parents=True, exist_ok=True)
+        imagens: list[tuple[str, int, bytes, str]] = []
+        if antes:
+            imagens.append(("antes", 0, antes, "Como a tela era antes"))
+        imagens.append(("depois", 0, depois, "Como a tela ficou"))
+        for papel, ordem, dados, alt in imagens:
+            nome = f"{uuid.uuid4()}.png"
+            (pasta / nome).write_bytes(dados)
+            conexao.execute(
+                "insert into visor.novidade_imagens (novidade_id, papel, ordem, arquivo, alt, largura, altura) values (%s, %s, %s, %s, %s, 1400, 900)",
+                (id_, papel, ordem, f"geradas/{nome}", alt),
+            )
+        conexao.execute(
+            "insert into visor.novidade_eventos (novidade_id, evento, por, detalhe) values (%s, 'gerado', 'sistema', %s::jsonb)",
+            (
+                id_,
+                json.dumps(
+                    {
+                        "modelo": rascunho.modelo,
+                        "regiao": rascunho.regiao,
+                        "versao_prompt": rascunho.versao_prompt,
+                        "tokens": [rascunho.tokens_entrada, rascunho.tokens_saida],
+                    }
+                ),
+            ),
+        )
+    return id_, True
