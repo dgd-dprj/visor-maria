@@ -30,7 +30,7 @@ from painel import gasto
 from painel.aplicacoes import EM_BREVE, ICONES, NOMES, ORDEM
 from painel.componentes import regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, quadro_do_canvas, texto_de_falha
-from painel.componentes.cabecalho import filtro_de_mes, registrar_calendario
+from painel.componentes.cabecalho import cabecalho_da_tela, filtro_de_mes, registrar_calendario
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES
 from painel.dados import fontes, obter_fonte
@@ -1504,27 +1504,17 @@ def layout(app: str | None = None, horas: str | None = None, **_: str) -> html.D
     dados = ler(escolha)
     return html.Div(
         [
-            # Como no canvas (Custos, 01/12): o sobretítulo, o nome e o filtro de mês à direita.
-            html.Header(
-                [
-                    html.Div(
-                        html.Div([html.P("GESTÃO · CONTA DA AWS", className="app-sobretitulo"), html.H1("Custos", className="tela-nome")]),
-                        className="app-titulo",
-                    ),
-                    html.Div(
-                        [
-                            html.Div(
-                                [html.P("MÊS", className="tela-filtro-rotulo"), filtro_de_mes(ID_DO_MES, dados.agora, mes_padrao(dados.custos, dados.agora))],
-                                className="tela-filtro",
-                            ),
-                            html.Div([html.P("TENDÊNCIA", className="tela-filtro-rotulo"), filtro_de_tendencia(escolha)], className="tela-filtro"),
-                        ],
-                        className="cus-filtros-topo",
-                    ),
+            # O cabeçalho padrão (#112): Voltar, trilha, ícone, título, descrição e, à direita, o mês e a tendência.
+            cabecalho_da_tela(
+                "Custos",
+                html.P(_pergunta(dados), id="custos-pergunta", className="tela-pergunta"),
+                trilha="CONTA DA AWS · GESTÃO · CUSTOS",
+                tela="Custos",
+                filtros=[
+                    ("MÊS", filtro_de_mes(ID_DO_MES, dados.agora, mes_padrao(dados.custos, dados.agora))),
+                    ("TENDÊNCIA", filtro_de_tendencia(escolha)),
                 ],
-                className="tela-cabecalho app-cabecalho",
             ),
-            html.P(_pergunta(dados), id="custos-pergunta", className="tela-pergunta"),
             dcc.Store(id="custos-escolha", data=escolha.guardar()),
             # A faixa da régua do quadro de IA mora fora do corpo: o corpo é redesenhado a cada volta.
             dcc.Store(id=ID_DAS_HORAS, data=regua.valor(faixa)),

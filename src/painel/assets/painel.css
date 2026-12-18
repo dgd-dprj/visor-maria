@@ -3771,3 +3771,19 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .menu-sino-tela { display: inline-flex; align-items: center; gap: 10px; }
 .menu-sino-icone { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: 9px; background: #e7eee9; color: #114e2f; }
 .menu-sino-icone .icone { width: 16px; height: 16px; }
+
+/* Título com ícone, selo e filtros do cabeçalho padrão (#112). */
+.tela-titulo { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.tela-titulo .tela-nome { grid-column: auto; grid-row: auto; }
+.tela-titulo .porapp-rosto { width: 48px; height: 48px; }
+.tela-filtros { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+.tela-filtros .tela-filtro { grid-column: auto; grid-row: auto; }
+.tela-filtros .tela-filtro[hidden] { display: none; }
+@media (min-width: 1100px) {
+  .tela-sobretitulo + .tela-cabecalho .tela-filtros { margin-top: -22px; }
+  .tela-sobretitulo + .tela-cabecalho .tela-filtros .tela-filtro { margin-top: 0; }
+}
+@media (max-width: 1099px) {
+  .tela-filtros { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+}
+.tela-figura { display: contents; }

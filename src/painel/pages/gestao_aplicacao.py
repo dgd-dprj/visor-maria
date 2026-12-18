@@ -18,7 +18,7 @@ from dash import Input, Output, State, callback, dcc, html
 from painel import aplicacoes, periodo
 from painel.aplicacoes import EM_BREVE, ESTADOS, ICONES, NOMES, O_QUE_FAZ, ORDEM, SIGLAS, Cartao, Leituras, codigo, ler
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
-from painel.componentes.cabecalho import filtro_de_periodo, registrar_calendario
+from painel.componentes.cabecalho import cabecalho_da_tela, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import MESES, dinheiro, numero
 from painel.dados import fontes, obter_fonte
 from painel.dados.modelo import Alarme, Estado, EstadoDoAlarme, GastoDeIA, Leitura, RecursoDaAplicacao, TipoDeAlarme
@@ -418,26 +418,15 @@ def layout(app: str | None = None, **_: str) -> html.Div:
     filtro = filtro_de_periodo(ID_DO_PERIODO, dados.agora, periodo.Escolha.TRINTA_DIAS)
     return html.Div(
         [
-            # Como no canvas (01/12): o ícone, o sobretítulo e o nome; o estado fica nos botões das aplicações.
-            html.Header(
-                [
-                    html.Div(
-                        [
-                            html.Span(icone(ICONES[chave]), className="app-titulo-icone"),
-                            html.Div(
-                                [html.P(f"GESTÃO · VISÃO GERAL · {SIGLAS[chave]}", className="app-sobretitulo"), html.H1(NOMES[chave], className="tela-nome")]
-                            ),
-                        ],
-                        className="app-titulo",
-                    ),
-                    # O período só muda os números da Maria; nas outras, os números são dos últimos 7 dias.
-                    html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro", hidden=chave != "maria"),
-                ],
-                className="tela-cabecalho app-cabecalho",
-            ),
-            html.P(
+            # O cabeçalho padrão (#112): Voltar, trilha, ícone da aplicação, nome, descrição e o período (só da Maria: nas
+            # outras, os números são dos últimos 7 dias). O estado fica nos botões das aplicações.
+            cabecalho_da_tela(
+                NOMES[chave],
                 "A situação de uma aplicação: o que está funcionando, os alertas, o que ela usa na AWS e quanto custa. Os botões abaixo trocam de aplicação.",
-                className="tela-pergunta",
+                trilha=f"GESTÃO · VISÃO GERAL · {SIGLAS[chave]}",
+                tela="Aplicação",
+                icone_do_titulo=ICONES[chave],
+                filtros=[("PERÍODO", filtro)] if chave == "maria" else None,
             ),
             dcc.Store(id="app-chave", data=chave),
             html.Div(corpo(dados, chave, alarmes, gasto), id="app-corpo", className="tela-corpo"),
