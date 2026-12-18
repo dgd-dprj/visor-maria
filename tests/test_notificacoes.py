@@ -501,25 +501,23 @@ def test_o_sino_conta_e_lista_para_cada_pessoa(monkeypatch: pytest.MonkeyPatch) 
     tela = _tela()
     g = Guarda()
     monkeypatch.setattr(notificacoes, "guarda", lambda: g)
-    numero, escondido, lista, resumo, menu_n, menu_escondido = tela["contar_no_sino"](0, 0)
+    numero, escondido, lista, resumo = tela["contar_no_sino"](0, 0)
     assert (numero, escondido, resumo) == (str(len(NOVIDADES)), False, f"{len(NOVIDADES)} não lidas") and len(lista) == 20
-    assert (menu_n, menu_escondido) == (numero, escondido)  # o número de Novidades no menu é o mesmo do sino
     notificacoes.marcar_lidos(g, notificacoes.LOCAL, [n.chave for n in NOVIDADES], [n.chave for n in NOVIDADES])
-    numero, escondido, lista, resumo, menu_n, menu_escondido = tela["contar_no_sino"](0, 1)
+    numero, escondido, lista, resumo = tela["contar_no_sino"](0, 1)
     assert (numero, escondido, resumo) == ("0", True, "Tudo lido")
     assert not [x for x in lista if "nao-lida" in str(_props(x)["className"])]
 
 
-def test_o_menu_lateral_tem_novidades_e_nao_repete_a_conta() -> None:
-    """14/12: o perfil fica só na barra do topo. 18/12 (pedido do Icaro): as Novidades voltam ao menu, com o número
-    das não lidas; o sino do topo continua."""
+def test_o_menu_lateral_nao_tem_mais_notificacoes_nem_a_conta() -> None:
+    """14/12: o sino e o perfil ficam só na barra do topo; o menu lateral não repete nenhum dos dois."""
     from painel.componentes.menu import menu
 
     montado = menu()
     ids = [_props(c).get("id") for c in _componentes(montado)]
-    assert {"tipo": "menu-link", "caminho": "/notificacoes"} in ids and "menu-novidades-n" in ids and "menu-sino" not in ids
+    assert {"tipo": "menu-link", "caminho": "/notificacoes"} not in ids and "menu-sino" not in ids and "menu-alertas-n" not in ids
     textos = list(_textos(montado))
-    assert "Novidades" in textos and "Sem login nesta máquina" not in textos and "Entrou com o Google" not in textos
+    assert "Sem login nesta máquina" not in textos and "Entrou com o Google" not in textos and "Notificações" not in textos
 
 
 def _ids(montado: Any) -> list[str]:
