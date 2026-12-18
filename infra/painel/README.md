@@ -200,6 +200,31 @@ Para atualizar o painel: enviar a imagem nova e reiniciar o serviço, que puxa a
 `aws ssm send-command --document-name AWS-RunShellScript --parameters 'commands=["systemctl restart visor-maria"]' --instance-ids <id>`.
 Para mudar o script de subida, recrie a instância: `terraform apply -replace=aws_instance.painel`.
 
+## Novidades geradas por IA (issue #118, `novidades_ia.tf`)
+
+Só planejado até aqui: nada disto existe na AWS enquanto o Ícaro não aplicar.
+
+- **Banco**: um RDS Postgres 16 só do Visor (`visor-maria`, `db.t4g.micro`, 20 GB gp3 criptografado, sem acesso público, backup de
+  7 dias, proteção contra exclusão). Fica na VPC padrão; o grupo de segurança `visor-maria-banco` só aceita a porta 5432 vinda do
+  grupo do painel. A senha é gerenciada pelo RDS no Secrets Manager e nunca entra no estado do Terraform.
+- **Bucket** `visor-maria-novidades-<conta>`: privado (bloqueio total de acesso público, só HTTPS, criptografia, sem versionamento).
+  `novidades/` guarda as imagens (nome uuid), `pendentes/` os pacotes da CI e `processados/` os já importados (expiram em 90 dias).
+- **Papel da CI** `visor-maria-novidade-ia`: só aceita a `main` deste repositório (OIDC). Só escreve em `novidades/` e `pendentes/`
+  e só chama o Claude Sonnet 5.5 (perfil global) pelo projeto de retenção zero. Não lê o bucket nem alcança o banco.
+- **Papel do painel**: ganha a senha do banco, a leitura de `novidades/` e `pendentes/`, e mover o pacote para `processados/`.
+
+Depois do `apply`:
+
+1. Guardar `terraform output papel_da_novidade_ia` na variável `NOVIDADE_IA_ROLE_ARN` e `terraform output bucket_das_novidades` na
+   `VISOR_BUCKET_IMAGENS` do repositório (o workflow `novidade-ia.yml` não roda sem as duas).
+2. O script de subida da instância só roda na criação e agora lê a senha do banco, aplica as migrações e passa o bucket ao painel:
+   recriar a instância com `terraform apply -replace=aws_instance.painel` (o painel não guarda estado; fica fora do ar por alguns
+   minutos). Sem isso, a instância atual não enxerga o banco.
+3. Quem aplica precisa de permissão para criar RDS, bucket e grupo de segurança: a política `visor-maria-terraform` (`governanca.tf`)
+   não cobre isso hoje, então este apply é do Ícaro.
+
+Custo estimado: RDS `db.t4g.micro` cerca de US$ 15 a 20 por mês com o disco; bucket e chamadas ao Bedrock, centavos.
+
 ## Horário
 
 Desliga todo dia às 21:00 e liga às 08:00, no fuso de Brasília (`hora_de_desligar`, `hora_de_ligar`;
