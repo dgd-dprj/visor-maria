@@ -422,6 +422,82 @@ TOUR = """(function () {
 })();
 """
 
+# Hover card no estilo do shadcn/ui (18/12): com o menu recolhido, passar o mouse (ou o foco do teclado) num símbolo
+# mostra o nome que ficou oculto. O menu rola e corta o que passa da borda, então o cartão é um elemento fixo no
+# <body>, e não um filho do item. O nome já é lido pelo leitor de tela (fica só fora da vista), por isso o cartão é aria-hidden.
+CARTAO_DO_MENU = """(function () {
+  "use strict";
+  var ALVOS = ".menu-item, .visao-opcao, .menu-recolher";
+  var ABRE = 150, FECHA = 100;
+  var cartao = null, atual = null, esperaAbrir = null, esperaFechar = null;
+
+  function recolhido() {
+    var menu = document.getElementById("menu");
+    return !!menu && menu.getBoundingClientRect().width < 120;
+  }
+  function nomeDe(alvo) {
+    var r = alvo.querySelector(".menu-item-rotulo, .visao-rotulo");
+    var texto = r ? r.textContent : (alvo.getAttribute("aria-label") || alvo.getAttribute("data-titulo-cartao") || alvo.getAttribute("title") || "");
+    return (texto || "").replace(/\\s+/g, " ").trim();
+  }
+  function fechar() {
+    clearTimeout(esperaAbrir);
+    clearTimeout(esperaFechar);
+    if (cartao) { cartao.setAttribute("data-estado", "fechado"); cartao.hidden = true; }
+    if (atual) {
+      var guardado = atual.getAttribute("data-titulo-cartao");
+      if (guardado !== null) { atual.setAttribute("title", guardado); atual.removeAttribute("data-titulo-cartao"); }
+    }
+    atual = null;
+  }
+  function abrir(alvo) {
+    if (!recolhido()) { return; }
+    var nome = nomeDe(alvo);
+    if (!nome) { return; }
+    if (atual && atual !== alvo) { fechar(); }
+    atual = alvo;
+    // O title do navegador mostraria o mesmo nome por cima do cartão: sai enquanto o cartão está aberto.
+    if (alvo.hasAttribute("title")) { alvo.setAttribute("data-titulo-cartao", alvo.getAttribute("title")); alvo.removeAttribute("title"); }
+    if (!cartao) {
+      cartao = document.createElement("div");
+      cartao.className = "cartao-menu";
+      cartao.setAttribute("aria-hidden", "true");
+      document.body.appendChild(cartao);
+    }
+    cartao.textContent = nome;
+    cartao.hidden = false;
+    var r = alvo.getBoundingClientRect();
+    cartao.style.left = Math.round(r.right + 10) + "px";
+    cartao.style.top = Math.round(r.top + r.height / 2) + "px";
+    cartao.setAttribute("data-estado", "aberto");
+  }
+  function entrou(e) {
+    var alvo = e.target.closest ? e.target.closest(ALVOS) : null;
+    if (!alvo || !alvo.closest("#menu")) { return; }
+    clearTimeout(esperaFechar);
+    if (atual === alvo) { return; }
+    clearTimeout(esperaAbrir);
+    esperaAbrir = setTimeout(function () { abrir(alvo); }, atual ? 0 : ABRE);
+  }
+  function saiu(e) {
+    var alvo = e.target.closest ? e.target.closest(ALVOS) : null;
+    if (!alvo || !alvo.closest("#menu")) { return; }
+    if (e.relatedTarget && alvo.contains(e.relatedTarget)) { return; }
+    clearTimeout(esperaAbrir);
+    esperaFechar = setTimeout(fechar, FECHA);
+  }
+  document.addEventListener("mouseover", entrou);
+  document.addEventListener("mouseout", saiu);
+  document.addEventListener("focusin", entrou);
+  document.addEventListener("focusout", saiu);
+  document.addEventListener("click", fechar, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { fechar(); } });
+  window.addEventListener("scroll", fechar, true);
+  window.addEventListener("resize", fechar);
+})();
+"""
+
+
 # O clique no "?" abre o tour com os passos da tela aberta; o título do botão não muda.
 ABRIR_TOUR = """function (n, passos) {
   if (n && window.visorTour) { window.visorTour.abrir(passos); }
