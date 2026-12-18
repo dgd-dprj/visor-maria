@@ -3104,7 +3104,7 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .menu-recolher .icone { width: 20px; height: 20px; transition: transform 0.2s ease; }
 .menu-recolher:hover { background: rgb(255 255 255 / 8%); }
 .menu-recolher:focus-visible { outline: 2px solid #ccc692; outline-offset: 2px; }
-:root[data-tema="claro"] .menu-recolher { color: #ccc692; }
+:root[data-tema="claro"] .menu-recolher { color: #c9d6ce; }
 .visao-opcao { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .visao-opcao .icone { width: 15px; height: 15px; }
 .menu-item { position: relative; }
