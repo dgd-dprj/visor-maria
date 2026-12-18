@@ -3136,6 +3136,20 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   :root[data-menu="recolhido"] .menu-conta { flex-direction: column; gap: 6px; padding: 10px 0 0; }
 }
 
+/* Transição ao recolher/expandir o menu: a largura do menu e a margem da tela andam juntas,
+   no mesmo tempo e na mesma curva, para o conteúdo acompanhar sem salto. */
+@media (min-width: 600px) {
+  .menu {
+    overflow-x: hidden;
+    transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1), padding 0.28s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.28s ease;
+  }
+  .conteudo { transition: margin-left 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+  .menu-item, .menu-app, .menu-conta { transition: padding 0.28s cubic-bezier(0.4, 0, 0.2, 1), gap 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu, .conteudo, .menu-item, .menu-app, .menu-conta { transition: none; }
+}
+
 /* Tablet: o menu fica recolhido ao lado da tela; aberto, passa por cima dela, com o fundo escuro. */
 @media (min-width: 600px) and (max-width: 1279px) {
   .conteudo { margin-left: 72px; }
