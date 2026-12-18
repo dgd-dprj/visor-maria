@@ -479,6 +479,17 @@ def test_cada_novidade_diz_a_aplicacao() -> None:
     assert set(app.values()) <= {"Maria", "Todas as aplicações", "Visor"}
 
 
+def test_o_item_mostra_a_badge_do_tipo_e_a_da_aplicacao() -> None:
+    tela = _tela()
+    maria = next(n for n in NOVIDADES if n.nome_da_aplicacao == "Maria")
+    item = tela["_item"](maria, True, Marcas(), tela["Exibir"]())
+    textos = list(_textos(item))
+    assert maria.nome_do_tipo in textos and "Maria" in textos
+    assert [c for c in _componentes(item) if "nov-app" in str(_props(c).get("className", "")).split()]
+    compacta = list(_textos(tela["_item"](maria, False, Marcas(), tela["Exibir"](densidade="compacta"))))
+    assert "Maria" not in compacta
+
+
 def test_a_lida_fica_com_a_bolinha_cinza_na_lista() -> None:
     tela = _tela()
     n, ex = NOVIDADES[0], tela["Exibir"]()

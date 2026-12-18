@@ -162,6 +162,10 @@ COLUNAS = 5
 CHIP_DA_APLICACAO = {"Maria": "alr-chip-ouro", "Visor": "nvt-app-visor", "Todas as aplicações": "alr-chip-cinza"}
 
 
+# A badge da aplicação na lista: Maria em dourado claro, Visor e todas as aplicações em branco com borda.
+CHIP_DO_ITEM = {"Maria": "nov-app-maria"}
+
+
 class Exibir(NamedTuple):
     painel: str = "direita"  # direita, embaixo ou desligado
     densidade: str = "confortavel"
@@ -611,6 +615,9 @@ def _item(n: Novidade, aberta: bool, marcas: Marcas, ex: Exibir) -> html.Button:
                         [
                             _ponto(lida, ex),
                             html.Span(n.nome_do_tipo, className="alr-item-sit nov-tipo") if not compacta else None,
+                            html.Span(n.nome_da_aplicacao, className="alr-item-sit nov-app " + CHIP_DO_ITEM.get(n.nome_da_aplicacao, ""))
+                            if not compacta
+                            else None,
                             html.Span("★", className="alr-item-salvo", title="Salva") if salva else None,
                             html.Span(_data(n), className="nov-item-data") if compacta else None,
                         ],

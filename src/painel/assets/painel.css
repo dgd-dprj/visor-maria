@@ -3875,3 +3875,9 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
   .nov-barra .nvt-situacao-abas, .nov-barra .nvt-segmentos { width: 100%; box-sizing: border-box; }
   .nov-barra .nvt-segmento { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
 }
+
+/* Badges do item da lista: tipo (verde claro) e aplicação (branca com borda; Maria em dourado claro). Com o item
+   aberto (fundo verde claro), as duas viram brancas com borda e texto verde escuro, para não sumirem no fundo. */
+.alr-item .nov-app { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #c9d3cc; }
+.alr-item .nov-app.nov-app-maria { color: #6b5a1c; background: #f5f0d8; box-shadow: inset 0 0 0 1px #d9cf9a; }
+.alr-item.aberto .nov-tipo, .alr-item.aberto .nov-app { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #114e2f; }
