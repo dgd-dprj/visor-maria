@@ -271,7 +271,7 @@ VOLTAR_DAS_TELAS: dict[str, tuple[str, str]] = {
     "Acessos e mudanças": _RAIZ,
     "Todas as mudanças": ("Acessos e mudanças", "/acessos"),
     "Conversas": _RAIZ,
-    "Análise do tom": _RAIZ,
+    "Análise do tom": ("Conversas", "/conversas"),
     "Todas as novidades": ("Novidades do Visor", "/notificacoes"),
 }
 _PADRAO: Any = object()
@@ -299,12 +299,13 @@ def cabecalho_da_tela(
     filtros: list[tuple[str, Any]] | None = None,
     acoes: list[Any] | None = None,
     classe: str = "",
+    esconder_filtros: bool = False,
 ) -> html.Div:
     """O cabeçalho padrão de todas as telas (18/12, issue #112), de cima para baixo: o "← Voltar" para a tela-mãe, a
     trilha pequena, o ícone ao lado do título (e o selo, se houver), a descrição e, à direita, os filtros, cada um com o
     rótulo em cima. As partes que um callback troca (trilha, título, descrição, ícone, selo) podem vir como componentes
     com id. `tela` é o nome da tela registrada: dele saem o ícone do menu e o destino do Voltar; `voltar` (nome, endereço)
-    ou `None` substitui o destino; `classe` entra no <header> para a tela ainda ajustar o espaçamento."""
+    ou `None` substitui o destino; `esconder_filtros` deixa os filtros na página, sem aparecer (os callbacks precisam deles); `classe` entra no <header> para a tela ainda ajustar o espaçamento."""
     if voltar is _PADRAO:
         voltar = VOLTAR_DAS_TELAS.get(tela or "")
     figura = icone_do_titulo if icone_do_titulo is not None else _icone_do_menu(tela)
@@ -317,6 +318,7 @@ def cabecalho_da_tela(
             html.Div(
                 [html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro") for rotulo, filtro in filtros],
                 className="tela-filtros",
+                hidden=esconder_filtros,
             )
             if filtros
             else None,

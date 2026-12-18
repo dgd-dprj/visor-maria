@@ -200,11 +200,13 @@ def test_sem_a_administracao_os_filtros_ficam_escondidos_e_vazios(monkeypatch: p
     monkeypatch.setattr(tm, "quem_ve", lambda: QuemVe(False, "x@exemplo.org", None))
     tela = tm.layout(periodo="7dias")
     topo, filtro = tela.children[0], next(c for c in tela.children if getattr(c, "id", None) == tm.ID_DOS_FILTROS)
-    assert topo.children[1].style == tm.ESCONDIDO and filtro.style == tm.ESCONDIDO and filtro.children == []
+    filtros_do_topo = topo.children[2].children[1]  # o cabeçalho padrão: Voltar, trilha, <header> com o título e os filtros
+    assert filtros_do_topo.className == "tela-filtros" and filtros_do_topo.hidden is True
+    assert filtro.style == tm.ESCONDIDO and filtro.children == []
     assert "só para a administração" in " ".join(_textos(tela))
 
 
 def test_a_tela_abre(layout_da_tela: Callable[[str], Any]) -> None:
     texto = " ".join(_textos(layout_da_tela("Todas as mudanças")))
-    assert "Todas as mudanças" in texto and "TÉCNICA · SÓ ADMINISTRAÇÃO" in texto and "Acessos e mudanças" in texto
+    assert "Todas as mudanças" in texto and "Só administração" in texto and "Acessos e mudanças" in texto
     assert "PERÍODO E HORÁRIO" in texto and "FILTRO DA TABELA" in texto

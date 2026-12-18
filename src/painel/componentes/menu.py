@@ -82,7 +82,7 @@ RECOLHER = "Recolher menu"
 # verde, para o fundo claro do topo do celular e para o ícone da aba do navegador.
 SIMBOLO = "/assets/visor-simbolo.svg"
 SIMBOLO_EM_FUNDO = "/assets/visor-icone.svg"
-EXPANDIR = "Expandir menu"
+EXPANDIR = "Expandir menu (Ctrl + B)"
 SEM_LOGIN = "Sem login nesta máquina"
 
 

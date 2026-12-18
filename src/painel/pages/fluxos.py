@@ -718,8 +718,16 @@ def layout(
     )
     return html.Div(
         [
-            abas_dos_fluxos.topo(["Maria", "Técnica", "Fluxos"], ID_DO_AMBIENTE, ID_DO_PERIODO, agora, periodo_e_horas=filtros),
-            abas_dos_fluxos.cabecalho(_pergunta(dados), "flx-pergunta"),
+            abas_dos_fluxos.cabecalho_da_tela_de_fluxos(
+                "Fluxos",
+                html.P(_pergunta(dados), id="flx-pergunta", className="tela-pergunta"),
+                ["Maria", "Técnica", "Fluxos"],
+                "Fluxos",
+                ID_DO_AMBIENTE,
+                ID_DO_PERIODO,
+                agora,
+                periodo_e_horas=filtros,
+            ),
             abas_dos_fluxos.abas(abas_dos_fluxos.RESUMO),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),

@@ -14,7 +14,7 @@ from dash import dcc, html
 
 from painel import periodo
 from painel.componentes.blocos import aria
-from painel.componentes.cabecalho import filtro_de_ambiente, filtro_de_periodo
+from painel.componentes.cabecalho import cabecalho_da_tela, filtro_de_ambiente, filtro_de_periodo
 from painel.dados.modelo import NOME_DO_AMBIENTE, Ambiente, nome_do_fluxo
 
 # O nome curto de cada fluxo nos cartões e nas listas, como no canvas.
@@ -88,3 +88,27 @@ def cabecalho(pergunta: str, id_da_pergunta: str) -> html.Header:
         [html.H1("Fluxos", className="tela-nome"), html.P(pergunta, id=id_da_pergunta, className="tela-pergunta")],
         className="flx-cabecalho",
     )
+
+
+def cabecalho_da_tela_de_fluxos(
+    titulo: str,
+    descricao: Any,
+    trilha: list[str],
+    tela: str,
+    id_do_ambiente: str | None,
+    id_do_periodo: str,
+    agora: datetime,
+    padrao: periodo.Escolha = periodo.Escolha.TRINTA_DIAS,
+    periodo_e_horas: Any = None,
+    classe: str = "",
+    icone_do_titulo: Any = None,
+) -> html.Div:
+    """O cabeçalho padrão (#112) das telas da família Fluxos: o `topo` e o `cabecalho` de antes num só, com o Voltar, a
+    trilha, o ícone do menu, o título, a descrição e, à direita, o ambiente e o período (ou o período com as horas)."""
+    if periodo_e_horas is not None:
+        filtros = [("PERÍODO E HORÁRIO", periodo_e_horas)]
+    else:
+        filtros = [("PERÍODO", filtro_de_periodo(id_do_periodo, agora, padrao))]
+    if id_do_ambiente is not None:
+        filtros.insert(0, ("AMBIENTE", filtro_de_ambiente(id_do_ambiente)))
+    return cabecalho_da_tela(titulo, descricao, trilha=" · ".join(trilha).upper(), tela=tela, icone_do_titulo=icone_do_titulo, filtros=filtros, classe=classe)

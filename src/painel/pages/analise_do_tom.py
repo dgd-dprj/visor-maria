@@ -38,6 +38,7 @@ from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import data_e_hora_curta, hora_curta, numero
 from painel.componentes.graficos_do_tom import (
@@ -1059,22 +1060,6 @@ def layout(
     inicial = intervalo.da_url(agora, PADRAO, periodo, de, ate, mes)
     p = intervalo.montar(inicial, agora, PADRAO)
     faixa = faixa_de_horas(horas)
-    trilha: list[Any] = [
-        "Maria",
-        " ",
-        html.Span("›", **aria(hidden="true")),
-        " ",
-        "Técnica",
-        " ",
-        html.Span("›", **aria(hidden="true")),
-        " ",
-        dcc.Link("Conversas", href="/conversas"),
-        " ",
-        html.Span("›", **aria(hidden="true")),
-        " ",
-        "Análise do tom",
-    ]
-    cabeca_do_topo: list[Any] = [html.P(trilha, className="flx-trilha")]
     historico = ler_historico_de_conversas() if ve.administracao else None
     if ve.administracao:
         filtros = html.Div(
@@ -1084,21 +1069,17 @@ def layout(
             ],
             className="filtros-lado",
         )
-        cabeca_do_topo.append(
-            html.Div(
-                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
-                className="flx-filtros",
-            )
-        )
+    else:
+        filtros = None
     topo: list[Any] = [
-        html.Div(cabeca_do_topo, className="flx-topo"),
-        dcc.Link([icone("voltar"), "Conversas"], href="/conversas", className="hpub-voltar tom-voltar"),
-        html.Header(
-            [
-                html.Div([html.H1("Análise do tom", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"),
-                selo(ve),
-            ],
-            className="gov-cabecalho",
+        cabecalho_da_tela(
+            "Análise do tom",
+            APRESENTACAO,
+            trilha="MARIA · TÉCNICA · CONVERSAS · ANÁLISE DO TOM",
+            tela="Análise do tom",
+            icone_do_titulo="barras",
+            selo=selo(ve),
+            filtros=[("PERÍODO E HORÁRIO", filtros)] if filtros is not None else None,
         ),
     ]
     if not ve.administracao:

@@ -32,6 +32,7 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel.componentes.blocos import aria, lista_de_fontes, nota_de_fonte
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.formato import numero
 from painel.dados import obter_fonte
 from painel.dados.modelo import FUSO, Ambiente, Credencial, DiaDoVerde, Estado, IncidenteDeCredencial, Leitura, Renovacao, ServicoNoAr
@@ -894,15 +895,11 @@ def corpo(dados: Leituras, guardado: Any) -> list[Any]:
     ]
 
 
-TRILHA: list[Any] = ["Maria", " ", html.Span("›", **aria(hidden="true")), " Técnica ", html.Span("›", **aria(hidden="true")), " Credenciais e prazos"]
-
-
 def layout(**_: str) -> html.Div:
     dados = ler()
     return html.Div(
         [
-            html.Div(html.P(TRILHA, className="flx-trilha"), className="flx-topo"),
-            html.Header([html.H1("Credenciais e prazos", className="tela-nome"), html.P(PERGUNTA, className="tela-pergunta")], className="flx-cabecalho"),
+            cabecalho_da_tela("Credenciais e prazos", PERGUNTA, trilha="MARIA · TÉCNICA · CREDENCIAIS E PRAZOS", tela="Credencial do Verde"),
             dcc.Store(id="credenciais-escolha", data={}),
             html.Div(corpo(dados, {}), id="credenciais-corpo", className="tela-corpo flx-corpo cred-corpo"),
             html.Div(lista_de_fontes(dados.todas(), dados.agora), id="credenciais-fontes"),
