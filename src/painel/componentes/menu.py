@@ -170,7 +170,7 @@ def _quadro_de_notificacoes(prefixo: str) -> html.Div:
                 className="menu-sino-topo",
             ),
             html.Div(id=f"{prefixo}-lista", className="menu-sino-lista"),
-            dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes/todas", className="menu-sino-todas"),
+            dcc.Link(["Ver todas", icone("seta-direita")], href="/notificacoes", className="menu-sino-todas"),
         ],
         className="topo-painel menu-sino-painel",
         role="dialog",
