@@ -44,7 +44,7 @@ def _comparador(n: Novidade) -> Any:
                     html.Div(_imagem(antes[0], "anu-antes-img"), className="anu-antes"),
                     html.Span("ANTES", className="anu-rotulo anu-rotulo-antes"),
                     html.Span("DEPOIS", className="anu-rotulo anu-rotulo-depois"),
-                    html.Div(className="anu-alca"),
+                    html.Div(html.Span("‹ ›", className="anu-botao-arrastar", **aria(hidden="true")), className="anu-alca"),
                     html.Label(
                         [
                             html.Span("Arraste para comparar o antes e o depois", className="anu-so-leitor"),

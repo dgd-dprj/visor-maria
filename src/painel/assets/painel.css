@@ -3895,7 +3895,7 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 .anu-slider img { display: block; width: 100%; height: auto; }
 .anu-antes { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
 .anu-antes img { height: 100%; object-fit: cover; object-position: left top; }
-.anu-alca { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 3px; margin-left: -1px; background: #1f6f43; pointer-events: none; }
+.anu-alca { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #1f6f43, 0 0 8px rgba(0, 0, 0, .3); pointer-events: none; }
 .anu-rotulo { position: absolute; top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(23, 48, 31, .82); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; pointer-events: none; }
 .anu-rotulo-antes { left: 10px; }
 .anu-rotulo-depois { right: 10px; }
@@ -3928,3 +3928,12 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 @media (max-width: 1000px) { .anu-capa, .rev-colunas { grid-template-columns: minmax(0, 1fr); } .rev-lateral { position: static; } }
 .anu-rotulo-do-controle { position: absolute; inset: 0; margin: 0; }
 .anu-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A alça do slider: o botão redondo no meio da linha, para ver que dali se arrasta. */
+.anu-botao-arrastar { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; background: #1f6f43; color: #fff; border: 3px solid #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); font-size: 17px; font-weight: 700; letter-spacing: -1px; line-height: 1; transition: transform .12s ease, background .12s ease; }
+.anu-slider { cursor: ew-resize; }
+.anu-slider:hover .anu-botao-arrastar { transform: translate(-50%, -50%) scale(1.1); background: #17573a; }
+.anu-slider:has(.anu-controle:focus-visible) .anu-botao-arrastar { outline: 3px solid #f2c94c; outline-offset: 2px; }
+.anu-slider:has(.anu-controle:active) .anu-botao-arrastar { transform: translate(-50%, -50%) scale(.95); }
+.anu-controle:focus-visible { outline: none; }
+@media (prefers-reduced-motion: reduce) { .anu-botao-arrastar { transition: none; } }
