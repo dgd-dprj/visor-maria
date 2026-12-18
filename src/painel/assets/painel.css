@@ -3766,3 +3766,12 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .tela-nome-com-icone { display: flex; align-items: center; gap: 12px; }
 .tela-nome-icone { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: #e7eee9; color: #114e2f; }
 .tela-nome-icone .icone { width: 22px; height: 22px; }
+
+/* Novidades no menu (18/12): o número das não lidas sobre o sino quando o menu está recolhido. */
+:root[data-menu="recolhido"] .menu-entrada .menu-item { position: relative; }
+.menu-entrada { display: flex; flex-direction: column; gap: 4px; }
+
+/* O sino ao lado do título "Notificações" do quadro do sino, no mesmo estilo do ícone do título das telas. */
+.menu-sino-tela { display: inline-flex; align-items: center; gap: 10px; }
+.menu-sino-icone { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: 9px; background: #e7eee9; color: #114e2f; }
+.menu-sino-icone .icone { width: 16px; height: 16px; }

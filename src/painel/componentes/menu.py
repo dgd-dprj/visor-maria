@@ -159,7 +159,12 @@ def _quadro_de_notificacoes(prefixo: str) -> html.Div:
             html.Div(
                 [
                     # O título leva à tela Notificações (as últimas); "Ver todas", à página Todas as novidades.
-                    dcc.Link(html.Strong("Notificações"), href="/notificacoes", className="menu-sino-tela", title="Abrir a tela Notificações"),
+                    dcc.Link(
+                        [html.Span(icone("sino"), className="menu-sino-icone"), html.Strong("Notificações")],
+                        href="/notificacoes",
+                        className="menu-sino-tela",
+                        title="Abrir a tela Notificações",
+                    ),
                     html.Span(id=f"{prefixo}-resumo", className="menu-sino-resumo"),
                 ],
                 className="menu-sino-topo",
@@ -343,13 +348,28 @@ def menu() -> list[html.Div | html.Nav]:
                 # Pedido de 02/12: a tela de entrada com item fixo no menu, fora do canvas, para
                 # voltar a ela de qualquer tela. Fica destacada quando aberta.
                 html.Div(
-                    dcc.Link(
-                        [icone("inicio"), html.Span("Todas as aplicações", className="menu-item-rotulo")],
-                        href="/",
-                        className="menu-item",
-                        id={"tipo": "menu-link", "caminho": "/"},
-                        title=VOLTAR_A_ENTRADA,
-                    ),
+                    [
+                        dcc.Link(
+                            [icone("inicio"), html.Span("Todas as aplicações", className="menu-item-rotulo")],
+                            href="/",
+                            className="menu-item",
+                            id={"tipo": "menu-link", "caminho": "/"},
+                            title=VOLTAR_A_ENTRADA,
+                        ),
+                        # 18/12 (pedido do Icaro): as Novidades voltam ao menu, com o número das não lidas; o sino do
+                        # topo continua. O número é escrito por contar_no_sino (pages/notificacoes.py), junto com o do sino.
+                        dcc.Link(
+                            [
+                                icone("sino"),
+                                html.Span("Novidades", className="menu-item-rotulo"),
+                                html.Span(id="menu-novidades-n", className="menu-alertas-n", hidden=True),
+                            ],
+                            href="/notificacoes",
+                            className="menu-item",
+                            id={"tipo": "menu-link", "caminho": "/notificacoes"},
+                            title="Novidades do Visor",
+                        ),
+                    ],
                     className="menu-notificacoes menu-entrada",
                 ),
                 # 14/12: as Notificações saíram daqui; o sino fica na barra do topo (topo_da_tela).

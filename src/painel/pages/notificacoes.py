@@ -1094,6 +1094,8 @@ def resumo_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> s
     Output("topo-sino-n", "hidden"),
     Output("topo-sino-lista", "children"),
     Output("topo-sino-resumo", "children"),
+    Output("menu-novidades-n", "children"),
+    Output("menu-novidades-n", "hidden"),
     Input("relogio", "n_intervals"),
     Input(VERSAO, "data"),
     Input({"tipo": "notif-lido", "k": ALL}, "data"),
@@ -1107,4 +1109,4 @@ def contar_no_sino(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any,
         gatilho = None
     marcas = _marcas(fresco=gatilho not in (None, "relogio"))
     n = len(nao_lidas(marcas))
-    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas)
+    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas), str(n), n == 0
