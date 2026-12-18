@@ -3964,3 +3964,15 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 .fil-legenda li { display: flex; align-items: center; gap: 8px; }
 .menu-contador { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #c98a12; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
 .menu-contador:empty { display: none; }
+
+/* Editar o texto e pedir outra (issue #118) */
+.rev-esquerda { display: grid; gap: 18px; min-width: 0; }
+.rev-editor { gap: 12px; }
+.rev-rotulo-campo { display: grid; gap: 4px; font-size: 13px; }
+.rev-campo { width: 100%; padding: 8px 12px; border: 1px solid #c9d3cc; border-radius: 9px; background: #fff; font: inherit; font-size: 13px; resize: vertical; box-sizing: border-box; }
+.rev-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rev-seletor { font-size: 13px; }
+.rev-dica { margin: 0; font-size: 12px; color: #5d6f63; align-self: center; }
+.rev-separador { margin-top: 10px; padding-top: 14px; border-top: 1px solid #e6e9e2; }
+.rev-versao { font-size: 12px; color: #5d6f63; }
+@media (max-width: 1000px) { .rev-trio { grid-template-columns: minmax(0, 1fr); } }

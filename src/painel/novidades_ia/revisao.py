@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 
 from painel import novidades
 from painel.dados import banco
+from painel.novidades_ia import conteudo, esquema, gerador, gravar, varredura
 
 
 class Evento(NamedTuple):
@@ -79,6 +80,146 @@ def reabrir(chave: str, por: str) -> None:
         por,
         ", revisado_em = null, revisado_por = null, checagem = checagem || '{\"revisado_por_pessoa\": false}'::jsonb",
     )
+
+
+# ── Editar o texto e pedir outra ─────────────────────────────────────────────────────────────────────────────────
+
+MAXIMO_DE_OUTRAS = 5  # quantas vezes se pode pedir outra por novidade (cada uma custa uma chamada ao Bedrock)
+
+
+class Versao(NamedTuple):
+    numero: int
+    origem: str  # gerada, editada ou regerada
+    por: str
+    em: Any  # datetime
+
+
+def versoes(chave: str) -> list[Versao]:
+    with banco.conectar() as c:
+        linhas = c.execute(
+            """select v.numero, v.origem, coalesce(v.por, ''), v.criado_em from visor.novidade_versoes v
+               join visor.novidades n on n.id = v.novidade_id where n.chave = %s order by v.numero""",
+            (chave,),
+        ).fetchall()
+    return [Versao(*linha) for linha in linhas]
+
+
+def texto_atual(chave: str) -> dict[str, Any]:
+    """O texto da última versão (o JSON do esquema); vazio se a novidade não tem versões (as antigas do código)."""
+    with banco.conectar() as c:
+        linha = c.execute(
+            """select v.conteudo from visor.novidade_versoes v join visor.novidades n on n.id = v.novidade_id
+               where n.chave = %s order by v.numero desc limit 1""",
+            (chave,),
+        ).fetchone()
+    return dict(linha[0]) if linha else {}
+
+
+def _aplicar(
+    chave: str,
+    c: dict[str, Any],
+    origem: str,
+    evento: str,
+    por: str,
+    detalhe: dict[str, Any],
+    gerado: gerador.Rascunho | None = None,
+) -> int:
+    """Grava o texto como a versão nova: o rascunho volta a precisar de revisão. Devolve o número da versão."""
+    with banco.conectar() as conexao:
+        linha = conexao.execute("select id, status from visor.novidades where chave = %s for update", (chave,)).fetchone()
+        if linha is None:
+            raise Recusado("novidade não encontrada")
+        if linha[1] not in ("rascunho", "revisado"):
+            raise Recusado(f"uma novidade {linha[1]} não se edita")
+        id_ = linha[0]
+        com_antes = conexao.execute("select 1 from visor.novidade_imagens where novidade_id = %s and papel = 'antes'", (id_,)).fetchone() is not None
+        corpo = conteudo.fazer_corpo(c, com_antes)
+        try:
+            conexao.execute(
+                """update visor.novidades set tipo = %s, aplicacao = %s, titulo = %s, resumo = %s, corpo = %s::jsonb, status = 'rascunho',
+                       revisado_em = null, revisado_por = null, atualizado_em = now(),
+                       checagem = checagem || '{"revisado_por_pessoa": false, "varredura_de_dado_pessoal": "ok", "texto": "ok"}'::jsonb
+                   where id = %s""",
+                (c["tipo"], c["aplicacao"], c["titulo"], c["resumo"], json.dumps(corpo, ensure_ascii=False), id_),
+            )
+        except banco.ViolacaoDeUnicidade as erro:
+            raise Recusado("já existe rascunho desta aplicação para este PR") from erro
+        if gerado is not None:
+            conexao.execute(
+                """update visor.novidades set modelo = %s, regiao = %s, versao_prompt = %s,
+                       tokens_entrada = coalesce(tokens_entrada, 0) + %s, tokens_saida = coalesce(tokens_saida, 0) + %s where id = %s""",
+                (gerado.modelo, gerado.regiao, gerado.versao_prompt, gerado.tokens_entrada, gerado.tokens_saida, id_),
+            )
+        numero = int(conexao.execute("select coalesce(max(numero), 0) + 1 from visor.novidade_versoes where novidade_id = %s", (id_,)).fetchone()[0])  # type: ignore[index]
+        conexao.execute(
+            """insert into visor.novidade_versoes (novidade_id, numero, origem, conteudo, modelo, versao_prompt, tokens_entrada, tokens_saida, por)
+               values (%s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s)""",
+            (
+                id_, numero, origem, json.dumps(c, ensure_ascii=False),
+                gerado.modelo if gerado else None, gerado.versao_prompt if gerado else None,
+                gerado.tokens_entrada if gerado else None, gerado.tokens_saida if gerado else None, por,
+            ),
+        )  # fmt: skip
+        conexao.execute(
+            "insert into visor.novidade_eventos (novidade_id, evento, por, detalhe) values (%s, %s, %s, %s::jsonb)",
+            (id_, evento, por, json.dumps({**detalhe, "versao": numero}, ensure_ascii=False)),
+        )
+    novidades.esquecer()
+    return numero
+
+
+def editar(chave: str, novo: dict[str, Any], por: str, telas: tuple[str, ...]) -> int:
+    """Grava o texto editado como versão nova. Confere o esquema e a varredura, como na geração: com problema, nada muda."""
+    c, problemas = esquema.validar(novo, telas)
+    if not problemas:
+        problemas = varredura.varrer(c, ignorar=("tela",))
+    if problemas:
+        raise Recusado("; ".join(problemas))
+    antigo = texto_atual(chave)
+    mudou = sorted(k for k in c if c.get(k) != antigo.get(k))
+    if not mudou:
+        raise Recusado("nada mudou no texto")
+    return _aplicar(chave, c, "editada", "editado", por, {"campos": mudou})
+
+
+def regerar(chave: str, instrucao: str, por: str, cliente: Any = None, pasta: Any = None) -> int:
+    """ "Pedir outra": o Bedrock escreve de novo, com os mesmos prints e o mesmo PR, e a versão anterior fica guardada.
+
+    Vale até MAXIMO_DE_OUTRAS vezes por novidade. O pedido de quem revisa (`instrucao`) passa pela varredura antes de ir ao modelo."""
+    instrucao = instrucao.strip()
+    if instrucao and (achados := varredura.varrer(instrucao)):
+        raise Recusado("o pedido tem " + "; ".join(achados))
+    if len(instrucao) > 300:
+        raise Recusado("o pedido passa de 300 caracteres")
+    with banco.conectar() as c:
+        linha = c.execute("select id, status, entrada from visor.novidades where chave = %s", (chave,)).fetchone()
+        if linha is None:
+            raise Recusado("novidade não encontrada")
+        if linha[1] not in ("rascunho", "revisado"):
+            raise Recusado(f"uma novidade {linha[1]} não se edita")
+        if not linha[2]:
+            raise Recusado("esta novidade não guardou o que o modelo recebeu: gere de novo pelo script")
+        feitas = c.execute("select count(*) from visor.novidade_eventos where novidade_id = %s and evento = 'pedida_outra'", (linha[0],)).fetchone()[0]  # type: ignore[index]
+        imagens = {
+            p: a
+            for p, a in c.execute(
+                "select papel, arquivo from visor.novidade_imagens where novidade_id = %s and arquivo is not null and papel in ('antes', 'depois')", (linha[0],)
+            )
+        }
+    if feitas >= MAXIMO_DE_OUTRAS:
+        raise Recusado(f"já foram {MAXIMO_DE_OUTRAS} pedidos de outra: edite o texto à mão")
+    raiz = pasta or gravar.PASTA_DAS_IMAGENS.parent
+    if "depois" not in imagens:
+        raise Recusado("a novidade não tem o print do depois")
+    entrada = linha[2]
+    gerado = gerador.gerar(
+        entrada["titulo_do_pr"], entrada["descricao_do_pr"], entrada["trecho"], tuple(entrada["telas"]),
+        (raiz / imagens["antes"]).read_bytes() if "antes" in imagens else None, (raiz / imagens["depois"]).read_bytes(),
+        cliente=cliente, instrucao=instrucao, anterior=texto_atual(chave) or None,
+    )  # fmt: skip
+    if gerado.problemas:
+        raise Recusado("o modelo não acertou o texto: " + "; ".join(gerado.problemas))
+    return _aplicar(chave, gerado.conteudo, "regerada", "pedida_outra", por, {"pedido": instrucao, "modelo": gerado.modelo}, gerado)
 
 
 # ── A fila Novidades para revisar ────────────────────────────────────────────────────────────────────────────────

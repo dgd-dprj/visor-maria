@@ -119,7 +119,17 @@ def test_sem_conserto_o_rascunho_sai_com_problemas_e_nao_e_gravado(tmp_path: Pat
 @pytest.fixture
 def rascunho_gravado(tmp_path: Path) -> Iterator[str]:
     r = _gerar(_Cliente([json.dumps(BOM)]))
-    id_, novo = gravar.gravar(r, pr_numero=9001, pr_url="https://github.com/x/y/pull/9001", commit_sha="abc", antes=b"antes", depois=b"depois", pasta=tmp_path)
+    entrada = {"titulo_do_pr": "Título do PR", "descricao_do_pr": "Descrição", "trecho": "diff", "telas": list(TELAS)}
+    id_, novo = gravar.gravar(
+        r,
+        pr_numero=9001,
+        pr_url="https://github.com/x/y/pull/9001",
+        commit_sha="abc",
+        antes=b"antes",
+        depois=b"depois",
+        pasta=tmp_path / "geradas",
+        entrada=entrada,
+    )
     assert novo
     novidades.esquecer()
     yield gravar.fazer_chave(BOM["titulo"])
@@ -238,3 +248,111 @@ def test_a_acao_rapida_publica_so_o_revisado_e_grava_o_evento(rascunho_gravado: 
 def test_o_contador_do_menu_mostra_os_rascunhos(rascunho_gravado: str) -> None:
     tela = _fila()
     assert tela["contar_no_menu"](0, "/") == str(revisao.pendentes())
+
+
+# ── Editar o texto e pedir outra ──────────────────────────────────────────────────────────────────────────────
+
+
+def _outro(**mudancas: Any) -> dict[str, Any]:
+    return {**BOM, "titulo": "Tela de teste, outra versão", "resumo": "Um resumo novo e curto.", **mudancas}
+
+
+def test_a_primeira_versao_nasce_com_a_novidade(rascunho_gravado: str) -> None:
+    v = revisao.versoes(rascunho_gravado)
+    assert [(x.numero, x.origem) for x in v] == [(1, "gerada")]
+    assert revisao.texto_atual(rascunho_gravado)["titulo"] == BOM["titulo"]
+
+
+def test_editar_grava_versao_nova_evento_e_pede_nova_revisao(rascunho_gravado: str) -> None:
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    assert revisao.editar(rascunho_gravado, _outro(), "p", TELAS) == 2
+    n = novidades.ler_uma(rascunho_gravado)
+    assert n is not None and n.titulo == "Tela de teste, outra versão" and n.status == "rascunho"  # editar uma revisada a devolve a rascunho
+    assert n.corpo["capa"]["cta"]["destino"] == "/custos" and n.corpo["antes_depois"]["legenda"] == BOM["legenda_antes_depois"]
+    assert [(v.numero, v.origem) for v in revisao.versoes(rascunho_gravado)] == [(1, "gerada"), (2, "editada")]
+    ultimo = revisao.eventos(rascunho_gravado)[-1]
+    assert ultimo.evento == "editado" and ultimo.detalhe["versao"] == 2 and "resumo" in ultimo.detalhe["campos"]
+    with pytest.raises(revisao.Recusado, match="nada mudou"):
+        revisao.editar(rascunho_gravado, _outro(), "p", TELAS)
+
+
+def test_editar_recusa_texto_com_problema_e_nada_muda(rascunho_gravado: str) -> None:
+    for ruim, parte in (
+        ({"resumo": "Fale com ana@exemplo.org"}, "email"),
+        ({"resumo": "Recebe e-mail"}, "hífen"),
+        ({"tela": "/nao-existe"}, "tela"),
+        ({"passos": [BOM["passos"][0]]}, "passos"),
+    ):
+        with pytest.raises(revisao.Recusado, match=parte):
+            revisao.editar(rascunho_gravado, _outro(**ruim), "p", TELAS)
+    assert [v.numero for v in revisao.versoes(rascunho_gravado)] == [1]
+
+
+def test_publicada_nao_se_edita(rascunho_gravado: str) -> None:
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    revisao.publicar(rascunho_gravado, "p")
+    with pytest.raises(revisao.Recusado, match="publicado"):
+        revisao.editar(rascunho_gravado, _outro(), "p", TELAS)
+
+
+def test_pedir_outra_guarda_a_versao_anterior_e_usa_o_pedido(rascunho_gravado: str, tmp_path: Path) -> None:
+    cliente = _Cliente([json.dumps(_outro(titulo_chamativo="Outra manchete para a tela"))])
+    assert revisao.regerar(rascunho_gravado, "mais curto", "p", cliente=cliente, pasta=tmp_path) == 2
+    texto = json.dumps([b.get("text", "") for b in cliente.pedidos[0]["messages"][0]["content"]], ensure_ascii=False)
+    assert "mais curto" in texto and BOM["titulo_chamativo"] in texto and sum("image" in b for b in cliente.pedidos[0]["messages"][0]["content"]) == 2
+    n = novidades.ler_uma(rascunho_gravado)
+    assert n is not None and n.corpo["capa"]["titulo_chamativo"] == "Outra manchete para a tela"
+    assert [(v.numero, v.origem) for v in revisao.versoes(rascunho_gravado)] == [(1, "gerada"), (2, "regerada")]
+    assert revisao.eventos(rascunho_gravado)[-1].detalhe["pedido"] == "mais curto"
+    with banco.conectar() as c:
+        assert c.execute("select tokens_entrada, tokens_saida from visor.novidades where chave = %s", (rascunho_gravado,)).fetchone() == (
+            200,
+            100,
+        )  # a geração e a outra
+
+
+def test_pedir_outra_tem_limite_e_recusa_pedido_com_dado_pessoal(rascunho_gravado: str, tmp_path: Path) -> None:
+    with pytest.raises(revisao.Recusado, match="email"):
+        revisao.regerar(rascunho_gravado, "avise ana@exemplo.org", "p", cliente=_Cliente([json.dumps(BOM)]), pasta=tmp_path)
+    with pytest.raises(revisao.Recusado, match="300"):
+        revisao.regerar(rascunho_gravado, "x" * 301, "p", cliente=_Cliente([json.dumps(BOM)]), pasta=tmp_path)
+    for k in range(revisao.MAXIMO_DE_OUTRAS):
+        revisao.regerar(rascunho_gravado, "", "p", cliente=_Cliente([json.dumps(_outro(titulo=f"Tela de teste número {k}"))]), pasta=tmp_path)
+    with pytest.raises(revisao.Recusado, match="já foram"):
+        revisao.regerar(rascunho_gravado, "", "p", cliente=_Cliente([json.dumps(BOM)]), pasta=tmp_path)
+
+
+def test_pedir_outra_com_texto_ruim_do_modelo_nao_muda_nada(rascunho_gravado: str, tmp_path: Path) -> None:
+    ruim = json.dumps(_outro(resumo="Escreva para ana@exemplo.org"))
+    with pytest.raises(revisao.Recusado, match="não acertou"):
+        revisao.regerar(rascunho_gravado, "", "p", cliente=_Cliente([ruim]), pasta=tmp_path)
+    assert [v.numero for v in revisao.versoes(rascunho_gravado)] == [1]
+
+
+def test_a_tela_de_revisao_tem_o_editor_e_o_pedir_outra(rascunho_gravado: str) -> None:
+    texto = _textos(tela_de_revisao.layout(rascunho_gravado))
+    for esperado in (
+        "EDITAR O TEXTO",
+        "Salvar o texto",
+        "PEDIR OUTRA À IA",
+        "Pedir outra",
+        "Usadas 0 de 5",
+        "Versão 1 de 1",
+        "ed-passos",
+        "Abra a tela | Clique em Teste no menu.",
+    ):
+        assert esperado in texto, esperado
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    revisao.publicar(rascunho_gravado, "p")
+    assert "não se edita" in _textos(tela_de_revisao.editor(novidades.ler_uma(rascunho_gravado)))  # type: ignore[arg-type]
+
+
+def test_os_passos_viram_texto_e_voltam() -> None:
+    passos = [{"titulo": "Abra", "descricao": "Clique no sino."}, {"titulo": "Leia", "descricao": "Veja o texto."}]
+    assert conteudo_dos_passos(passos) == passos
+
+
+def conteudo_dos_passos(passos: list[dict[str, str]]) -> list[dict[str, str]]:
+    from painel.novidades_ia import conteudo
+
+    return conteudo.passos_do_texto(conteudo.passos_em_texto(passos) + "\n\n")

@@ -58,11 +58,27 @@ def modelo_usado() -> str:
     return os.environ.get("NOVIDADE_IA_MODELO", MODELO).strip() or MODELO
 
 
-def _pedido(titulo_do_pr: str, descricao_do_pr: str, trecho: str, telas: tuple[str, ...], antes: bytes | None, depois: bytes) -> list[dict[str, Any]]:
+def _pedido(
+    titulo_do_pr: str,
+    descricao_do_pr: str,
+    trecho: str,
+    telas: tuple[str, ...],
+    antes: bytes | None,
+    depois: bytes,
+    instrucao: str = "",
+    anterior: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     texto = (
         f"PR (título): {titulo_do_pr}\n\nPR (descrição):\n{descricao_do_pr[:3000]}\n\n"
         f"Telas que o botão pode abrir: {', '.join(telas)}\n\nTrecho do código das telas que mudaram:\n{trecho[:6000]}\n"
     )
+    if anterior:
+        texto += (
+            "\nJá existe uma versão do texto, que a pessoa que revisa quer trocar. Escreva OUTRA, diferente na manchete, no subtítulo e nos passos, "
+            "sem repetir as mesmas frases:\n" + json.dumps(anterior, ensure_ascii=False)[:3000] + "\n"
+        )
+    if instrucao:
+        texto += f"\nPedido de quem revisa (siga, sem sair das regras): {instrucao}\n"
     blocos: list[dict[str, Any]] = [{"text": texto}]
     if antes:
         blocos += [{"text": "Print do ANTES:"}, {"image": {"format": "png", "source": {"bytes": antes}}}]
@@ -85,13 +101,23 @@ def _chamar(cliente: Any, mensagens: list[dict[str, Any]]) -> tuple[str, int, in
     return saida, int(uso.get("inputTokens") or 0), int(uso.get("outputTokens") or 0)
 
 
-def gerar(titulo_do_pr: str, descricao_do_pr: str, trecho: str, telas: tuple[str, ...], antes: bytes | None, depois: bytes, cliente: Any = None) -> Rascunho:
+def gerar(
+    titulo_do_pr: str,
+    descricao_do_pr: str,
+    trecho: str,
+    telas: tuple[str, ...],
+    antes: bytes | None,
+    depois: bytes,
+    cliente: Any = None,
+    instrucao: str = "",
+    anterior: dict[str, Any] | None = None,
+) -> Rascunho:
     """Escreve o rascunho; devolve o último, com os problemas se nenhuma das tentativas serviu."""
     if cliente is None:
         import boto3
 
         cliente = boto3.client("bedrock-runtime", region_name=REGIAO)
-    mensagens: list[dict[str, Any]] = [{"role": "user", "content": _pedido(titulo_do_pr, descricao_do_pr, trecho, telas, antes, depois)}]
+    mensagens: list[dict[str, Any]] = [{"role": "user", "content": _pedido(titulo_do_pr, descricao_do_pr, trecho, telas, antes, depois, instrucao, anterior)}]
     entrada = saida_tokens = 0
     conteudo: dict[str, Any] = {}
     problemas: list[str] = []

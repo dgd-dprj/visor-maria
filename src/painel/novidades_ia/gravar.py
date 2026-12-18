@@ -10,8 +10,10 @@ import re
 import unicodedata
 import uuid
 from pathlib import Path
+from typing import Any
 
 from painel.dados import banco
+from painel.novidades_ia import conteudo
 from painel.novidades_ia.gerador import Rascunho
 
 PASTA_DAS_IMAGENS = Path(__file__).resolve().parent.parent / "assets" / "novidades" / "geradas"
@@ -31,6 +33,7 @@ def gravar(
     antes: bytes | None,
     depois: bytes,
     issue_numero: int | None = None,
+    entrada: dict[str, Any] | None = None,
     pasta: Path = PASTA_DAS_IMAGENS,
 ) -> tuple[str, bool]:
     """Devolve o id da novidade e se foi criada agora (False: este PR já tinha rascunho)."""
@@ -38,20 +41,7 @@ def gravar(
         raise ValueError("rascunho com problemas não é gravado: " + "; ".join(rascunho.problemas))
     c = rascunho.conteudo
     chave = fazer_chave(c["titulo"])
-    passos = c["passos"]
-    corpo = {
-        "versao_esquema": 1,
-        "onde_fica": c["onde_fica"],
-        "passos": passos,
-        "tela": c["tela"],
-        "capa": {
-            "selo": c["selo"],
-            "titulo_chamativo": c["titulo_chamativo"],
-            "subtitulo": c["subtitulo"],
-            "cta": {"rotulo": c["rotulo_do_botao"], "destino": c["tela"]},
-        },
-        "antes_depois": {"legenda": c["legenda_antes_depois"]} if antes else None,
-    }
+    corpo = conteudo.fazer_corpo(c, antes is not None)
     checagem = {
         "dados_ficticios": True,
         "varredura_de_dado_pessoal": "ok",
@@ -68,8 +58,8 @@ def gravar(
             chave = f"{chave[:50]}-pr{pr_numero}"
         linha = conexao.execute(
             """insert into visor.novidades (chave, tipo, aplicacao, titulo, resumo, corpo, status, pr_numero, pr_url, issue_numero, commit_sha,
-                   modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem)
-               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) returning id::text""",
+                   modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem, entrada)
+               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb) returning id::text""",
             (
                 chave,
                 c["tipo"],
@@ -87,6 +77,7 @@ def gravar(
                 rascunho.tokens_entrada,
                 rascunho.tokens_saida,
                 json.dumps(checagem),
+                json.dumps(entrada, ensure_ascii=False) if entrada else None,
             ),
         ).fetchone()
         assert linha
@@ -103,6 +94,10 @@ def gravar(
                 "insert into visor.novidade_imagens (novidade_id, papel, ordem, arquivo, alt, largura, altura) values (%s, %s, %s, %s, %s, 1400, 900)",
                 (id_, papel, ordem, f"geradas/{nome}", alt),
             )
+        conexao.execute(
+            "insert into visor.novidade_versoes (novidade_id, numero, origem, conteudo, modelo, versao_prompt, tokens_entrada, tokens_saida, por) values (%s, 1, 'gerada', %s::jsonb, %s, %s, %s, %s, 'sistema')",
+            (id_, json.dumps(c, ensure_ascii=False), rascunho.modelo, rascunho.versao_prompt, rascunho.tokens_entrada, rascunho.tokens_saida),
+        )
         conexao.execute(
             "insert into visor.novidade_eventos (novidade_id, evento, por, detalhe) values (%s, 'gerado', 'sistema', %s::jsonb)",
             (

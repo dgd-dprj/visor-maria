@@ -127,7 +127,15 @@ def main() -> int:
         if rascunho.problemas:
             print("Rascunho BLOQUEADO, nada gravado:", *rascunho.problemas, sep="\n  - ")
             return 1
-        id_, novo = gravar.gravar(rascunho, pr_numero=args.pr, pr_url=pr["url"], commit_sha=depois, antes=imagens["antes"], depois=imagens["depois"] or b"")
+        id_, novo = gravar.gravar(
+            rascunho,
+            pr_numero=args.pr,
+            pr_url=pr["url"],
+            commit_sha=depois,
+            antes=imagens["antes"],
+            depois=imagens["depois"] or b"",
+            entrada={"titulo_do_pr": pr["title"], "descricao_do_pr": pr["body"] or "", "trecho": trecho, "telas": list(telas)},
+        )
         print(("Rascunho criado: " if novo else "Este PR já tinha rascunho: ") + id_)
         return 0
     finally:

@@ -57,7 +57,7 @@ def test_as_tres_tabelas_usam_uuid_como_id(conexao: psycopg.Connection[Any]) -> 
             "select table_name, data_type from information_schema.columns where table_schema = 'visor' and column_name = 'id' and table_name like 'novidade%%'"
         ).fetchall()
     )
-    assert tipos == {"novidades": "uuid", "novidade_imagens": "uuid", "novidade_eventos": "uuid"}
+    assert tipos == {"novidades": "uuid", "novidade_imagens": "uuid", "novidade_eventos": "uuid", "novidade_versoes": "uuid"}
 
 
 def test_a_semente_trouxe_as_novidades_publicadas_na_mesma_ordem() -> None:

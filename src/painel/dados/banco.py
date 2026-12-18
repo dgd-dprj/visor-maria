@@ -20,6 +20,8 @@ from typing import Any
 import psycopg
 
 VARIAVEL = "VISOR_BANCO_URL"
+# Para quem grava saber de uma violação de unicidade sem importar o driver.
+ViolacaoDeUnicidade = psycopg.errors.UniqueViolation
 # Trava para duas máquinas não migrarem ao mesmo tempo.
 _TRAVA = 118_000_001
 

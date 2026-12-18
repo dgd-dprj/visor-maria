@@ -20,8 +20,9 @@ from painel.componentes.anuncio import anuncio
 from painel.componentes.blocos import aria
 from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.dados.banco import BancoIndisponivel
-from painel.novidades import Novidade
-from painel.novidades_ia import revisao
+from painel.novidades import TIPOS, Novidade
+from painel.novidades_ia import conteudo, revisao
+from painel.novidades_ia.esquema import APLICACOES
 
 NOMES_DO_STATUS = {"rascunho": "Rascunho", "revisado": "Revisado", "publicado": "Publicado", "rejeitado": "Rejeitado"}
 ROTULOS_DA_CHECAGEM = {
@@ -34,6 +35,26 @@ CHECAGEM = "rev-confere"
 PAINEL = "rev-painel"
 CHAVE = "rev-chave"
 VOLTAR = ("Novidades do Visor", "/notificacoes")
+ANUNCIO = "rev-anuncio"
+EDITOR = "rev-editor"
+# Os campos do formulário de edição: (id, rótulo, chave no texto, linhas; 0 é uma linha só).
+CAMPOS = (
+    ("ed-titulo", "Título da lista (até 60 caracteres)", "titulo", 0),
+    ("ed-resumo", "Resumo (uma frase)", "resumo", 2),
+    ("ed-selo", "Selo da capa", "selo", 0),
+    ("ed-manchete", "Manchete do anúncio (até 70 caracteres)", "titulo_chamativo", 0),
+    ("ed-subtitulo", "Subtítulo", "subtitulo", 2),
+    ("ed-botao", "Texto do botão", "rotulo_do_botao", 0),
+    ("ed-onde", "Onde fica", "onde_fica", 0),
+    ("ed-legenda", "Legenda do antes e depois", "legenda_antes_depois", 2),
+)
+ED_TIPO, ED_APP, ED_TELA, ED_PASSOS, ED_PEDIDO = "ed-tipo", "ed-aplicacao", "ed-tela", "ed-passos", "ed-pedido"
+SALVAR, OUTRA = "rev-salvar", "rev-outra"
+
+
+def telas_do_visor() -> tuple[str, ...]:
+    """Os endereços que o botão da novidade pode abrir: as telas registradas, sem os caminhos com variável."""
+    return tuple(sorted({p["path"] for p in dash.page_registry.values() if "<" not in p["path"] and not p["path"].startswith("/_")}))
 
 
 def _sim(valor: Any) -> bool:
@@ -52,7 +73,11 @@ def painel_de_revisao(n: Novidade, aviso: str = "") -> list[Any]:
     revisado = n.status in ("revisado", "publicado")
     return [
         html.Div(
-            [html.Span("ESTADO", className="alr-rotulo"), html.Span(NOMES_DO_STATUS.get(n.status, n.status), className=f"rev-estado rev-estado-{n.status}")],
+            [
+                html.Span("ESTADO", className="alr-rotulo"),
+                html.Span(NOMES_DO_STATUS.get(n.status, n.status), className=f"rev-estado rev-estado-{n.status}"),
+                _versao(n.chave),
+            ],
             className="rev-bloco",
         ),
         html.Div(
@@ -116,16 +141,40 @@ def painel_de_revisao(n: Novidade, aviso: str = "") -> list[Any]:
             [
                 html.Span("HISTÓRICO", className="alr-rotulo"),
                 html.Ul(
-                    [
-                        html.Li(f"{e.em.astimezone().strftime('%d/%m %H:%M')} · {e.evento} · {'sistema' if e.por == 'sistema' else 'uma pessoa'}")
-                        for e in historico
-                    ],
+                    [html.Li(_evento_em_texto(e)) for e in historico],
                     className="rev-lista",
                 ),
             ],
             className="rev-bloco",
         ),
     ]
+
+
+def _versao(chave: str) -> Any:
+    v = revisao.versoes(chave)
+    if not v:
+        return None
+    return html.Span(
+        f"Versão {v[-1].numero} de {len(v)} ({ {'gerada': 'gerada pela IA', 'editada': 'editada à mão', 'regerada': 'outra da IA'}[v[-1].origem] })",
+        className="rev-versao",
+    )
+
+
+def _evento_em_texto(e: revisao.Evento) -> str:
+    quem = "sistema" if e.por == "sistema" else "uma pessoa"
+    extra = f" (versão {e.detalhe['versao']})" if e.detalhe.get("versao") else ""
+    return f"{e.em.astimezone().strftime('%d/%m %H:%M')} · {NOMES_DOS_EVENTOS.get(e.evento, e.evento)}{extra} · {quem}"
+
+
+NOMES_DOS_EVENTOS = {
+    "gerado": "gerado pela IA",
+    "editado": "texto editado",
+    "pedida_outra": "outra versão pedida à IA",
+    "revisado": "revisado",
+    "publicado": "publicado",
+    "rejeitado": "rejeitado",
+    "reaberto": "voltou a rascunho",
+}
 
 
 def _origem(n: Novidade) -> dict[str, Any]:
@@ -141,6 +190,91 @@ def _origem(n: Novidade) -> dict[str, Any]:
         "checagem": {**(checagem or {}), "revisado_por_pessoa": n.status in ("revisado", "publicado")},
         "eventos": revisao.eventos(n.chave),
     }  # fmt: skip
+
+
+def _seletor(id_: str, valor: Any, opcoes: list[dict[str, str]]) -> dcc.Dropdown:
+    return dcc.Dropdown(id=id_, options=opcoes, value=valor, clearable=False, searchable=False, className="rev-seletor")
+
+
+def editor(n: Novidade, aviso: str = "") -> list[Any]:
+    """Editar o texto e pedir outra. Vale para rascunho e revisado; editar uma revisada a devolve a rascunho."""
+    atual = revisao.texto_atual(n.chave)
+    if n.status not in ("rascunho", "revisado") or not atual:
+        motivo = (
+            "Uma novidade publicada ou rejeitada não se edita." if atual else "Esta novidade é das antigas, escritas no código: não tem texto para editar aqui."
+        )
+        return [html.Span("EDITAR O TEXTO", className="alr-rotulo"), html.P(motivo, className="rev-dica")]
+    feitas = sum(1 for e in revisao.eventos(n.chave) if e.evento == "pedida_outra")
+    telas = telas_do_visor()
+    campos: list[Any] = []
+    for id_, rotulo, chave, linhas in CAMPOS:
+        entrada = (
+            dcc.Textarea(id=id_, value=str(atual.get(chave, "")), rows=linhas, className="rev-campo")
+            if linhas
+            else dcc.Input(id=id_, type="text", value=str(atual.get(chave, "")), className="rev-campo", debounce=False)
+        )
+        campos.append(html.Label([html.Span(rotulo, className="rev-rotulo"), entrada], className="rev-rotulo-campo"))
+    return [
+        html.Span("EDITAR O TEXTO", className="alr-rotulo"),
+        html.Div(
+            [
+                html.Label(
+                    [html.Span("Tipo", className="rev-rotulo"), _seletor(ED_TIPO, atual.get("tipo"), [{"label": v, "value": k} for k, v in TIPOS.items()])],
+                    className="rev-rotulo-campo",
+                ),
+                html.Label(
+                    [html.Span("Aplicação", className="rev-rotulo"), _seletor(ED_APP, atual.get("aplicacao"), [{"label": a, "value": a} for a in APLICACOES])],
+                    className="rev-rotulo-campo",
+                ),
+                html.Label(
+                    [
+                        html.Span("Tela que o botão abre", className="rev-rotulo"),
+                        _seletor(ED_TELA, atual.get("tela"), [{"label": c, "value": c} for c in telas]),
+                    ],
+                    className="rev-rotulo-campo",
+                ),
+            ],
+            className="rev-trio",
+        ),
+        *campos,
+        html.Label(
+            [
+                html.Span("Passos (um por linha: título | descrição; de 2 a 5)", className="rev-rotulo"),
+                dcc.Textarea(id=ED_PASSOS, value=conteudo.passos_em_texto(atual.get("passos", [])), rows=6, className="rev-campo"),
+            ],
+            className="rev-rotulo-campo",
+        ),
+        html.Div(
+            [
+                html.Button("Salvar o texto", id=SALVAR, n_clicks=0, className="alr-tg-entrar"),
+                html.Span("Salvar cria uma versão nova e pede nova revisão.", className="rev-dica"),
+            ],
+            className="rev-botoes",
+        ),
+        html.Span("PEDIR OUTRA À IA", className="alr-rotulo rev-separador"),
+        html.Label(
+            [
+                html.Span("O que mudar? (opcional, até 300 caracteres)", className="rev-rotulo"),
+                dcc.Textarea(
+                    id=ED_PEDIDO,
+                    value="",
+                    rows=2,
+                    maxLength=300,
+                    placeholder="Ex.: mais curto, falando de quem usa o Visor no dia a dia",
+                    className="rev-campo",
+                ),
+            ],
+            className="rev-rotulo-campo",
+        ),
+        html.Div(
+            [
+                html.Button("Pedir outra", id=OUTRA, n_clicks=0, className="alr-naolida", disabled=feitas >= revisao.MAXIMO_DE_OUTRAS),
+                html.Span(f"Usadas {feitas} de {revisao.MAXIMO_DE_OUTRAS}. A versão de agora fica guardada.", className="rev-dica"),
+            ],
+            className="rev-botoes",
+        ),
+        html.P(aviso, className="rev-aviso", role="status") if aviso else None,
+    ]
 
 
 def layout(chave: str | None) -> html.Div:
@@ -168,7 +302,13 @@ def layout(chave: str | None) -> html.Div:
             dcc.Store(id=CHAVE, data=n.chave),
             html.Div(
                 [
-                    html.Article(anuncio(n), className="alr-detalhe rev-anuncio", **aria(label="Como a equipe vai ver")),
+                    html.Div(
+                        [
+                            html.Article(anuncio(n), id=ANUNCIO, className="alr-detalhe rev-anuncio", **aria(label="Como a equipe vai ver")),
+                            html.Section(editor(n), id=EDITOR, className="rev-bloco rev-editor", **aria(label="Editar o texto")),
+                        ],
+                        className="rev-esquerda",
+                    ),
                     html.Aside(painel_de_revisao(n), id=PAINEL, className="rev-lateral", **aria(label="Revisão")),
                 ],
                 className="rev-colunas",
@@ -180,16 +320,28 @@ def layout(chave: str | None) -> html.Div:
 
 @callback(
     Output(PAINEL, "children"),
+    Output(ANUNCIO, "children"),
+    Output(EDITOR, "children"),
     Input("rev-revisar", "n_clicks"),
     Input("rev-publicar", "n_clicks"),
     Input("rev-rejeitar", "n_clicks"),
+    Input(SALVAR, "n_clicks"),
+    Input(OUTRA, "n_clicks"),
     State(CHECAGEM, "value"),
     State(CHAVE, "data"),
+    State(ED_TIPO, "value"),
+    State(ED_APP, "value"),
+    State(ED_TELA, "value"),
+    State(ED_PASSOS, "value"),
+    State(ED_PEDIDO, "value"),
+    *(State(id_, "value") for id_, _r, _c, _l in CAMPOS),
     prevent_initial_call=True,
 )
-def agir(_r: Any, _p: Any, _x: Any, confere: Any, chave: Any) -> list[Any]:
+def agir(
+    _r: Any, _p: Any, _x: Any, _s: Any, _o: Any, confere: Any, chave: Any, tipo: Any, app: Any, tela: Any, passos: Any, pedido: Any, *textos: Any
+) -> tuple[list[Any], list[Any], list[Any]]:
     acao = dash.ctx.triggered_id
-    if acao not in ("rev-revisar", "rev-publicar", "rev-rejeitar") or not chave:
+    if acao not in ("rev-revisar", "rev-publicar", "rev-rejeitar", SALVAR, OUTRA) or not chave:
         raise PreventUpdate
     por = revisao.quem_agiu(notificacoes.quem())
     aviso = ""
@@ -201,11 +353,23 @@ def agir(_r: Any, _p: Any, _x: Any, confere: Any, chave: Any) -> list[Any]:
                 revisao.marcar_revisado(chave, por)
         elif acao == "rev-publicar":
             revisao.publicar(chave, por)
-        else:
+        elif acao == "rev-rejeitar":
             revisao.rejeitar(chave, por)
+        elif acao == SALVAR:
+            novo: dict[str, Any] = {"tipo": tipo, "aplicacao": app, "tela": tela, "passos": conteudo.passos_do_texto(str(passos or ""))}
+            novo.update({c: str(v or "").strip() for (_i, _r, c, _l), v in zip(CAMPOS, textos, strict=True)})
+            aviso = f"Texto salvo como versão {revisao.editar(chave, novo, por, telas_do_visor())}. Revise de novo."
+        else:
+            aviso = f"Pronto: versão {revisao.regerar(chave, str(pedido or ''), por)} da IA. Revise de novo."
     except (revisao.Recusado, BancoIndisponivel) as erro:
         aviso = f"Não deu: {erro}"
+    except Exception as erro:  # a AWS pode falhar; a tela avisa em vez de quebrar
+        aviso = f"Não deu: {type(erro).__name__}"
     n = novidades.ler_uma(chave)
     if n is None:
         raise PreventUpdate
-    return painel_de_revisao(n, aviso)
+    return (
+        painel_de_revisao(n, aviso if acao in ("rev-revisar", "rev-publicar", "rev-rejeitar") else ""),
+        anuncio(n),
+        editor(n, aviso if acao in (SALVAR, OUTRA) else ""),
+    )
