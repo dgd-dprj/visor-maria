@@ -399,7 +399,8 @@ def corpo(guardado: Any, marcas: Marcas | None = None) -> list[Any]:
             id="notif-par",
             className=classe,
         ),
-        _telegram(),
+        # 18/12 (pedido do Icaro): o quadro do grupo do Telegram saiu da tela; as instruções vão para o Guia do Visor
+        # (issue). `_telegram()` e as listas ficam aqui até lá, para o texto ser levado para o guia.
     ]
 
 

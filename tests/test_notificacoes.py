@@ -177,7 +177,7 @@ def test_a_tela_mostra_as_ultimas_e_ver_todas_leva_a_tabela(monkeypatch: pytest.
     link = _com_classe(montado, "nov-ver-todas")[0]
     assert _props(link)["href"] == "/notificacoes/todas" and "ver-historico" in _props(link)["className"]
     assert "Ver todas as novidades" in list(_textos(link))
-    assert "Grupo do Telegram: Monitoramento Maria CRC" in textos
+    assert "Grupo do Telegram: Monitoramento Maria CRC" not in textos  # 18/12: saiu da tela, vai para o Guia do Visor
     assert not _com_classe(montado, "alr-aba") and not _com_classe(montado, "nov-busca")
 
 
