@@ -88,6 +88,24 @@ def _d(dia: int, mes: int) -> date:
 NOVIDADES: tuple[Novidade, ...] = (
     # ── Dezembro ──
     _n(
+        "novidades-em-uma-pagina",
+        _d(18, DEZ),
+        "mudanca",
+        "Novidades do Visor em uma página só, com o menu Exibir",
+        "A lista com o painel de leitura e a tabela Todas as novidades viraram uma página só. Em Exibir, como no Outlook, "
+        "você põe a leitura à direita, embaixo ou desligada, deixa a lista compacta e agrupa por data, tipo ou aplicação.",
+        "No sino, no alto da tela, Ver todas; ou o título Notificações do quadro do sino. Em Exibir, ao lado da busca.",
+        (
+            "Abra o sino e clique em Ver todas: abre a página Novidades do Visor.",
+            "Clique em Exibir, ao lado da busca, e escolha Painel de leitura: à direita, embaixo ou desligado.",
+            "Com o painel desligado, clique numa novidade: ela abre numa janela sobre a página. Feche com o ✕, clicando fora ou com o Esc.",
+            "Em Exibir, escolha também a densidade (confortável ou compacta), o agrupamento (data, tipo, aplicação ou nenhum) e a ordem.",
+            "Mês e tipo ficam no alto, à direita; as abas Todas, Não lidas, Lidas e Salvas ficam ao lado da busca.",
+            "Atalhos: ↑ e ↓ trocam de novidade, E marca como lida e S salva. Restaurar padrão, no fim do Exibir, volta ao começo.",
+        ),
+        "/notificacoes",
+    ),
+    _n(
         "pagina-digitada",
         _d(15, DEZ),
         "mudanca",
@@ -549,9 +567,9 @@ NOVIDADES: tuple[Novidade, ...] = (
         _d(24, NOV),
         "mudanca",
         "Entrar com a conta Google",
-        "O Visor passou a pedir login com a conta Google, só para os e-mails da lista da equipe.",
+        "O Visor passou a pedir login com a conta Google, só para os emails da lista da equipe.",
         "Ao abrir o endereço do Visor.",
-        ("Clique em Entrar com o Google.", "Use o e-mail que está na lista da equipe; outro e-mail não entra."),
+        ("Clique em Entrar com o Google.", "Use o email que está na lista da equipe; outro email não entra."),
         "/",
     ),
     # 23/11, #1, #18 e #20.
