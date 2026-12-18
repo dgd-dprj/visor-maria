@@ -15,9 +15,9 @@ Só com dados fictícios: os prints saem do modo simulado. Só PR de feature (la
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -82,16 +82,38 @@ def tirar_print(url: str, destino: Path) -> bytes:
     return destino.read_bytes()
 
 
+def enderecos_da_pagina(codigo: str) -> list[str]:
+    """Os `path=` (sem variável na rota) das chamadas a `register_page` do arquivo; `path=NOME` vale pela constante do módulo."""
+    arvore = ast.parse(codigo)
+    constantes = {
+        alvo.id: n.value.value
+        for n in arvore.body
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+        for alvo in n.targets
+        if isinstance(alvo, ast.Name)
+    }
+    achados: list[str] = []
+    for chamada in ast.walk(arvore):
+        if not (isinstance(chamada, ast.Call) and getattr(chamada.func, "attr", getattr(chamada.func, "id", "")) == "register_page"):
+            continue
+        for palavra in chamada.keywords:
+            valor = palavra.value
+            if palavra.arg == "path":
+                texto = valor.value if isinstance(valor, ast.Constant) else constantes.get(getattr(valor, "id", ""))
+                if isinstance(texto, str) and texto.startswith("/") and "*" not in texto:
+                    achados.append(texto)
+    return achados
+
+
 def telas_do_pr(base: str, depois: str) -> tuple[tuple[str, ...], bool]:
-    """Os endereços das telas que o PR mexeu (`path="/x"` em src/painel/pages/*.py) e se todas são novas (sem print do antes)."""
+    """Os endereços das telas que o PR mexeu (`path=` em src/painel/pages/*.py) e se todas são novas (sem print do antes)."""
     achadas: list[str] = []
     novas = True
     for linha in sh("git", "diff", "--name-status", base, depois, "--", "src/painel/pages").splitlines():
         status, _, arquivo = linha.partition("\t")
         if not arquivo.endswith(".py") or status.startswith("D"):
             continue
-        codigo = sh("git", "show", f"{depois}:{arquivo}")
-        enderecos = re.findall(r'register_page\([^)]*?path="(/[^"*]*)"', codigo, re.S)
+        enderecos = enderecos_da_pagina(sh("git", "show", f"{depois}:{arquivo}"))
         if enderecos:
             achadas.extend(e for e in enderecos if e not in achadas)
             novas = novas and status.startswith("A")

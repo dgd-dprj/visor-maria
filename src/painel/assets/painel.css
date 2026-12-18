@@ -3984,3 +3984,10 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 .rev-separador { margin-top: 10px; padding-top: 14px; border-top: 1px solid #e6e9e2; }
 .rev-versao { font-size: 12px; color: #5d6f63; }
 @media (max-width: 1000px) { .rev-trio { grid-template-columns: minmax(0, 1fr); } }
+
+/* #118: avisos da administração no sino (rascunho a revisar, revisada a publicar) */
+.menu-sino-secao { display: block; padding: 8px 6px 2px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #55605a; }
+.menu-sino-ponto.revisar { background: #c98a12; }
+.menu-sino-selo { display: inline-block; padding: 0 8px; border-radius: 999px; background: #fff7e0; color: #6b5200; font-weight: 700; }
+.menu-sino-item.revisar .menu-sino-titulo { font-weight: 700; }
+.topo-painel a.menu-sino-tela, .menu .menu-sino-painel a.menu-sino-tela { display: block; padding: 6px 6px 10px; font-size: 0.84rem; font-weight: 700; }

@@ -55,3 +55,13 @@ def layout_da_tela() -> Callable[[str], Any]:
         return pagina["layout"]()
 
     return montar
+
+
+@pytest.fixture(autouse=True)
+def _esquecer_a_lista_do_sino() -> Iterator[None]:
+    """A lista do sino da administração tem cache curto: um teste não pode herdar a do anterior."""
+    from painel.novidades_ia import revisao
+
+    revisao.esquecer_a_lista()
+    yield
+    revisao.esquecer_a_lista()
