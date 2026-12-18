@@ -646,9 +646,43 @@ def _item(n: Novidade, aberta: bool, marcas: Marcas, ex: Exibir) -> html.Button:
 # ── O painel de leitura ─────────────────────────────────────────────────────
 
 
-def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_pagina: bool = False) -> list[Any]:
+def _botoes_de_marcar(n: Novidade, marcas: Marcas) -> list[Any]:
+    """Salvar para ler depois e Marcar como lida ou não lida."""
     lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+    return [
+        _botao(
+            NOTA,
+            "salvar",
+            n.chave,
+            "★ Salva" if salva else "☆ Salvar para ler depois",
+            "alr-salvar" + (" ligado" if salva else ""),
+            **aria(pressed="true" if salva else "false"),
+        ),
+        _botao(NOTA, "naolida", n.chave, "Marcar como não lida", "alr-naolida") if lida else _botao(NOTA, "lida", n.chave, "Marcar como lida", "alr-naolida"),
+    ]
+
+
+def _botoes_de_ir(n: Novidade, seguinte: Novidade | None, na_pagina: bool) -> list[Any]:
+    """Ir para a tela de que a novidade fala e Próxima não lida (na página própria, um link; no painel, o clique)."""
     ir = destino(n)
+    corpo_da_proxima: list[Any] = ["Próxima não lida", icone("seta-direita")]
+    proxima_ = (
+        None
+        if seguinte is None
+        else dcc.Link(corpo_da_proxima, href=_link_da_novidade(seguinte), className="nov-proxima", title=seguinte.titulo)
+        if na_pagina
+        else _botao(CLIQUE, "abrir", seguinte.chave, corpo_da_proxima, "nov-proxima", k="proxima", title=seguinte.titulo)
+    )
+    return [dcc.Link(ir, href=n.tela, className="alr-tg-entrar nov-ir") if ir else None, proxima_]
+
+
+def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_pagina: bool = False) -> list[Any]:
+    """O painel de leitura. Na página própria (`na_pagina`), o título e o resumo ficam no cabeçalho e os botões, em cima,
+    à direita do cabeçalho (`_botoes_da_pagina`); aqui ficam só a data, a foto e o texto."""
+    ir = destino(n)
+    abrir_em_pagina = dcc.Link(
+        [icone("ler"), "Abrir em página"], href=_link_da_novidade(n), className="alr-naolida nov-abrir-pagina", title="Abrir só esta novidade numa página"
+    )
     return [
         html.Div(
             [
@@ -660,22 +694,7 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_p
                     ],
                     className="alr-det-titulo",
                 ),
-                html.Div(
-                    [
-                        _botao(
-                            NOTA,
-                            "salvar",
-                            n.chave,
-                            "★ Salva" if salva else "☆ Salvar para ler depois",
-                            "alr-salvar" + (" ligado" if salva else ""),
-                            **aria(pressed="true" if salva else "false"),
-                        ),
-                        _botao(NOTA, "naolida", n.chave, "Marcar como não lida", "alr-naolida")
-                        if lida
-                        else _botao(NOTA, "lida", n.chave, "Marcar como lida", "alr-naolida"),
-                    ],
-                    className="alr-det-botoes",
-                ),
+                None if na_pagina else html.Div([*_botoes_de_marcar(n, marcas), abrir_em_pagina], className="alr-det-botoes"),
             ],
             className="alr-det-topo",
         ),
@@ -690,22 +709,13 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_p
             [html.Span("COMO USAR", className="alr-rotulo"), html.Ol([html.Li(p) for p in n.passos], className="alr-passos-lista")],
             className="alr-bloco",
         ),
-        html.Div(
-            [
-                dcc.Link(ir, href=n.tela, className="alr-tg-entrar nov-ir") if ir else None,
-                (
-                    dcc.Link(["Próxima não lida", icone("seta-direita")], href=_link_da_novidade(seguinte), className="nov-proxima", title=seguinte.titulo)
-                    if na_pagina
-                    else _botao(CLIQUE, "abrir", seguinte.chave, ["Próxima não lida", icone("seta-direita")], "nov-proxima", k="proxima", title=seguinte.titulo)
-                )
-                if seguinte
-                else None,
-            ],
-            className="nov-acoes",
-        )
-        if ir or seguinte
-        else None,
+        html.Div(_botoes_de_ir(n, seguinte, False), className="nov-acoes") if not na_pagina and (ir or seguinte) else None,
     ]
+
+
+def _botoes_da_pagina(n: Novidade, marcas: Marcas, seguinte: Novidade | None) -> list[Any]:
+    """Os botões da página própria, em cima, à direita: Salvar, Marcar como lida, Ir para e Próxima não lida."""
+    return [*_botoes_de_marcar(n, marcas), *_botoes_de_ir(n, seguinte, True)]
 
 
 # ── A lista em tabela (painel embaixo ou desligado) ──────────────────────────
@@ -1045,9 +1055,10 @@ def layout(n: str | None = None, **_: str) -> html.Div:
 # ── A página de uma novidade: /notificacoes/<chave> ─────────────────────────
 
 
-def _corpo_da_novidade(n: Novidade, marcas: Marcas) -> list[Any]:
-    visiveis = list(NOVIDADES)
-    return _detalhe(n, marcas, proxima_nao_lida(visiveis, n, marcas), na_pagina=True)
+def _partes_da_novidade(n: Novidade, marcas: Marcas) -> tuple[list[Any], list[Any]]:
+    """Os botões do alto e o detalhe da página própria."""
+    seguinte = proxima_nao_lida(list(NOVIDADES), n, marcas)
+    return _botoes_da_pagina(n, marcas, seguinte), _detalhe(n, marcas, seguinte, na_pagina=True)
 
 
 def layout_da_novidade(chave: str | None) -> html.Div:
@@ -1069,30 +1080,41 @@ def layout_da_novidade(chave: str | None) -> html.Div:
             className="tela tela-larga nov-tela nov-pagina",
         )
     marcou = abrir_pelo_endereco(n.chave)[1]
+    botoes, detalhe = _partes_da_novidade(n, _marcas())
     return html.Div(
         [
-            cabecalho_da_tela(n.titulo, n.resumo, trilha=f"VISOR · NOVIDADES DO VISOR · {n.nome_do_tipo.upper()}", voltar=voltar, icone_do_titulo="sino"),
+            # O cabeçalho padrão à esquerda e, em cima, à direita, os botões (como no painel de leitura).
+            html.Div(
+                [
+                    cabecalho_da_tela(
+                        n.titulo, n.resumo, trilha=f"VISOR · NOVIDADES DO VISOR · {n.nome_do_tipo.upper()}", voltar=voltar, icone_do_titulo="sino"
+                    ),
+                    html.Div(botoes, id="nov-pagina-botoes", className="alr-det-botoes nov-pagina-botoes"),
+                ],
+                className="nov-pagina-topo",
+            ),
             dcc.Store(id="nov-pagina-chave", data=n.chave),
             dcc.Store(id="notif-marcou", data=0),
             dcc.Store(id=LIDO, data=time.time() if marcou else 0),  # o sino conta de novo
-            html.Article(_corpo_da_novidade(n, _marcas()), id="notif-detalhe", className="alr-detalhe nov-detalhe-pagina", **aria(label="Detalhe da novidade")),
+            html.Article(detalhe, id="notif-detalhe", className="alr-detalhe nov-detalhe-pagina", **aria(label="Detalhe da novidade")),
         ],
         className="tela tela-larga nov-tela nov-pagina",
     )
 
 
 @callback(
+    Output("nov-pagina-botoes", "children"),
     Output("notif-detalhe", "children"),
     Input("notif-marcou", "data"),
     State("nov-pagina-chave", "data"),
     prevent_initial_call=True,
 )
-def atualizar_a_pagina(_marcou: Any, chave: Any) -> list[Any]:
+def atualizar_a_pagina(_marcou: Any, chave: Any) -> tuple[list[Any], list[Any]]:
     """Salvar e marcar como lida ou não lida, na página da novidade: lê fresco e redesenha o detalhe."""
     n = next((x for x in NOVIDADES if x.chave == chave), None)
     if n is None:
         raise PreventUpdate
-    return _corpo_da_novidade(n, _marcas(fresco=True))
+    return _partes_da_novidade(n, _marcas(fresco=True))
 
 
 @callback(

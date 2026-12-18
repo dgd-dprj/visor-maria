@@ -347,6 +347,11 @@ def test_painel_desligado_abre_a_novidade_numa_pagina_propria(monkeypatch: pytes
     titulos = _com_classe(lista, "nvt-titulo")
     assert [_props(t)["href"] for t in titulos] == [f"/notificacoes/{n.chave}" for n in NOVIDADES[: tela["LINHAS_POR_PAGINA"]]]
     assert all(isinstance(t, dash.dcc.Link) for t in titulos)
+    # Em qualquer visualização, o botão "Abrir em página" leva ao endereço próprio da novidade.
+    for painel in ("direita", "embaixo"):
+        painel_aberto = dash.html.Div(tela["corpo"]({"aberta": NOVIDADES[3].chave}, Marcas(), tela["Filtro"](), tela["Exibir"](painel=painel)))
+        abrir = _com_classe(painel_aberto, "nov-abrir-pagina")
+        assert len(abrir) == 1 and _props(abrir[0])["href"] == f"/notificacoes/{NOVIDADES[3].chave}" and "Abrir em página" in list(_textos(abrir[0]))
     # Nos outros painéis o título continua abrindo no painel, pelo clique.
     embaixo = dash.html.Div(tela["corpo"]({}, Marcas(), tela["Filtro"](), tela["Exibir"](painel="embaixo")))
     assert all(isinstance(t, dash.html.Button) for t in _com_classe(embaixo, "nvt-titulo"))
@@ -368,7 +373,12 @@ def test_a_pagina_da_novidade_tem_voltar_cabecalho_detalhe_e_marca_como_lida(mon
     assert textos.count(n.titulo) == 1 and textos.count(n.resumo) == 1  # o título e o resumo só no cabeçalho, sem repetir
     assert n.chave in g.marcas(notificacoes.LOCAL).lidos and _store(montado, tela["LIDO"])  # abrir marca como lida e o sino conta de novo
     assert _store(montado, "nov-pagina-chave") == n.chave and "Marcar como não lida" in textos
-    assert tela["atualizar_a_pagina"](1, n.chave)
+    botoes, detalhe = tela["atualizar_a_pagina"](1, n.chave)
+    assert "Marcar como não lida" in list(_textos(botoes)) and "COMO USAR" in list(_textos(detalhe))
+    # Em cima, à direita do cabeçalho: salvar, marcar e (se houver) Ir para; o corpo não repete os botões.
+    topo = list(_textos(_com_classe(montado, "nov-pagina-botoes")[0]))
+    assert "☆ Salvar para ler depois" in topo and any(x.startswith("Ir para") for x in topo)
+    assert "Salvar para ler depois" not in " ".join(_textos(_com_classe(montado, "nov-detalhe-pagina")[0]))
     with pytest.raises(dash.exceptions.PreventUpdate):
         tela["atualizar_a_pagina"](1, "nao-existe")
     # Chave desconhecida: aviso e volta, sem marcar nada.
@@ -376,7 +386,9 @@ def test_a_pagina_da_novidade_tem_voltar_cabecalho_detalhe_e_marca_como_lida(mon
     assert "Novidade não encontrada" in sem and "Novidades do Visor" in sem
     # Próxima não lida é um link para a página da seguinte.
     nao_lidas = Marcas(tuple(x.chave for x in NOVIDADES[:1]))
-    proximo = [c for c in _componentes(tela["_corpo_da_novidade"](NOVIDADES[0], nao_lidas)) if "nov-proxima" in str(_props(c).get("className", ""))]
+    proximo = [
+        c for c in _componentes(tela["_botoes_da_pagina"](NOVIDADES[0], nao_lidas, NOVIDADES[1])) if "nov-proxima" in str(_props(c).get("className", ""))
+    ]
     assert proximo and _props(proximo[0])["href"] == f"/notificacoes/{NOVIDADES[1].chave}"
 
 

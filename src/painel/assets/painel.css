@@ -3851,7 +3851,14 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .nvt-tabela .nvt-acoes-painel button.nvt-acao { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .nov-detalhe-embaixo { flex: none; width: 100%; }
 
-.nov-detalhe-pagina { flex: none; width: 100%; max-width: 860px; }
+.nov-detalhe-pagina { flex: none; width: 100%; }
+.nov-pagina-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 24px; }
+.nov-pagina-botoes { flex-wrap: wrap; justify-content: flex-end; margin-top: 52px; }
+.nov-abrir-pagina { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+@media (max-width: 899px) {
+  .nov-pagina-topo { grid-template-columns: minmax(0, 1fr); }
+  .nov-pagina-botoes { justify-content: flex-start; margin-top: 4px; }
+}
 @media (max-width: 899px) {
   .nov-barra .nvt-busca { flex-basis: 100%; order: 3; }
   .nov-exibir-painel { right: auto; left: 0; }
@@ -3872,3 +3879,4 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .alr-item .nov-app { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #c9d3cc; }
 .alr-item .nov-app.nov-app-maria { color: #6b5a1c; background: #f5f0d8; box-shadow: inset 0 0 0 1px #d9cf9a; }
 .alr-item.aberto .nov-tipo, .alr-item.aberto .nov-app { color: #114e2f; background: #ffffff; box-shadow: inset 0 0 0 1px #114e2f; }
+a.nov-proxima, a.nov-ir { text-decoration: none; }
