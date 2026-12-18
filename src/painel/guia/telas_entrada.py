@@ -320,7 +320,7 @@ NOTIFICACOES = Tela(
             "Um quadro que abre ao clicar no sino, no alto da tela: quantas novidades faltam ler, até as 20 mais novas, numa lista que rola (a não lida com um ponto verde e o título em negrito; a lida, com o ponto cinza e o fundo cinza claro) e, no fim, Ver todas.",
             "Clique numa novidade para abrir nesta tela, já marcada como lida: o número do sino diminui. Ver todas abre esta tela, com todas as novidades. O quadro fecha ao clicar fora dele ou com o Esc.",
             "As mesmas novidades e as mesmas marcas desta tela: o que você leu num lugar aparece lido no outro.",
-            "topo_da_tela em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_sino em pages/notificacoes.py (topo-sino-lista e topo-sino-resumo); o endereço /notificacoes?n=<chave> abre e marca a novidade (abrir_pelo_endereco). Fecha pelo navegador.py.",
+            "topo_da_tela em componentes/menu.py; lista_do_sino, resumo_do_sino e contar_no_sino em pages/notificacoes.py (topo-sino-lista e topo-sino-resumo); o endereço /notificacoes/<chave> (layout_da_novidade) abre e marca a novidade (abrir_pelo_endereco); o antigo ?n=<chave> ainda vale. Fecha pelo navegador.py.",
         ),
         Quadro(
             "Filtros, abas e busca",
@@ -332,9 +332,9 @@ NOTIFICACOES = Tela(
         Quadro(
             "Exibir: como ver",
             "O botão Exibir, ao lado da busca, abre o menu de visualização, como no Outlook: Painel de leitura (à direita, embaixo ou desligado), Densidade (confortável ou compacta), Agrupar por (data, tipo, aplicação ou nenhum), Ordenar por (data, título, tipo ou aplicação), Mostrar (resumo, colunas Tipo e Aplicação, bolinha de não lida) e Restaurar padrão.",
-            "Tudo muda na hora, sem recarregar. À direita, a lista vem em cartões e a leitura ao lado; embaixo, a lista vem em tabela e a leitura embaixo dela; desligado, só a tabela, com páginas, e a novidade abre numa janela sobre a página (feche com o ✕, clicando fora ou com o Esc). Clique de novo num campo de Ordenar por para inverter. Atalhos: ↑ e ↓ trocam de novidade, E marca como lida ou não lida, S salva.",
+            "Tudo muda na hora, sem recarregar. À direita, a lista vem em cartões e a leitura ao lado; embaixo, a lista vem em tabela e a leitura embaixo dela; desligado, só a tabela, com páginas, e a novidade abre numa página só dela, com ← Voltar para a lista; o endereço dessa página (/notificacoes/…) pode ser compartilhado. Clique de novo num campo de Ordenar por para inverter. Atalhos: ↑ e ↓ trocam de novidade, E marca como lida ou não lida, S salva.",
             "O padrão é painel à direita, confortável, agrupado por data, mais recentes primeiro. O que você escolher fica guardado no seu navegador.",
-            "Exibir, proximo_exibir, opcoes_do_exibir, corpo, montar_lista, montar_tabela e _janela em pages/notificacoes.py; as escolhas ficam no store nov-exibir (storage_type local).",
+            "Exibir, proximo_exibir, opcoes_do_exibir, corpo, montar_lista, montar_tabela e layout_da_novidade (a página /notificacoes/<chave>) em pages/notificacoes.py; as escolhas ficam no store nov-exibir (storage_type local).",
         ),
         Quadro(
             "A lista",
@@ -345,7 +345,7 @@ NOTIFICACOES = Tela(
         ),
         Quadro(
             "Detalhe da novidade",
-            "No painel de leitura (ao lado da lista, embaixo dela ou numa janela, conforme o Exibir), a novidade aberta: o tipo e a data, o título, o que mudou, a foto, ONDE FICA, COMO USAR e, embaixo, o botão Ir para (com o nome da tela) e Próxima não lida. Em cima, Salvar para ler depois e Marcar como lida ou como não lida.",
+            "No painel de leitura (ao lado da lista, embaixo dela ou numa página própria, conforme o Exibir), a novidade aberta: o tipo e a data, o título, o que mudou, a foto, ONDE FICA, COMO USAR e, embaixo, o botão Ir para (com o nome da tela) e Próxima não lida. Em cima, Salvar para ler depois e Marcar como lida ou como não lida.",
             "Ir para leva à tela de que a novidade fala, para experimentar; a novidade sobre as próprias Notificações não tem esse botão. Próxima não lida abre a seguinte que você ainda não leu. Salve o que quiser rever depois: fica na aba Salvas até você tirar.",
             "Os textos e a foto vêm da lista de novidades; lido e salvo vêm das suas marcas, guardadas para você.",
             "painel/notificacoes.py guarda lido e salvo por pessoa: com o login ligado, um parâmetro do Parameter Store por pessoa (o nome leva um resumo do e-mail); sem login, na memória do servidor.",

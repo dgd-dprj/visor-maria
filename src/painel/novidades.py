@@ -98,7 +98,7 @@ NOVIDADES: tuple[Novidade, ...] = (
         (
             "Abra o sino e clique em Ver todas: abre a página Novidades do Visor.",
             "Clique em Exibir, ao lado da busca, e escolha Painel de leitura: à direita, embaixo ou desligado.",
-            "Com o painel desligado, clique numa novidade: ela abre numa janela sobre a página. Feche com o ✕, clicando fora ou com o Esc.",
+            "Com o painel desligado, clique numa novidade: ela abre numa página só dela, com ← Voltar para a lista; o endereço serve para compartilhar.",
             "Em Exibir, escolha também a densidade (confortável ou compacta), o agrupamento (data, tipo, aplicação ou nenhum) e a ordem.",
             "Mês e tipo ficam no alto, à direita; as abas Todas, Não lidas, Lidas e Salvas ficam ao lado da busca.",
             "Atalhos: ↑ e ↓ trocam de novidade, E marca como lida e S salva. Restaurar padrão, no fim do Exibir, volta ao começo.",

@@ -10,7 +10,8 @@ Desde 18/12 (issue #114) há uma página só, /notificacoes, no lugar da lista c
 - o menu Exibir diz COMO aparece: o painel de leitura (à direita, embaixo ou desligado), a densidade (confortável ou
   compacta), o agrupamento (data, tipo, aplicação ou nenhum), a ordem e as colunas. Fica guardado no navegador da pessoa
   (`dcc.Store` local) e "Restaurar padrão" volta ao começo;
-- com o painel desligado, a novidade aberta aparece numa janela sobre a página (modal).
+- com o painel desligado, a novidade abre numa página só dela, /notificacoes/<chave> (a chave é fixa e única, escrita em
+  painel/novidades.py), com ← Voltar para a lista; o endereço pode ser compartilhado.
 
 O sino da barra do topo continua abrindo as 20 últimas (`?n=<chave>` abre e marca a novidade).
 Lido e salvo ficam guardados por pessoa e valem em qualquer computador (painel/notificacoes.py).
@@ -45,6 +46,14 @@ dash.register_page(
     name="Notificações",
     title="Novidades do Visor · Visor Maria",
     redirect_from=["/alertas", "/notificacoes/todas"],
+)
+
+dash.register_page(
+    "painel.pages.notificacao",
+    path_template="/notificacoes/<chave>",
+    name="Novidade",
+    title="Novidade · Visor Maria",
+    layout=lambda chave=None, **_: layout_da_novidade(chave),
 )
 
 CLIQUE = "notif-clique"  # a novidade aberta (lista, tabela ou "Próxima não lida")
@@ -143,7 +152,8 @@ def _botao(tipo: str, o: str, v: str, filhos: Any, classe: str, k: str = "", **e
 
 
 def _link_da_novidade(n: Novidade) -> str:
-    return f"/notificacoes?n={n.chave}"
+    """O endereço próprio da novidade (/notificacoes/<chave>): a chave é fixa e única, então o link dura e pode ser compartilhado."""
+    return f"{PAGINA}/{n.chave}"
 
 
 # ── Como ver: o menu Exibir ──────────────────────────────────────────────────
@@ -572,8 +582,6 @@ def proxima(guardado: Any, gatilho: Any) -> dict[str, Any]:
     atual = de(guardado)
     if isinstance(gatilho, dict) and gatilho.get("o") == "abrir" and gatilho.get("v"):
         atual = atual._replace(aberta=str(gatilho["v"]))
-    elif isinstance(gatilho, dict) and gatilho.get("o") == "fechar":
-        atual = atual._replace(aberta=None)
     return atual._asdict()
 
 
@@ -638,7 +646,7 @@ def _item(n: Novidade, aberta: bool, marcas: Marcas, ex: Exibir) -> html.Button:
 # ── O painel de leitura ─────────────────────────────────────────────────────
 
 
-def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None) -> list[Any]:
+def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_pagina: bool = False) -> list[Any]:
     lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
     ir = destino(n)
     return [
@@ -647,8 +655,8 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None) -> l
                 html.Div(
                     [
                         html.Span(f"{n.nome_do_tipo} · {_data(n)}", className="alr-selo nov-selo"),
-                        html.H2(n.titulo),
-                        html.Span(n.resumo, className="alr-sub nov-resumo"),
+                        None if na_pagina else html.H2(n.titulo),
+                        None if na_pagina else html.Span(n.resumo, className="alr-sub nov-resumo"),
                     ],
                     className="alr-det-titulo",
                 ),
@@ -685,7 +693,11 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None) -> l
         html.Div(
             [
                 dcc.Link(ir, href=n.tela, className="alr-tg-entrar nov-ir") if ir else None,
-                _botao(CLIQUE, "abrir", seguinte.chave, ["Próxima não lida", icone("seta-direita")], "nov-proxima", k="proxima", title=seguinte.titulo)
+                (
+                    dcc.Link(["Próxima não lida", icone("seta-direita")], href=_link_da_novidade(seguinte), className="nov-proxima", title=seguinte.titulo)
+                    if na_pagina
+                    else _botao(CLIQUE, "abrir", seguinte.chave, ["Próxima não lida", icone("seta-direita")], "nov-proxima", k="proxima", title=seguinte.titulo)
+                )
                 if seguinte
                 else None,
             ],
@@ -732,7 +744,7 @@ def cabeca(ex: Exibir) -> html.Thead:
     )
 
 
-def _acoes(n: Novidade, marcas: Marcas) -> html.Details:
+def _acoes(n: Novidade, marcas: Marcas, em_pagina: bool = False) -> html.Details:
     """O menu ⋯ da linha: abrir, marcar como lida ou não lida, salvar e ir para a tela de que ela fala."""
     lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
     ir = destino(n)
@@ -741,7 +753,9 @@ def _acoes(n: Novidade, marcas: Marcas) -> html.Details:
             html.Summary("⋯", className="nvt-acoes-botao", title="Ações", **aria(label=f"Ações: {n.titulo}")),
             html.Div(
                 [
-                    _botao(CLIQUE, "abrir", n.chave, [icone("ler"), "Abrir"], "nvt-acao", k="acoes"),
+                    dcc.Link([icone("ler"), "Abrir"], href=_link_da_novidade(n), className="nvt-acao")
+                    if em_pagina
+                    else _botao(CLIQUE, "abrir", n.chave, [icone("ler"), "Abrir"], "nvt-acao", k="acoes"),
                     _botao(
                         NOTA,
                         "naolida" if lida else "lida",
@@ -776,7 +790,9 @@ def _linha(n: Novidade, marcas: Marcas, ex: Exibir, aberta: bool = False, agora:
                     html.Div(
                         [
                             _ponto(lida, ex),
-                            _botao(CLIQUE, "abrir", n.chave, n.titulo, "nvt-titulo", k="linha", **aria(pressed="true" if aberta else "false")),
+                            dcc.Link(n.titulo, href=_link_da_novidade(n), className="nvt-titulo")
+                            if ex.painel == "desligado"
+                            else _botao(CLIQUE, "abrir", n.chave, n.titulo, "nvt-titulo", k="linha", **aria(pressed="true" if aberta else "false")),
                             html.Span("★", className="nvt-salva", title="Salva") if salva else None,
                         ],
                         className="nvt-titulo-linha",
@@ -795,7 +811,7 @@ def _linha(n: Novidade, marcas: Marcas, ex: Exibir, aberta: bool = False, agora:
                 [html.Span(f"{n.quando.day:02d}/{n.quando.month:02d}/{n.quando.year}"), html.Span(ha_quanto(n.quando, agora), className="nvt-ha")],
                 className="nvt-col-data",
             ),
-            html.Td(_acoes(n, marcas), className="nvt-col-acoes"),
+            html.Td(_acoes(n, marcas, ex.painel == "desligado"), className="nvt-col-acoes"),
         ],
         className="nvt-linha" + (" lida" if lida else " nao-lida") + (" aberta" if aberta else ""),
     )
@@ -905,23 +921,6 @@ def montar_lista(linhas: list[Novidade], ex: Exibir, marcas: Marcas, aberta: Nov
     return itens
 
 
-def _janela(n: Novidade, marcas: Marcas, seguinte: Novidade | None) -> html.Div:
-    """Com o painel desligado, a novidade aberta fica numa janela sobre a página: fecha pelo ✕, fora dela ou com o Esc."""
-    return html.Div(
-        [
-            _botao(CLIQUE, "fechar", "fundo", "", "nov-janela-fundo", k="fundo", **aria(label="Fechar a novidade"), tabIndex=-1),
-            html.Article(
-                [_botao(CLIQUE, "fechar", "x", "✕", "nov-janela-fechar", k="x", **aria(label="Fechar")), *_detalhe(n, marcas, seguinte)],
-                className="alr-detalhe nov-janela-quadro",
-                id="notif-detalhe",
-                role="dialog",
-                **aria(modal="true", label=f"Novidade: {n.titulo}"),
-            ),
-        ],
-        className="nov-janela",
-    )
-
-
 def corpo(
     guardado: Any,
     marcas: Marcas | None = None,
@@ -930,7 +929,7 @@ def corpo(
     busca: str = "",
     agora: date | None = None,
 ) -> list[Any]:
-    """O que fica embaixo das abas: a contagem, a lista e o painel de leitura (ou a janela)."""
+    """O que fica embaixo das abas: a contagem, a lista e o painel de leitura."""
     marcas, f, ex, esc = marcas or Marcas(), f or Filtro(), ex or Exibir(), de(guardado)
     linhas = linhas_da_lista(f, ex, marcas, busca)
     aberta = aberta_da_lista(esc, linhas, ex)
@@ -964,8 +963,8 @@ def corpo(
             **aria(label="Detalhe da novidade"),
         )
         return [topo, tabela, detalhe]
-    # Desligado: só a lista; a novidade escolhida abre na janela.
-    return [topo, tabela, _janela(aberta, marcas, seguinte) if esc.aberta and aberta is not None else None]
+    # Desligado: só a lista; cada novidade abre na página própria dela (/notificacoes/<chave>).
+    return [topo, tabela]
 
 
 # ── A tela ───────────────────────────────────────────────────────────────────
@@ -1041,6 +1040,59 @@ def layout(n: str | None = None, **_: str) -> html.Div:
         ],
         className="tela tela-larga nov-tela nvt-tela nov-unica",
     )
+
+
+# ── A página de uma novidade: /notificacoes/<chave> ─────────────────────────
+
+
+def _corpo_da_novidade(n: Novidade, marcas: Marcas) -> list[Any]:
+    visiveis = list(NOVIDADES)
+    return _detalhe(n, marcas, proxima_nao_lida(visiveis, n, marcas), na_pagina=True)
+
+
+def layout_da_novidade(chave: str | None) -> html.Div:
+    """A novidade numa página só dela (painel de leitura desligado, o sino e os links compartilhados): o topo padrão com ←
+    Voltar para a lista, o título e o resumo, e o detalhe. Abrir a página marca como lida."""
+    n = next((x for x in NOVIDADES if x.chave == chave), None)
+    voltar = ("Novidades do Visor", PAGINA)
+    if n is None:
+        return html.Div(
+            [
+                cabecalho_da_tela(
+                    "Novidade não encontrada",
+                    "Essa novidade não existe mais ou o endereço está errado. Volte para a lista.",
+                    trilha="VISOR · NOVIDADES DO VISOR",
+                    voltar=voltar,
+                    icone_do_titulo="sino",
+                )
+            ],
+            className="tela tela-larga nov-tela nov-pagina",
+        )
+    marcou = abrir_pelo_endereco(n.chave)[1]
+    return html.Div(
+        [
+            cabecalho_da_tela(n.titulo, n.resumo, trilha=f"VISOR · NOVIDADES DO VISOR · {n.nome_do_tipo.upper()}", voltar=voltar, icone_do_titulo="sino"),
+            dcc.Store(id="nov-pagina-chave", data=n.chave),
+            dcc.Store(id="notif-marcou", data=0),
+            dcc.Store(id=LIDO, data=time.time() if marcou else 0),  # o sino conta de novo
+            html.Article(_corpo_da_novidade(n, _marcas()), id="notif-detalhe", className="alr-detalhe nov-detalhe-pagina", **aria(label="Detalhe da novidade")),
+        ],
+        className="tela tela-larga nov-tela nov-pagina",
+    )
+
+
+@callback(
+    Output("notif-detalhe", "children"),
+    Input("notif-marcou", "data"),
+    State("nov-pagina-chave", "data"),
+    prevent_initial_call=True,
+)
+def atualizar_a_pagina(_marcou: Any, chave: Any) -> list[Any]:
+    """Salvar e marcar como lida ou não lida, na página da novidade: lê fresco e redesenha o detalhe."""
+    n = next((x for x in NOVIDADES if x.chave == chave), None)
+    if n is None:
+        raise PreventUpdate
+    return _corpo_da_novidade(n, _marcas(fresco=True))
 
 
 @callback(
@@ -1180,7 +1232,7 @@ def digitar_a_pagina(valor: Any, guardado: Any, exibir: Any, busca: Any = "") ->
 
 # Fecha o Exibir, os filtros de mês e de tipo e os menus ⋯ ao clicar fora, com o Esc, depois de uma escolha e depois de
 # marcar ou salvar (menos o próprio Exibir depois de uma escolha dele: dá para ajustar várias coisas seguidas); abrir um
-# menu ⋯ fecha o outro (o <details> é do navegador). Com a janela aberta, o Esc a fecha. Atalhos como no Outlook: ↑ e ↓
+# menu ⋯ fecha o outro (o <details> é do navegador). Atalhos como no Outlook: ↑ e ↓
 # trocam de novidade, E marca como lida, S salva (fora dos campos de texto).
 dash.clientside_callback(
     """
@@ -1200,7 +1252,6 @@ dash.clientside_callback(
           if (ev.key === "Escape") {
             var a = abertos();
             if (a.length) { a.forEach(function (d) { d.removeAttribute("open"); var s = d.querySelector("summary"); if (s) s.focus(); }); return; }
-            clicar(".nov-janela-fechar");
             return;
           }
           if (!document.getElementById("notif-corpo") || ev.ctrlKey || ev.metaKey || ev.altKey) return;

@@ -3851,22 +3851,13 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .nvt-tabela .nvt-acoes-painel button.nvt-acao { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .nov-detalhe-embaixo { flex: none; width: 100%; }
 
-/* Com o painel desligado, a novidade aberta fica numa janela sobre a página. */
-.nov-janela { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; }
-.nov-janela-fundo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgb(17 30 22 / 55%); cursor: default; }
-.nov-janela-quadro { position: relative; flex: none; width: min(760px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; box-shadow: 0 24px 60px rgb(0 0 0 / 30%); }
-.nov-janela-fechar { position: absolute; top: 12px; right: 12px; z-index: 1; width: 34px; height: 34px; border: 1px solid #e3e6de; border-radius: 10px; background: #ffffff; font: inherit; font-size: 15px; color: #114e2f; cursor: pointer; }
-.nov-janela-fechar:hover { background: #f5f4e9; }
-.nov-janela-fechar:focus-visible { outline: 2px solid #9b8748; outline-offset: 2px; }
-.nov-janela-quadro .alr-det-topo { padding-right: 44px; }
+.nov-detalhe-pagina { flex: none; width: 100%; max-width: 860px; }
 @media (max-width: 899px) {
   .nov-barra .nvt-busca { flex-basis: 100%; order: 3; }
   .nov-exibir-painel { right: auto; left: 0; }
   .nov-filtros-topo { justify-content: flex-start; }
 }
 @media (max-width: 599px) {
-  .nov-janela { padding: 0; }
-  .nov-janela-quadro { width: 100%; height: 100%; max-height: none; border-radius: 0; }
   .nov-exibir-caixa { flex: 1 1 100%; }
   .nov-exibir-botao { justify-content: center; }
   .nov-exibir-painel { width: calc(100vw - 32px); }

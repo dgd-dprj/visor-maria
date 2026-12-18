@@ -175,7 +175,10 @@ def test_os_enderecos_antigos_levam_para_a_pagina_unica() -> None:
         assert resposta.status_code == 301
         assert resposta.headers["Location"].endswith("/notificacoes")
     # Uma página só: a tabela Todas as novidades deixou de ter página própria.
-    assert [p["path"] for p in dash.page_registry.values() if p["path"].startswith("/notificacoes")] == ["/notificacoes"]
+    assert sorted(p.get("path_template") or p["path"] for p in dash.page_registry.values() if "/notificacoes" in str(p.get("path_template") or p["path"])) == [
+        "/notificacoes",
+        "/notificacoes/<chave>",
+    ]
 
 
 def test_a_pagina_tem_o_topo_padrao_as_abas_a_busca_e_o_exibir(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,7 +208,7 @@ def test_o_padrao_e_o_painel_a_direita_com_todas_as_novidades_agrupadas(monkeypa
     montado = tela["layout"]()
     itens = _com_classe(montado, "alr-item")
     assert [_props(i)["id"]["v"] for i in itens] == [n.chave for n in NOVIDADES]  # todas, e não só as 8 mais novas
-    assert _com_classe(montado, "alr-par") and not _com_classe(montado, "nvt-tabela") and not _com_classe(montado, "nov-janela")
+    assert _com_classe(montado, "alr-par") and not _com_classe(montado, "nvt-tabela")
     assert _com_classe(montado, "nov-grupo")  # agrupadas por data
     primeira = _com_classe(montado, "alr-detalhe")[0]
     assert NOVIDADES[0].titulo in list(_textos(primeira))  # sem escolha, abre a primeira
@@ -335,24 +338,52 @@ def test_painel_embaixo_tem_a_lista_em_tabela_e_a_leitura_embaixo(monkeypatch: p
     assert NOVIDADES[0].titulo in list(_textos(_com_classe(montado, "nov-detalhe-embaixo")[0]))
 
 
-def test_painel_desligado_so_abre_a_janela_pelo_clique(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_painel_desligado_abre_a_novidade_numa_pagina_propria(monkeypatch: pytest.MonkeyPatch) -> None:
     tela = _tela()
     ex = tela["Exibir"](painel="desligado")
-    fechado = dash.html.Div(tela["corpo"]({}, Marcas(), tela["Filtro"](), ex))
-    assert _com_classe(fechado, "nvt-tabela") and not _com_classe(fechado, "nov-janela") and not _com_classe(fechado, "alr-detalhe")
-    n = NOVIDADES[3]
-    aberto = dash.html.Div(tela["corpo"]({"aberta": n.chave}, Marcas(), tela["Filtro"](), ex))
-    janela = _com_classe(aberto, "nov-janela")[0]
-    quadro = _com_classe(janela, "nov-janela-quadro")[0]
-    assert _props(quadro)["role"] == "dialog" and _props(quadro)["aria-modal"] == "true" and n.titulo in list(_textos(quadro))
-    fechar = [_props(b)["id"] for b in _componentes(janela) if isinstance(b, dash.html.Button) and _props(b)["id"]["o"] == "fechar"]
-    assert len(fechar) == 2 and len({str(i) for i in fechar}) == 2  # o ✕ e o fundo, com ids diferentes
-    # Fechar volta ao nada aberto; abrir guarda a escolha.
-    assert tela["proxima"]({"aberta": n.chave}, {"o": "fechar", "v": "x"}) == {"aberta": None}
-    assert tela["proxima"]({}, {"o": "abrir", "v": n.chave}) == {"aberta": n.chave}
+    lista = dash.html.Div(tela["corpo"]({"aberta": NOVIDADES[3].chave}, Marcas(), tela["Filtro"](), ex))
+    assert _com_classe(lista, "nvt-tabela") and not _com_classe(lista, "alr-detalhe") and not _com_classe(lista, "nov-janela")
+    # O título e o "Abrir" da linha são links para /notificacoes/<chave>; nenhum botão abre modal.
+    titulos = _com_classe(lista, "nvt-titulo")
+    assert [_props(t)["href"] for t in titulos] == [f"/notificacoes/{n.chave}" for n in NOVIDADES[: tela["LINHAS_POR_PAGINA"]]]
+    assert all(isinstance(t, dash.dcc.Link) for t in titulos)
+    # Nos outros painéis o título continua abrindo no painel, pelo clique.
+    embaixo = dash.html.Div(tela["corpo"]({}, Marcas(), tela["Filtro"](), tela["Exibir"](painel="embaixo")))
+    assert all(isinstance(t, dash.html.Button) for t in _com_classe(embaixo, "nvt-titulo"))
+    assert tela["proxima"]({}, {"o": "abrir", "v": NOVIDADES[3].chave}) == {"aberta": NOVIDADES[3].chave}
     # Só 10 por página, com a paginação embaixo.
-    assert len(_com_classe(fechado, "nvt-linha")) == min(len(NOVIDADES), tela["LINHAS_POR_PAGINA"])
+    assert len(_com_classe(lista, "nvt-linha")) == min(len(NOVIDADES), tela["LINHAS_POR_PAGINA"])
     assert tela["miolo_do_rodape"](tela["Filtro"](), ex, Marcas()) and not tela["miolo_do_rodape"](tela["Filtro"](), tela["Exibir"](), Marcas())
+
+
+def test_a_pagina_da_novidade_tem_voltar_cabecalho_detalhe_e_marca_como_lida(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _tela()
+    g = Guarda()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: g)
+    n = _com_foto_e_outra_tela()
+    montado = tela["layout_da_novidade"](n.chave)
+    textos = list(_textos(montado))
+    assert f"VISOR · NOVIDADES DO VISOR · {n.nome_do_tipo.upper()}" in textos and "Novidades do Visor" in textos and "COMO USAR" in textos
+    assert _props(_com_classe(montado, "hpub-voltar")[0])["href"] == "/notificacoes"
+    assert textos.count(n.titulo) == 1 and textos.count(n.resumo) == 1  # o título e o resumo só no cabeçalho, sem repetir
+    assert n.chave in g.marcas(notificacoes.LOCAL).lidos and _store(montado, tela["LIDO"])  # abrir marca como lida e o sino conta de novo
+    assert _store(montado, "nov-pagina-chave") == n.chave and "Marcar como não lida" in textos
+    assert tela["atualizar_a_pagina"](1, n.chave)
+    with pytest.raises(dash.exceptions.PreventUpdate):
+        tela["atualizar_a_pagina"](1, "nao-existe")
+    # Chave desconhecida: aviso e volta, sem marcar nada.
+    sem = list(_textos(tela["layout_da_novidade"]("nao-existe")))
+    assert "Novidade não encontrada" in sem and "Novidades do Visor" in sem
+    # Próxima não lida é um link para a página da seguinte.
+    nao_lidas = Marcas(tuple(x.chave for x in NOVIDADES[:1]))
+    proximo = [c for c in _componentes(tela["_corpo_da_novidade"](NOVIDADES[0], nao_lidas)) if "nov-proxima" in str(_props(c).get("className", ""))]
+    assert proximo and _props(proximo[0])["href"] == f"/notificacoes/{NOVIDADES[1].chave}"
+
+
+def test_cada_novidade_tem_chave_unica_e_estavel_para_o_endereco() -> None:
+    chaves = [n.chave for n in NOVIDADES]
+    assert len(set(chaves)) == len(chaves)
+    assert all(c == c.lower() and " " not in c and "/" not in c and "?" not in c for c in chaves)  # serve de caminho no endereço
 
 
 def test_densidade_resumo_colunas_e_bolinha(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -629,7 +660,7 @@ def test_o_sino_mostra_as_ultimas_e_o_que_falta_ler() -> None:
     lista = tela["lista_do_sino"](Marcas((primeira.chave,)))
     # 14/12: até 20, com rolagem na lista (o resto fica em Ver todas).
     assert len(lista) == min(len(NOVIDADES), tela["ULTIMAS_NO_SINO"]) == 20
-    assert [_props(x)["href"] for x in lista] == [f"/notificacoes?n={n.chave}" for n in NOVIDADES[:20]]
+    assert [_props(x)["href"] for x in lista] == [f"/notificacoes/{n.chave}" for n in NOVIDADES[:20]]
     classes = [str(_props(x)["className"]) for x in lista]
     assert "nao-lida" not in classes[0] and all("nao-lida" in c for c in classes[1:])
     # 14/12: a lida fica com a bolinha cinza e o bloco em cinza claro (a classe "lida").
