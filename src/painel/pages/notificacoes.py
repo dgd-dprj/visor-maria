@@ -709,7 +709,17 @@ def _detalhe(n: Novidade, marcas: Marcas, seguinte: Novidade | None = None, na_p
     abrir_em_pagina = dcc.Link(
         [icone("ler"), "Abrir em página"], href=_link_da_novidade(n), className="alr-naolida nov-abrir-pagina", title="Abrir só esta novidade numa página"
     )
+    nova_janela = html.A(
+        icone("janela-nova"),
+        href=_link_da_novidade(n),
+        target="_blank",
+        rel="noopener noreferrer",
+        className="nov-nova-janela",
+        title="Abrir em nova janela",
+        **aria(label="Abrir esta novidade em nova janela"),
+    )
     return [
+        None if na_pagina else nova_janela,
         html.Div(
             [
                 html.Div(

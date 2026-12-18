@@ -354,6 +354,12 @@ def test_painel_desligado_abre_a_novidade_numa_pagina_propria(monkeypatch: pytes
         painel_aberto = dash.html.Div(tela["corpo"]({"aberta": NOVIDADES[3].chave}, Marcas(), tela["Filtro"](), tela["Exibir"](painel=painel)))
         abrir = _com_classe(painel_aberto, "nov-abrir-pagina")
         assert len(abrir) == 1 and _props(abrir[0])["href"] == f"/notificacoes/{NOVIDADES[3].chave}" and "Abrir em página" in list(_textos(abrir[0]))
+        # No canto do cartão, o botão de ícone abre a mesma novidade em nova janela, sem tirar o "Abrir em página".
+        janela = _com_classe(painel_aberto, "nov-nova-janela")
+        assert len(janela) == 1
+        assert _props(janela[0])["href"] == f"/notificacoes/{NOVIDADES[3].chave}"
+        assert _props(janela[0])["target"] == "_blank" and "noopener" in _props(janela[0])["rel"]
+        assert _props(janela[0])["title"] == "Abrir em nova janela"
     # Nos outros painéis o título continua abrindo no painel, pelo clique.
     embaixo = dash.html.Div(tela["corpo"]({}, Marcas(), tela["Filtro"](), tela["Exibir"](painel="embaixo")))
     assert all(isinstance(t, dash.html.Button) for t in _com_classe(embaixo, "nvt-titulo"))

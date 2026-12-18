@@ -3150,6 +3150,7 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
 .icone-marcador { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z'/></svg>"); }
 .icone-marcador-x { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m14.5 7.5-5 5'/><path d='M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z'/><path d='m9.5 7.5 5 5'/></svg>"); }
 .icone-ler { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 5v16'/><path d='M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z'/></svg>"); }
+.icone-janela-nova { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M15 3h6v6'/><path d='M10 14 21 3'/><path d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/></svg>"); }
 .icone-link { --svg: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'/></svg>"); }
 .intervalo-caixa { position: relative; }
 .intervalo-botao { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid #e3e6de; border-radius: 12px; background: #ffffff; font-size: 0.88rem; font-weight: 700; color: #114e2f; cursor: pointer; list-style: none; white-space: nowrap; }
@@ -3854,6 +3855,13 @@ button#topo-ajuda { background: none; border: 0; cursor: pointer; color: inherit
 .nov-detalhe-pagina { flex: none; width: 100%; }
 .nov-pagina-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 24px; }
 .nov-pagina-botoes { flex-wrap: wrap; justify-content: flex-end; margin-top: 52px; }
+/* Botão de abrir a novidade em nova janela: no canto superior direito do cartão do painel de leitura. */
+.alr-detalhe:has(> .nov-nova-janela) { position: relative; }
+.alr-detalhe:has(> .nov-nova-janela) > .alr-det-topo { padding-right: 44px; }
+.nov-nova-janela { position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; color: #114e2f; text-decoration: none; }
+.nov-nova-janela:hover { background: #e7eee9; }
+.nov-nova-janela:focus-visible { outline: 2px solid #114e2f; outline-offset: 2px; }
+.nov-nova-janela .icone { width: 16px; height: 16px; }
 .nov-abrir-pagina { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 @media (max-width: 899px) {
   .nov-pagina-topo { grid-template-columns: minmax(0, 1fr); }
