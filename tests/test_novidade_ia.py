@@ -245,9 +245,9 @@ def test_a_acao_rapida_publica_so_o_revisado_e_grava_o_evento(rascunho_gravado: 
     assert tela["_agir"]("apagar", rascunho_gravado, ve) == ""
 
 
-def test_o_contador_do_menu_mostra_os_rascunhos(rascunho_gravado: str) -> None:
-    tela = _fila()
-    assert tela["contar_no_menu"](0, "/") == str(revisao.pendentes())
+def test_pendentes_soma_rascunhos_e_revisadas(rascunho_gravado: str) -> None:
+    c = revisao.contagens()
+    assert revisao.pendentes() == c["rascunho"] + c["revisado"] >= 1
 
 
 # ── Editar o texto e pedir outra ──────────────────────────────────────────────────────────────────────────────
@@ -358,7 +358,7 @@ def conteudo_dos_passos(passos: list[dict[str, str]]) -> list[dict[str, str]]:
     return conteudo.passos_do_texto(conteudo.passos_em_texto(passos) + "\n\n")
 
 
-# ── O aviso da administração no sino ──────────────────────────────────────────────────────────────────────────
+# ── Os rascunhos junto das novidades, com a tag (sino, lista e tabela) ─────────────────────────────────────────
 
 
 def _notificacoes() -> Any:
@@ -378,42 +378,79 @@ def _textos_de(no: Any) -> list[str]:
     return [str(x) for x in _arvore(no) if isinstance(x, str)]
 
 
-def test_o_sino_da_administracao_avisa_cada_rascunho_e_leva_a_revisao(rascunho_gravado: str) -> None:
-    from painel.notificacoes import Marcas
-
-    revisao.esquecer_a_lista()
-    tela = _notificacoes()
-    pend = revisao.para_revisar()
-    assert [p.chave for p in pend] == [rascunho_gravado]
-    lista = tela["lista_do_sino"](Marcas(), None, pend)
-    avisos = [x for x in lista if getattr(x, "href", "") == f"/notificacoes/{rascunho_gravado}/revisao"]
-    assert len(avisos) == 1 and "revisar" in avisos[0].className.split()
-    textos = " ".join(t for x in lista for t in _textos_de(x))
-    assert "Para revisar" in textos and "Tela de teste da novidade" in textos
-    assert "ana@" not in textos and "@" not in textos  # só título e tipo, nunca dado pessoal
-    assert tela["resumo_do_sino"](Marcas(), None, pend).endswith("· 1 para a administração")
-
-
-def test_o_aviso_vira_para_publicar_depois_de_revisado_e_some_ao_publicar(rascunho_gravado: str) -> None:
-    revisao.esquecer_a_lista()
-    revisao.marcar_revisado(rascunho_gravado, "p")
-    assert [(p.chave, p.status) for p in revisao.para_revisar()] == [(rascunho_gravado, "revisado")]
-    assert revisao.pendentes() >= 1
-    revisao.publicar(rascunho_gravado, "p")
-    assert revisao.para_revisar() == []
-
-
-def test_o_numero_do_sino_soma_os_avisos_so_para_a_administracao(rascunho_gravado: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    from painel import notificacoes
+def _como_equipe(monkeypatch: pytest.MonkeyPatch) -> None:
     from painel.componentes.administracao import QuemVe
 
-    revisao.esquecer_a_lista()
+    monkeypatch.setitem(_notificacoes(), "quem_ve", lambda: QuemVe(False, "a@b", None))
+
+
+def test_a_administracao_ve_o_rascunho_junto_das_novidades_com_a_tag_e_a_equipe_nao(rascunho_gravado: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _notificacoes()
+    com = [n.chave for n in tela["_todas"]()]
+    assert rascunho_gravado in com and com.index(rascunho_gravado) == 0  # a mais nova, antes das publicadas do mesmo dia
+    achada = next(n for n in tela["_todas"]() if n.chave == rascunho_gravado)
+    assert achada.tag_da_revisao == "Revisar" and achada.a_revisar
+    _como_equipe(monkeypatch)
+    assert rascunho_gravado not in [n.chave for n in tela["_todas"]()]
+
+
+def test_o_sino_mostra_a_tag_conta_e_leva_a_revisao_so_para_a_administracao(rascunho_gravado: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from painel import notificacoes
+    from painel.notificacoes import Marcas
+
     tela = _notificacoes()
     monkeypatch.setattr(notificacoes, "guarda", lambda: notificacoes.Guarda())
+    lista = tela["lista_do_sino"](Marcas())
+    item = next(x for x in lista if getattr(x, "href", "") == f"/notificacoes/{rascunho_gravado}/revisao")
+    assert "revisar" in item.className.split() and "nao-lida" in item.className.split()
+    assert "Revisar" in _textos_de(item) and "@" not in " ".join(_textos_de(item))
+    # lida pela pessoa não tira o aviso: ele fica até publicar ou rejeitar
+    lida = tela["lista_do_sino"](Marcas((rascunho_gravado,)))
+    assert "nao-lida" in next(x for x in lida if getattr(x, "href", "").endswith("/revisao")).className.split()
     com = int(tela["contar_no_sino"](0, 0)[0])
-    monkeypatch.setitem(tela, "quem_ve", lambda: QuemVe(False, "a@b", None))
+    _como_equipe(monkeypatch)
     sem = int(tela["contar_no_sino"](0, 0)[0])
     assert com == sem + 1
+
+
+def test_a_tag_vira_publicar_depois_de_revisado_e_o_aviso_some_ao_publicar(rascunho_gravado: str) -> None:
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    pend = revisao.para_revisar()
+    assert [(p.chave, p.tag_da_revisao) for p in pend] == [(rascunho_gravado, "Publicar")]
+    assert revisao.pendentes() >= 1
+    revisao.publicar(rascunho_gravado, "p")
+    assert revisao.para_revisar() == ()
+
+
+def test_a_lista_e_a_tabela_levam_o_rascunho_a_revisao(rascunho_gravado: str) -> None:
+    from painel.notificacoes import Marcas
+
+    tela = _notificacoes()
+    n = next(n for n in tela["_todas"]() if n.chave == rascunho_gravado)
+    item = tela["_item"](n, False, Marcas(), tela["Exibir"]())
+    assert item.href == f"/notificacoes/{rascunho_gravado}/revisao"
+    assert "Revisar" in _textos_de(item)
+    linha = tela["_linha"](n, Marcas(), tela["Exibir"]())
+    textos = " ".join(_textos_de(linha))
+    assert "Revisar" in textos and "Marcar como lida" not in textos
+    assert tela["_botoes_de_marcar"](n, Marcas())[0].href.endswith("/revisao")
+
+
+def test_o_painel_de_leitura_nunca_abre_um_rascunho_sozinho(rascunho_gravado: str) -> None:
+    tela = _notificacoes()
+    todas = list(tela["_todas"]())
+    assert todas[0].chave == rascunho_gravado
+    assert tela["Exibir"]().painel != "desligado"
+    aberta = tela["aberta_da_lista"](tela["Escolha"](), todas, tela["Exibir"]())
+    assert aberta is not None and not aberta.a_revisar
+
+
+def test_o_menu_lateral_nao_tem_o_item_da_fila_e_a_notificacoes_tem_o_atalho(rascunho_gravado: str) -> None:
+    from painel.componentes import menu
+
+    assert all(nome != "Novidades para revisar" for nome, *_ in menu.TECNICA)
+    atalho = _notificacoes()["_atalho_da_fila"]()
+    assert atalho and atalho[0].href == "/novidades-para-revisar" and "Fila de revisão" in _textos_de(atalho[0])
 
 
 def test_o_sino_nao_quebra_com_o_banco_fora(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -423,7 +460,7 @@ def test_o_sino_nao_quebra_com_o_banco_fora(monkeypatch: pytest.MonkeyPatch) -> 
         raise banco.BancoIndisponivel("fora")
 
     monkeypatch.setattr(revisao, "para_revisar", fora)
-    assert tela["_para_o_sino"]() == []
+    assert tela["_todas"]() == ()
 
 
 def test_o_script_acha_as_telas_pelo_path_mesmo_com_constante() -> None:

@@ -255,11 +255,11 @@ def pendentes() -> int:
 
 
 VALIDADE_DA_LISTA_EM_SEGUNDOS = 20.0
-_lista: tuple[float, list[Linha]] | None = None
+_lista: tuple[float, tuple[novidades.Novidade, ...]] | None = None
 
 
-def para_revisar() -> list[Linha]:
-    """Os rascunhos a revisar e as revisadas a publicar, a mais nova primeiro (o aviso do sino da administração).
+def para_revisar() -> tuple[novidades.Novidade, ...]:
+    """Os rascunhos a revisar e as revisadas a publicar, a mais nova primeiro (entram, com a tag, na lista de novidades da administração).
 
     Com cache curto: o sino pergunta a cada minuto, em cada aba aberta. Importa antes os pacotes da CI (pacote.py), para o aviso
     chegar sem ninguém abrir a fila. Levanta `BancoIndisponivel` se o banco não responde."""
@@ -268,9 +268,9 @@ def para_revisar() -> list[Linha]:
     if _lista and agora - _lista[0] < VALIDADE_DA_LISTA_EM_SEGUNDOS:
         return _lista[1]
     pacote.importar_se_preciso()
-    linhas = sorted([*fila("rascunho"), *fila("revisado")], key=lambda x: x.quando, reverse=True)
-    _lista = (agora, linhas)
-    return linhas
+    achadas = novidades.ler_para_revisar()
+    _lista = (agora, achadas)
+    return achadas
 
 
 def esquecer_a_lista() -> None:

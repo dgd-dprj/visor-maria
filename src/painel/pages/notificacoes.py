@@ -42,7 +42,6 @@ from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
 from painel.novidades import MESES, TIPOS, Novidade
 from painel.novidades_ia import revisao, tela_de_revisao
-from painel.novidades_ia.revisao import Linha
 
 PAGINA = "/notificacoes"
 dash.register_page(
@@ -106,11 +105,23 @@ def _todas(todas: Sequence[Novidade] | None = None) -> Sequence[Novidade]:
         return todas
     try:
         lidas = novidades.todas()
+        if quem_ve().administracao:
+            lidas = _com_os_a_revisar(lidas, revisao.para_revisar())
     except BancoIndisponivel:
         _banco_fora = True
         return ()
     _banco_fora = False
     return lidas
+
+
+def _com_os_a_revisar(publicadas: Sequence[Novidade], a_revisar: Sequence[Novidade]) -> tuple[Novidade, ...]:
+    """Para a administração, os rascunhos e as revisadas entram junto das novidades, a mais nova primeiro e, no mesmo dia, antes das publicadas."""
+    return tuple(sorted([*a_revisar, *publicadas], key=lambda n: (n.quando, n.a_revisar), reverse=True))
+
+
+def _lida(n: Novidade, marcas: Marcas) -> bool:
+    """Uma novidade a revisar nunca conta como lida: o aviso fica até ela ser publicada ou rejeitada."""
+    return not n.a_revisar and n.chave in marcas.lidos
 
 
 def meses_do_filtro(todas: Sequence[Novidade] | None = None) -> list[str]:
@@ -134,7 +145,7 @@ def bate_com_a_busca(n: Novidade, busca: str) -> bool:
 
 def nao_lidas(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> list[Novidade]:
     todas = _todas(todas)
-    return [n for n in todas if n.chave not in marcas.lidos]
+    return [n for n in todas if not _lida(n, marcas)]
 
 
 def destino(n: Novidade, nomes: Callable[[str], str | None] | None = None) -> str | None:
@@ -176,9 +187,33 @@ def _botao(tipo: str, o: str, v: str, filhos: Any, classe: str, k: str = "", **e
     return html.Button(filhos, id={"tipo": tipo, "o": o, "v": v, "k": k}, n_clicks=0, type="button", className=classe, **extra)
 
 
+def _atalho_da_fila() -> list[Any] | None:
+    """Só para a administração: o caminho para a fila de revisão, com quantas esperam (rascunhos e revisadas). Sem o item do menu."""
+    if not quem_ve().administracao:
+        return None
+    try:
+        quantas = revisao.pendentes()
+    except BancoIndisponivel:
+        quantas = 0
+    return [
+        dcc.Link(
+            ["Fila de revisão", html.Span(str(quantas), className="menu-contador") if quantas else None],
+            href="/novidades-para-revisar",
+            className="alr-naolida nov-fila-de-revisao",
+            title="Os rascunhos a revisar e as revisadas a publicar",
+        )
+    ]
+
+
 def _link_da_novidade(n: Novidade) -> str:
-    """O endereço próprio da novidade (/notificacoes/<chave>): a chave é fixa e única, então o link dura e pode ser compartilhado."""
-    return f"{PAGINA}/{n.chave}"
+    """O endereço próprio da novidade (/notificacoes/<chave>): a chave é fixa e única, então o link dura e pode ser compartilhado.
+    A que ainda espera revisão leva à tela de revisão."""
+    return f"{PAGINA}/{n.chave}/revisao" if n.a_revisar else f"{PAGINA}/{n.chave}"
+
+
+def _tag(n: Novidade) -> html.Span | None:
+    """A tag Revisar ou Publicar, só nas que esperam a administração."""
+    return html.Span(n.tag_da_revisao, className=f"nov-tag-revisar {n.status}", title="Espera a revisão da administração") if n.a_revisar else None
 
 
 # ── Como ver: o menu Exibir ──────────────────────────────────────────────────
@@ -426,9 +461,9 @@ def proximo_filtro(guardado: Any, gatilho: Any) -> dict[str, Any]:
 
 def da_situacao(n: Novidade, situacao: str, marcas: Marcas) -> bool:
     if situacao == "naolidas":
-        return n.chave not in marcas.lidos
+        return not _lida(n, marcas)
     if situacao == "lidas":
-        return n.chave in marcas.lidos
+        return _lida(n, marcas)
     if situacao == "salvas":
         return n.chave in marcas.salvos
     return True
@@ -619,14 +654,15 @@ def aberta_da_lista(esc: Escolha, visiveis: list[Novidade], ex: Exibir) -> Novid
     escolhida = next((n for n in _todas() if n.chave == esc.aberta), None)
     if escolhida is not None:
         return escolhida
-    return visiveis[0] if visiveis and ex.painel != "desligado" else None
+    primeira = next((n for n in visiveis if not n.a_revisar), None)  # o painel abre uma publicada, nunca um rascunho
+    return primeira if ex.painel != "desligado" else None
 
 
 def proxima_nao_lida(visiveis: list[Novidade], aberta: Novidade, marcas: Marcas) -> Novidade | None:
     """A próxima não lida depois da aberta, na lista que está na tela; se acabar, volta ao começo."""
     i = visiveis.index(aberta) if aberta in visiveis else -1
     for n in visiveis[i + 1 :] + visiveis[: max(i, 0)]:
-        if n.chave not in marcas.lidos and n.chave != aberta.chave:
+        if not _lida(n, marcas) and n.chave != aberta.chave:
             return n
     return None
 
@@ -635,48 +671,46 @@ def _ponto(lida: bool, ex: Exibir) -> html.Span | None:
     return html.Span(className="alr-item-ponto" + (" lida" if lida else ""), title="Lida" if lida else "Não lida") if ex.ponto else None
 
 
-def _item(n: Novidade, aberta: bool, marcas: Marcas, ex: Exibir) -> html.Button:
-    lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+def _item(n: Novidade, aberta: bool, marcas: Marcas, ex: Exibir) -> Any:
+    lida, salva = _lida(n, marcas), n.chave in marcas.salvos
     rotulo = n.titulo if lida else f"Não lida: {n.titulo}"
     compacta = ex.densidade == "compacta"
-    return _botao(
-        CLIQUE,
-        "abrir",
-        n.chave,
-        [
-            html.Span(className="alr-item-barra nov-item-barra"),
-            html.Span(
-                [
-                    html.Span(
-                        [
-                            _ponto(lida, ex),
-                            html.Span(n.nome_do_tipo, className="alr-item-sit nov-tipo") if not compacta else None,
-                            html.Span(n.nome_da_aplicacao, className="alr-item-sit nov-app " + CHIP_DO_ITEM.get(n.nome_da_aplicacao, ""))
-                            if not compacta
-                            else None,
-                            html.Span("★", className="alr-item-salvo", title="Salva") if salva else None,
-                            html.Span(_data(n), className="nov-item-data") if compacta else None,
-                        ],
-                        className="alr-item-linha",
-                    ),
-                    html.Strong(n.titulo),
-                    html.Span(n.resumo, className="nov-item-resumo") if ex.resumo and not compacta else None,
-                    html.Span(_data(n), className="alr-item-quando") if not compacta else None,
-                ],
-                className="alr-item-corpo",
-            ),
-        ],
-        "alr-item" + (" aberto" if aberta else "") + (" lida" if lida else " nao-lida") + (" compacta" if compacta else ""),
-        **aria(pressed="true" if aberta else "false", label=rotulo),
-    )
+    filhos = [
+        html.Span(className="alr-item-barra nov-item-barra"),
+        html.Span(
+            [
+                html.Span(
+                    [
+                        _ponto(lida, ex),
+                        _tag(n),
+                        html.Span(n.nome_do_tipo, className="alr-item-sit nov-tipo") if not compacta else None,
+                        html.Span(n.nome_da_aplicacao, className="alr-item-sit nov-app " + CHIP_DO_ITEM.get(n.nome_da_aplicacao, "")) if not compacta else None,
+                        html.Span("★", className="alr-item-salvo", title="Salva") if salva else None,
+                        html.Span(_data(n), className="nov-item-data") if compacta else None,
+                    ],
+                    className="alr-item-linha",
+                ),
+                html.Strong(n.titulo),
+                html.Span(n.resumo, className="nov-item-resumo") if ex.resumo and not compacta else None,
+                html.Span(_data(n), className="alr-item-quando") if not compacta else None,
+            ],
+            className="alr-item-corpo",
+        ),
+    ]
+    classe = "alr-item" + (" aberto" if aberta else "") + (" lida" if lida else " nao-lida") + (" compacta" if compacta else "")
+    if n.a_revisar:  # a que espera a administração não abre no painel: leva à revisão
+        return dcc.Link(filhos, href=_link_da_novidade(n), className=classe, title=f"{n.tag_da_revisao}: {n.titulo}")
+    return _botao(CLIQUE, "abrir", n.chave, filhos, classe, **aria(pressed="true" if aberta else "false", label=rotulo))
 
 
 # ── O painel de leitura ─────────────────────────────────────────────────────
 
 
 def _botoes_de_marcar(n: Novidade, marcas: Marcas) -> list[Any]:
-    """Salvar para ler depois e Marcar como lida ou não lida."""
-    lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+    """Salvar para ler depois e Marcar como lida ou não lida. A que espera a administração só leva à revisão."""
+    if n.a_revisar:
+        return [dcc.Link("Abrir a revisão", href=_link_da_novidade(n), className="alr-tg-entrar")]
+    lida, salva = _lida(n, marcas), n.chave in marcas.salvos
     return [
         _botao(
             NOTA,
@@ -800,17 +834,19 @@ def cabeca(ex: Exibir) -> html.Thead:
 
 def _acoes(n: Novidade, marcas: Marcas, em_pagina: bool = False) -> html.Details:
     """O menu ⋯ da linha: abrir, marcar como lida ou não lida, salvar e ir para a tela de que ela fala."""
-    lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+    lida, salva = _lida(n, marcas), n.chave in marcas.salvos
     ir = destino(n)
     return html.Details(
         [
             html.Summary("⋯", className="nvt-acoes-botao", title="Ações", **aria(label=f"Ações: {n.titulo}")),
             html.Div(
                 [
-                    dcc.Link([icone("ler"), "Abrir"], href=_link_da_novidade(n), className="nvt-acao")
-                    if em_pagina
+                    dcc.Link([icone("ler"), "Abrir a revisão" if n.a_revisar else "Abrir"], href=_link_da_novidade(n), className="nvt-acao")
+                    if em_pagina or n.a_revisar
                     else _botao(CLIQUE, "abrir", n.chave, [icone("ler"), "Abrir"], "nvt-acao", k="acoes"),
-                    _botao(
+                    None
+                    if n.a_revisar
+                    else _botao(
                         NOTA,
                         "naolida" if lida else "lida",
                         n.chave,
@@ -818,7 +854,9 @@ def _acoes(n: Novidade, marcas: Marcas, em_pagina: bool = False) -> html.Details
                         "nvt-acao",
                         k="tabela",
                     ),
-                    _botao(
+                    None
+                    if n.a_revisar
+                    else _botao(
                         NOTA,
                         "salvar",
                         n.chave,
@@ -826,7 +864,7 @@ def _acoes(n: Novidade, marcas: Marcas, em_pagina: bool = False) -> html.Details
                         "nvt-acao",
                         k="tabela",
                     ),
-                    dcc.Link([icone("grade"), ir], href=n.tela, className="nvt-acao") if ir else None,
+                    dcc.Link([icone("grade"), ir], href=n.tela, className="nvt-acao") if ir and not n.a_revisar else None,
                 ],
                 className="nvt-acoes-painel",
             ),
@@ -836,7 +874,7 @@ def _acoes(n: Novidade, marcas: Marcas, em_pagina: bool = False) -> html.Details
 
 
 def _linha(n: Novidade, marcas: Marcas, ex: Exibir, aberta: bool = False, agora: date | None = None) -> html.Tr:
-    lida, salva = n.chave in marcas.lidos, n.chave in marcas.salvos
+    lida, salva = _lida(n, marcas), n.chave in marcas.salvos
     return html.Tr(
         [
             html.Td(
@@ -845,8 +883,9 @@ def _linha(n: Novidade, marcas: Marcas, ex: Exibir, aberta: bool = False, agora:
                         [
                             _ponto(lida, ex),
                             dcc.Link(n.titulo, href=_link_da_novidade(n), className="nvt-titulo")
-                            if ex.painel == "desligado"
+                            if ex.painel == "desligado" or n.a_revisar
                             else _botao(CLIQUE, "abrir", n.chave, n.titulo, "nvt-titulo", k="linha", **aria(pressed="true" if aberta else "false")),
+                            _tag(n),
                             html.Span("★", className="nvt-salva", title="Salva") if salva else None,
                         ],
                         className="nvt-titulo-linha",
@@ -1080,6 +1119,7 @@ def layout(n: str | None = None, **_: str) -> html.Div:
                 voltar=("Todas as aplicações", "/"),
                 icone_do_titulo="sino",
                 filtros=[("FILTRAR", _filtros_do_topo(f, por_tipo))],
+                acoes=_atalho_da_fila(),
                 classe="nvt-cabecalho nvt-frase-do-topo",
             ),
             dcc.Store(id="notif-escolha", data=esc._asdict()),
@@ -1425,81 +1465,41 @@ def _telegram() -> html.Section:
 ULTIMAS_NO_SINO = 20  # 14/12, pedido da Nicole: até 20, com rolagem na lista; o resto em Ver todas
 
 
-def _para_o_sino() -> list[Linha]:
-    """O que a administração precisa revisar ou publicar (vazio para quem não é da administração e com o banco fora)."""
-    if not quem_ve().administracao:
-        return []
-    try:
-        return revisao.para_revisar()
-    except BancoIndisponivel:
-        return []
-
-
-def _aviso_de_revisao(linha: Linha) -> Any:
-    """Um aviso por novidade que espera uma pessoa: leva à revisão. Só o título e o tipo, que vêm do texto já varrido."""
-    publicar = linha.status == "revisado"
-    return dcc.Link(
-        [
-            html.Span(className="menu-sino-ponto revisar", title="Para publicar" if publicar else "Para revisar"),
-            html.Span(
-                [
-                    html.Span(linha.titulo, className="menu-sino-titulo"),
-                    html.Span(
-                        [html.Span("Para publicar" if publicar else "Para revisar", className="menu-sino-selo"), f" · {TIPOS[linha.tipo]}"],
-                        className="menu-sino-quando",
-                    ),
-                ],
-                className="menu-sino-texto",
-            ),
-        ],
-        href=f"{PAGINA}/{linha.chave}/revisao",
-        className="menu-sino-item nao-lida revisar",
-        title=f"{'Para publicar' if publicar else 'Para revisar'}: {linha.titulo}",
-    )
-
-
-def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None, para_revisar: Sequence[Linha] = ()) -> list[Any]:
+def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> list[Any]:
     """As últimas novidades no quadro do sino (14/12): a mais nova primeiro; a não lida com o ponto verde e em negrito,
     a lida com o ponto cinza e o fundo cinza claro. Cada uma abre a novidade nas Notificações (`?n=`), o que a marca
-    como lida. Para a administração, no alto, um aviso por rascunho a revisar ou revisado a publicar (#118)."""
+    como lida. Para a administração, os rascunhos a revisar e as revisadas a publicar entram aqui, com a tag Revisar ou Publicar, e
+    levam à revisão (#118)."""
     todas = _todas(todas)
     itens: list[Any] = []
-    if para_revisar:
-        itens.append(html.Span(f"Para a administração ({len(para_revisar)})", className="menu-sino-secao"))
-        itens.extend(_aviso_de_revisao(linha) for linha in para_revisar)
-        itens.append(dcc.Link("Abrir a fila de revisão →", href="/novidades-para-revisar", className="menu-sino-tela"))
-        itens.append(html.Span("Novidades do Visor", className="menu-sino-secao"))
     for n in todas[:ULTIMAS_NO_SINO]:
-        lida = n.chave in marcas.lidos
+        lida = _lida(n, marcas)
         itens.append(
             dcc.Link(
                 [
-                    html.Span(className="menu-sino-ponto" + (" lida" if lida else ""), title="Lida" if lida else "Não lida"),
+                    html.Span(
+                        className="menu-sino-ponto" + (" lida" if lida else "") + (" revisar" if n.a_revisar else ""), title="Lida" if lida else "Não lida"
+                    ),
                     html.Span(
                         [
                             html.Span(n.titulo, className="menu-sino-titulo"),
-                            html.Span(f"{n.nome_do_tipo} · {_data(n)}", className="menu-sino-quando"),
+                            html.Span([_tag(n), " " if n.a_revisar else "", f"{n.nome_do_tipo} · {_data(n)}"], className="menu-sino-quando"),
                         ],
                         className="menu-sino-texto",
                     ),
                 ],
                 href=_link_da_novidade(n),
-                className="menu-sino-item" + (" lida" if lida else " nao-lida"),
-                title=n.titulo if lida else f"Não lida: {n.titulo}",
+                className="menu-sino-item" + (" lida" if lida else " nao-lida") + (" revisar" if n.a_revisar else ""),
+                title=f"{n.tag_da_revisao}: {n.titulo}" if n.a_revisar else (n.titulo if lida else f"Não lida: {n.titulo}"),
             )
         )
-    if not todas and not para_revisar:
-        return [html.P("Ainda não há novidades.", className="menu-sino-vazio")]
-    return itens
+    return itens or [html.P("Ainda não há novidades.", className="menu-sino-vazio")]
 
 
-def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None, para_revisar: Sequence[Linha] = ()) -> str:
+def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> str:
     todas = _todas(todas)
     n = len(nao_lidas(marcas, todas))
-    texto = "Tudo lido" if n == 0 else ("1 não lida" if n == 1 else f"{n} não lidas")
-    if para_revisar:
-        texto += f" · {len(para_revisar)} para a administração"
-    return texto
+    return "Tudo lido" if n == 0 else ("1 não lida" if n == 1 else f"{n} não lidas")
 
 
 @callback(
@@ -1512,14 +1512,13 @@ def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None, para
     Input({"tipo": "notif-lido", "k": ALL}, "data"),
 )
 def contar_no_sino(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any, ...]:
-    """O número no sino da barra do topo (as novidades do Visor que a pessoa ainda não abriu e, para a administração, os rascunhos a revisar
-    e as revisadas a publicar) e as últimas no quadro dele.
+    """O número no sino da barra do topo (as novidades do Visor que a pessoa ainda não abriu e, para a administração, também os rascunhos a
+    revisar e as revisadas a publicar) e as últimas no quadro dele.
     No relógio vale a leitura guardada; depois de uma marca, lê fresco (a marca pode ter ido pelo outro processo)."""
     try:
         gatilho = dash.ctx.triggered_id
     except dash.exceptions.MissingCallbackContextException:
         gatilho = None
     marcas = _marcas(fresco=gatilho not in (None, "relogio"))
-    pendentes = _para_o_sino()
-    n = len(nao_lidas(marcas)) + len(pendentes)
-    return str(n), n == 0, lista_do_sino(marcas, None, pendentes), resumo_do_sino(marcas, None, pendentes)
+    n = len(nao_lidas(marcas))
+    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas)
