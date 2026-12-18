@@ -206,9 +206,9 @@ def guarda() -> Guarda:
 
 
 def _chaves_das_novidades() -> list[str]:
-    from painel.novidades import NOVIDADES
+    from painel import novidades
 
-    return [n.chave for n in NOVIDADES]
+    return [n.chave for n in novidades.todas()]
 
 
 # ── O que a tela faz ─────────────────────────────────────────────────────────

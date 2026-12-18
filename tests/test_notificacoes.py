@@ -9,9 +9,11 @@ from typing import Any
 import dash
 import pytest
 
-from painel import notificacoes
+from painel import notificacoes, novidades
 from painel.notificacoes import Guarda, Marcas
-from painel.novidades import NOVIDADES, TIPOS, Novidade
+from painel.novidades import TIPOS, Novidade
+
+NOVIDADES = novidades.ler_do_banco()  # as publicadas, da semente da migração 0002
 from tests.test_regras_de_texto import _componentes, _props, _textos
 
 # ── O módulo ──────────────────────────────────────────────────────────────────
@@ -427,7 +429,10 @@ def test_agrupar_por_data_tipo_aplicacao_ou_nenhum() -> None:
     assert nome(nov(quando=date(2026, 12, 13)), "data", hoje) == "Ontem · 13/12"
     assert nome(nov(quando=date(2026, 12, 10)), "data", hoje) == "Últimos 7 dias"
     assert nome(nov(quando=date(2026, 12, 1)), "data", hoje) == "Dezembro de 2026" and nome(nov(quando=date(2026, 11, 9)), "data", hoje) == "Novembro de 2026"
-    assert nome(nov(quando=hoje, tipo="tela"), "tipo") == "Tela nova" and nome(nov(quando=hoje, tela="/custos"), "aplicacao") == "Todas as aplicações"
+    assert (
+        nome(nov(quando=hoje, tipo="tela"), "tipo") == "Tela nova"
+        and nome(nov(quando=hoje, aplicacao="Todas as aplicações"), "aplicacao") == "Todas as aplicações"
+    )
     assert nome(nov(quando=hoje), "nenhum") == ""
     por_data = agrupar(list(NOVIDADES), "data", date(2026, 12, 18))
     assert sum(len(g) for _, g in por_data) == len(NOVIDADES) and por_data[0][0] == "Hoje · 18/12"

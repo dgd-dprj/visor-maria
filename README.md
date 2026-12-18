@@ -163,6 +163,19 @@ PAINEL_DEPURACAO=1 uv run python -m painel.app
 $env:PAINEL_DEPURACAO = "1"; uv run python -m painel.app
 ```
 
+### O banco do Visor (novidades)
+
+As novidades (Notificações) vivem num Postgres só do Visor, separado do banco da Maria (issue #118): schema `visor`,
+ids `uuid`, esquema em `src/painel/migracoes/`. O painel lê só as de status `publicado`.
+
+```sh
+docker compose up -d banco                                     # Postgres 16 em 127.0.0.1:5442
+export VISOR_BANCO_URL=postgresql://visor:visor@127.0.0.1:5442/visor
+uv run python -m painel.dados.banco migrar                     # aplica o que falta (e semeia as novidades antigas)
+```
+
+Sem `VISOR_BANCO_URL`, a tela Notificações avisa que não leu as novidades; as outras telas seguem normais.
+
 ### Variáveis de ambiente
 
 | Variável | Valores | Para quê |
@@ -172,6 +185,8 @@ $env:PAINEL_DEPURACAO = "1"; uv run python -m painel.app
 | `GITHUB_TOKEN` | um token | Leitura do repositório da Maria no GitHub. Sem ele, o painel usa o login do `gh` da máquina. |
 | `PAINEL_CENARIO` | `normal` (padrão), `vazio`, `falha` | O que o simulado devolve em todas as leituras. `vazio` e `falha` servem para conferir o texto próprio de cada estado. |
 | `PAINEL_DEPURACAO` | `1` | Liga o modo de depuração do Dash (só fora do Docker). |
+| `VISOR_BANCO_URL` | `postgresql://usuario:senha@maquina:5432/banco` | O banco do Visor (as novidades). Sem ela, a tela Notificações mostra um aviso. |
+| `VISOR_BANCO_URL_TESTE` | idem | Só nos testes: o banco que a suíte apaga e refaz a cada execução. Padrão: `postgresql://visor:visor@127.0.0.1:5442/visor_teste`. |
 | `PAINEL_CACHE` | uma pasta | Onde o cache das leituras fica em disco, dividido pelos processos do servidor. Sem ela, uma pasta `visor-maria-cache` na área temporária do sistema. |
 
 Exemplo, para ver todas as telas com a fonte fora do ar:
@@ -181,6 +196,9 @@ PAINEL_CENARIO=falha docker compose up --build
 ```
 
 ## Verificação
+
+Os testes precisam do banco de testes (`docker compose up -d banco` e
+`docker compose exec banco psql -U visor -c "create database visor_teste"`, uma vez só).
 
 ```sh
 uv run ruff check

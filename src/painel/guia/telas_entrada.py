@@ -419,7 +419,7 @@ NOTIFICACOES = Tela(
     ),
     codigo=(
         "pages/notificacoes.py (path /notificacoes, a página única desde 18/12, issue #114; /notificacoes/todas e /alertas redirecionam para ela). "
-        "Lista em painel/novidades.py, fotos em assets/novidades/. "
+        "As novidades vêm do banco do Visor (tabela visor.novidades, só as de status publicado; painel/novidades.py lê, painel/dados/banco.py conecta, painel/migracoes/ tem o esquema), fotos antigas em assets/novidades/. "
         "Stores: notif-escolha (a novidade aberta), nov-filtro (situação, tipo, mês e página), nov-exibir (o menu Exibir, no navegador), notif-marcou e notif-lido; a busca é o campo nov-busca. No menu, notificacoes-versao. "
         "contar_no_sino escreve o número de topo-sino-n e as últimas do quadro do sino a cada minuto e a cada marca. Os alertas das aplicações ficaram em painel/alertas.py, para o conector de IA."
     ),

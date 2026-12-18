@@ -99,9 +99,10 @@ def test_nenhum_tipo_carrega_dado_de_conversa() -> None:
             assert not [c for c in campos if proibidos.fullmatch(c) or "chat" in c.lower()], objeto
 
 
-def test_nada_le_o_banco_antes_da_309() -> None:
+def test_so_o_banco_do_visor_usa_o_driver() -> None:
+    """O banco da Maria continua fora do alcance (#309). Só `dados/banco.py` fala com Postgres, e só com o banco do próprio Visor (#118)."""
     proibidos = re.compile(r"psycopg|sqlalchemy|asyncpg|DATABASE_URL|PGPASSWORD")
-    achados = [str(p) for p in RAIZ.rglob("*.py") if proibidos.search(p.read_text(encoding="utf-8"))]
+    achados = [str(p) for p in RAIZ.rglob("*.py") if proibidos.search(p.read_text(encoding="utf-8")) and p.name not in {"banco.py", "conftest.py"}]
     assert not achados
 
 

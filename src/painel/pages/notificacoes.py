@@ -11,7 +11,7 @@ Desde 18/12 (issue #114) há uma página só, /notificacoes, no lugar da lista c
   compacta), o agrupamento (data, tipo, aplicação ou nenhum), a ordem e as colunas. Fica guardado no navegador da pessoa
   (`dcc.Store` local) e "Restaurar padrão" volta ao começo;
 - com o painel desligado, a novidade abre numa página só dela, /notificacoes/<chave> (a chave é fixa e única, escrita em
-  painel/novidades.py), com ← Voltar para a lista; o endereço pode ser compartilhado.
+  banco do Visor, issue #118), com ← Voltar para a lista; o endereço pode ser compartilhado.
 
 O sino da barra do topo continua abrindo as 20 últimas (`?n=<chave>` abre e marca a novidade).
 Lido e salvo ficam guardados por pessoa e valem em qualquer computador (painel/notificacoes.py).
@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 import time
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from typing import Any, NamedTuple
 
@@ -32,12 +32,13 @@ import dash
 from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
-from painel import notificacoes
+from painel import notificacoes, novidades
 from painel.componentes.blocos import aria, icone
 from painel.componentes.cabecalho import cabecalho_da_tela
+from painel.dados.banco import BancoIndisponivel
 from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
-from painel.novidades import MESES, NOVIDADES, TIPOS, Novidade
+from painel.novidades import MESES, TIPOS, Novidade
 
 PAGINA = "/notificacoes"
 dash.register_page(
@@ -90,8 +91,27 @@ def nome_do_mes(chave: str) -> str:
     return f"{MESES[int(mes) - 1]} de {ano}"
 
 
-def meses_do_filtro(todas: tuple[Novidade, ...] = NOVIDADES) -> list[str]:
+AVISO_SEM_BANCO = "Não consegui ler as novidades agora. Tente de novo em instantes."
+_banco_fora = False
+
+
+def _todas(todas: Sequence[Novidade] | None = None) -> Sequence[Novidade]:
+    """As novidades publicadas, lidas do banco (issue #118). Com o banco fora do ar, a lista vem vazia e a tela avisa."""
+    global _banco_fora
+    if todas is not None:
+        return todas
+    try:
+        lidas = novidades.todas()
+    except BancoIndisponivel:
+        _banco_fora = True
+        return ()
+    _banco_fora = False
+    return lidas
+
+
+def meses_do_filtro(todas: Sequence[Novidade] | None = None) -> list[str]:
     """Os meses que têm novidade, o mais novo primeiro."""
+    todas = _todas(todas)
     return sorted({chave_do_mes(n.quando) for n in todas}, reverse=True)
 
 
@@ -108,7 +128,8 @@ def bate_com_a_busca(n: Novidade, busca: str) -> bool:
     return all(p in texto for p in palavras)
 
 
-def nao_lidas(marcas: Marcas, todas: tuple[Novidade, ...] | list[Novidade] = NOVIDADES) -> list[Novidade]:
+def nao_lidas(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> list[Novidade]:
+    todas = _todas(todas)
     return [n for n in todas if n.chave not in marcas.lidos]
 
 
@@ -409,12 +430,13 @@ def da_situacao(n: Novidade, situacao: str, marcas: Marcas) -> bool:
     return True
 
 
-def _do_mes_e_da_busca(f: Filtro, busca: str, todas: tuple[Novidade, ...]) -> list[Novidade]:
+def _do_mes_e_da_busca(f: Filtro, busca: str, todas: Sequence[Novidade]) -> list[Novidade]:
     return [n for n in todas if (not f.mes or chave_do_mes(n.quando) == f.mes) and bate_com_a_busca(n, busca)]
 
 
-def linhas_da_lista(f: Filtro, ex: Exibir, marcas: Marcas, busca: str = "", todas: tuple[Novidade, ...] = NOVIDADES) -> list[Novidade]:
+def linhas_da_lista(f: Filtro, ex: Exibir, marcas: Marcas, busca: str = "", todas: Sequence[Novidade] | None = None) -> list[Novidade]:
     """As novidades que aparecem, filtradas e na ordem escolhida em Exibir."""
+    todas = _todas(todas)
     linhas = [n for n in _do_mes_e_da_busca(f, busca, todas) if (not f.tipo or n.tipo == f.tipo) and da_situacao(n, f.situacao, marcas)]
     campo, sentido = ex.ordem.split("-")
     # A lista já vem da mais nova para a mais antiga: a ordenação estável mantém a ordem dentro do mesmo dia.
@@ -429,9 +451,10 @@ def linhas_da_lista(f: Filtro, ex: Exibir, marcas: Marcas, busca: str = "", toda
     return linhas
 
 
-def contagens(f: Filtro, marcas: Marcas, busca: str = "", todas: tuple[Novidade, ...] = NOVIDADES) -> tuple[dict[str, int], dict[str, int]]:
+def contagens(f: Filtro, marcas: Marcas, busca: str = "", todas: Sequence[Novidade] | None = None) -> tuple[dict[str, int], dict[str, int]]:
     """Quantas há em cada situação (dentro do tipo escolhido) e em cada tipo (dentro da situação escolhida),
     sempre no mês e na busca: o número diz o que aparece ao clicar."""
+    todas = _todas(todas)
     base = _do_mes_e_da_busca(f, busca, todas)
     do_tipo = [n for n in base if not f.tipo or n.tipo == f.tipo]
     da_escolhida = [n for n in base if da_situacao(n, f.situacao, marcas)]
@@ -471,7 +494,8 @@ def rotulo_do_mes(f: Filtro) -> str:
     return nome_do_mes(f.mes).capitalize() if f.mes else "Todos os meses"
 
 
-def opcoes_do_mes(f: Filtro, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Any]:
+def opcoes_do_mes(f: Filtro, todas: Sequence[Novidade] | None = None) -> list[Any]:
+    todas = _todas(todas)
     botoes = [
         _botao(
             CLIQUE_DA_TABELA,
@@ -588,7 +612,7 @@ def proxima(guardado: Any, gatilho: Any) -> dict[str, Any]:
 def aberta_da_lista(esc: Escolha, visiveis: list[Novidade], ex: Exibir) -> Novidade | None:
     """A novidade aberta: a escolhida (no sino, na lista ou na tabela), mesmo que o filtro a esconda; sem escolha, a primeira
     da lista, mas só com o painel ligado (desligado, só abre pelo clique)."""
-    escolhida = next((n for n in NOVIDADES if n.chave == esc.aberta), None)
+    escolhida = next((n for n in _todas() if n.chave == esc.aberta), None)
     if escolhida is not None:
         return escolhida
     return visiveis[0] if visiveis and ex.painel != "desligado" else None
@@ -942,9 +966,11 @@ def corpo(
     """O que fica embaixo das abas: a contagem, a lista e o painel de leitura."""
     marcas, f, ex, esc = marcas or Marcas(), f or Filtro(), ex or Exibir(), de(guardado)
     linhas = linhas_da_lista(f, ex, marcas, busca)
+    if _banco_fora:
+        return [html.P(AVISO_SEM_BANCO, className="texto-vazio", role="alert")]
     aberta = aberta_da_lista(esc, linhas, ex)
     seguinte = proxima_nao_lida(linhas, aberta, marcas) if aberta is not None else None
-    total = len(NOVIDADES)
+    total = len(_todas())
     conta = f"{total} novidades" if len(linhas) == total else f"{len(linhas)} de {total} novidades"
     topo = html.Div(
         [
@@ -987,13 +1013,13 @@ def _marcas(fresco: bool = False) -> Marcas:
 def abrir_pelo_endereco(n: str | None) -> tuple[Escolha, bool]:
     """`/notificacoes?n=<chave>` (o sino): abre a novidade, mesmo antiga, e a marca como lida.
     Devolve a escolha e se marcou algo agora."""
-    novidade = next((x for x in NOVIDADES if x.chave == n), None)
+    novidade = next((x for x in _todas() if x.chave == n), None)
     if novidade is None:
         return Escolha(), False
     pessoa, g = notificacoes.quem(), notificacoes.guarda()
     marcou = novidade.chave not in g.marcas(pessoa, fresco=True).lidos
     if marcou:
-        notificacoes.marcar_lidos(g, pessoa, [novidade.chave], [x.chave for x in NOVIDADES])
+        notificacoes.marcar_lidos(g, pessoa, [novidade.chave], [x.chave for x in _todas()])
     return Escolha(aberta=novidade.chave), marcou
 
 
@@ -1012,7 +1038,8 @@ def layout(n: str | None = None, **_: str) -> html.Div:
     esc, marcou = abrir_pelo_endereco(n)
     f, ex, marcas = Filtro(), Exibir(), _marcas()
     por_situacao, por_tipo = contagens(f, marcas)
-    desde = nome_do_mes(min(chave_do_mes(n.quando) for n in NOVIDADES)) if NOVIDADES else "novembro de 2026"
+    todas = _todas()
+    desde = nome_do_mes(min(chave_do_mes(n.quando) for n in todas)) if todas else "novembro de 2026"
     busca = html.Label(
         [
             icone("busca"),
@@ -1057,14 +1084,14 @@ def layout(n: str | None = None, **_: str) -> html.Div:
 
 def _partes_da_novidade(n: Novidade, marcas: Marcas) -> tuple[list[Any], list[Any]]:
     """Os botões do alto e o detalhe da página própria."""
-    seguinte = proxima_nao_lida(list(NOVIDADES), n, marcas)
+    seguinte = proxima_nao_lida(list(_todas()), n, marcas)
     return _botoes_da_pagina(n, marcas, seguinte), _detalhe(n, marcas, seguinte, na_pagina=True)
 
 
 def layout_da_novidade(chave: str | None) -> html.Div:
     """A novidade numa página só dela (painel de leitura desligado, o sino e os links compartilhados): o topo padrão com ←
     Voltar para a lista, o título e o resumo, e o detalhe. Abrir a página marca como lida."""
-    n = next((x for x in NOVIDADES if x.chave == chave), None)
+    n = next((x for x in _todas() if x.chave == chave), None)
     voltar = ("Novidades do Visor", PAGINA)
     if n is None:
         return html.Div(
@@ -1111,7 +1138,7 @@ def layout_da_novidade(chave: str | None) -> html.Div:
 )
 def atualizar_a_pagina(_marcou: Any, chave: Any) -> tuple[list[Any], list[Any]]:
     """Salvar e marcar como lida ou não lida, na página da novidade: lê fresco e redesenha o detalhe."""
-    n = next((x for x in NOVIDADES if x.chave == chave), None)
+    n = next((x for x in _todas() if x.chave == chave), None)
     if n is None:
         raise PreventUpdate
     return _partes_da_novidade(n, _marcas(fresco=True))
@@ -1141,9 +1168,9 @@ def atualizar(guardado: Any, filtro: Any, exibir: Any, _marcou: Any, busca: Any 
     g.marcas(pessoa, fresco=True)
     # Só o clique numa novidade a marca como lida.
     if dash.ctx.triggered_id == "notif-escolha" and esc.aberta:
-        aberta = next((n for n in NOVIDADES if n.chave == esc.aberta), None)
+        aberta = next((n for n in _todas() if n.chave == esc.aberta), None)
         if aberta is not None and aberta.chave not in g.marcas(pessoa).lidos:
-            notificacoes.marcar_lidos(g, pessoa, [aberta.chave], [n.chave for n in NOVIDADES])
+            notificacoes.marcar_lidos(g, pessoa, [aberta.chave], [n.chave for n in _todas()])
             lido = time.time()
     marcas = g.marcas(pessoa)
     por_situacao, por_tipo = contagens(f, marcas, texto)
@@ -1181,7 +1208,7 @@ def escolher(_cliques: list[Any], guardado: Any) -> dict[str, Any]:
 
 def aplicar_nota(o: str, v: str) -> None:
     pessoa, g = notificacoes.quem(), notificacoes.guarda()
-    chaves = [n.chave for n in NOVIDADES]
+    chaves = [n.chave for n in _todas()]
     if o == "salvar" and v in chaves:
         notificacoes.alternar_salvo(g, pessoa, v)
     elif o == "lida" and v in chaves:
@@ -1376,10 +1403,11 @@ def _telegram() -> html.Section:
 ULTIMAS_NO_SINO = 20  # 14/12, pedido da Nicole: até 20, com rolagem na lista; o resto em Ver todas
 
 
-def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> list[Any]:
+def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> list[Any]:
     """As últimas novidades no quadro do sino (14/12): a mais nova primeiro; a não lida com o ponto verde e em negrito,
     a lida com o ponto cinza e o fundo cinza claro. Cada uma abre a novidade nas Notificações (`?n=`), o que a marca
     como lida."""
+    todas = _todas(todas)
     itens: list[Any] = []
     for n in todas[:ULTIMAS_NO_SINO]:
         lida = n.chave in marcas.lidos
@@ -1403,7 +1431,8 @@ def lista_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> li
     return itens or [html.P("Ainda não há novidades.", className="menu-sino-vazio")]
 
 
-def resumo_do_sino(marcas: Marcas, todas: tuple[Novidade, ...] = NOVIDADES) -> str:
+def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> str:
+    todas = _todas(todas)
     n = len(nao_lidas(marcas, todas))
     return "Tudo lido" if n == 0 else ("1 não lida" if n == 1 else f"{n} não lidas")
 

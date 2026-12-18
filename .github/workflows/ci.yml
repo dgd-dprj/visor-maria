@@ -21,6 +21,20 @@ jobs:
   verificar:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    # O banco do Visor (issue #118): a suíte refaz o schema dele a cada execução.
+    services:
+      banco:
+        image: postgres:16
+        env:
+          POSTGRES_USER: visor
+          POSTGRES_PASSWORD: visor
+          POSTGRES_DB: visor_teste
+        ports:
+          - 5442:5432
+        options: >-
+          --health-cmd "pg_isready -U visor"
+          --health-interval 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +58,20 @@ jobs:
 
   contrato:
     runs-on: ubuntu-latest
+    # A conftest dos testes prepara o banco do Visor, mesmo neste job.
+    services:
+      banco:
+        image: postgres:16
+        env:
+          POSTGRES_USER: visor
+          POSTGRES_PASSWORD: visor
+          POSTGRES_DB: visor_teste
+        ports:
+          - 5442:5432
+        options: >-
+          --health-cmd "pg_isready -U visor"
+          --health-interval 5s
+          --health-retries 10
     strategy:
       fail-fast: false # uma branch da Maria quebrada não esconde a outra
       matrix:
