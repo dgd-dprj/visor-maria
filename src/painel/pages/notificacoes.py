@@ -33,6 +33,7 @@ from dash import ALL, Input, Output, State, callback, dcc, html
 from dash.exceptions import PreventUpdate
 
 from painel import notificacoes, novidades
+from painel.componentes.administracao import quem_ve
 from painel.componentes.anuncio import anuncio, eh_anuncio
 from painel.componentes.blocos import aria, icone
 from painel.componentes.cabecalho import cabecalho_da_tela
@@ -40,7 +41,8 @@ from painel.dados.banco import BancoIndisponivel
 from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
 from painel.novidades import MESES, TIPOS, Novidade
-from painel.novidades_ia import tela_de_revisao
+from painel.novidades_ia import revisao, tela_de_revisao
+from painel.novidades_ia.revisao import Linha
 
 PAGINA = "/notificacoes"
 dash.register_page(
@@ -1423,12 +1425,50 @@ def _telegram() -> html.Section:
 ULTIMAS_NO_SINO = 20  # 14/12, pedido da Nicole: até 20, com rolagem na lista; o resto em Ver todas
 
 
-def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> list[Any]:
+def _para_o_sino() -> list[Linha]:
+    """O que a administração precisa revisar ou publicar (vazio para quem não é da administração e com o banco fora)."""
+    if not quem_ve().administracao:
+        return []
+    try:
+        return revisao.para_revisar()
+    except BancoIndisponivel:
+        return []
+
+
+def _aviso_de_revisao(linha: Linha) -> Any:
+    """Um aviso por novidade que espera uma pessoa: leva à revisão. Só o título e o tipo, que vêm do texto já varrido."""
+    publicar = linha.status == "revisado"
+    return dcc.Link(
+        [
+            html.Span(className="menu-sino-ponto revisar", title="Para publicar" if publicar else "Para revisar"),
+            html.Span(
+                [
+                    html.Span(linha.titulo, className="menu-sino-titulo"),
+                    html.Span(
+                        [html.Span("Para publicar" if publicar else "Para revisar", className="menu-sino-selo"), f" · {TIPOS[linha.tipo]}"],
+                        className="menu-sino-quando",
+                    ),
+                ],
+                className="menu-sino-texto",
+            ),
+        ],
+        href=f"{PAGINA}/{linha.chave}/revisao",
+        className="menu-sino-item nao-lida revisar",
+        title=f"{'Para publicar' if publicar else 'Para revisar'}: {linha.titulo}",
+    )
+
+
+def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None, para_revisar: Sequence[Linha] = ()) -> list[Any]:
     """As últimas novidades no quadro do sino (14/12): a mais nova primeiro; a não lida com o ponto verde e em negrito,
     a lida com o ponto cinza e o fundo cinza claro. Cada uma abre a novidade nas Notificações (`?n=`), o que a marca
-    como lida."""
+    como lida. Para a administração, no alto, um aviso por rascunho a revisar ou revisado a publicar (#118)."""
     todas = _todas(todas)
     itens: list[Any] = []
+    if para_revisar:
+        itens.append(html.Span(f"Para a administração ({len(para_revisar)})", className="menu-sino-secao"))
+        itens.extend(_aviso_de_revisao(linha) for linha in para_revisar)
+        itens.append(dcc.Link("Abrir a fila de revisão →", href="/novidades-para-revisar", className="menu-sino-tela"))
+        itens.append(html.Span("Novidades do Visor", className="menu-sino-secao"))
     for n in todas[:ULTIMAS_NO_SINO]:
         lida = n.chave in marcas.lidos
         itens.append(
@@ -1448,13 +1488,18 @@ def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> li
                 title=n.titulo if lida else f"Não lida: {n.titulo}",
             )
         )
-    return itens or [html.P("Ainda não há novidades.", className="menu-sino-vazio")]
+    if not todas and not para_revisar:
+        return [html.P("Ainda não há novidades.", className="menu-sino-vazio")]
+    return itens
 
 
-def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> str:
+def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None, para_revisar: Sequence[Linha] = ()) -> str:
     todas = _todas(todas)
     n = len(nao_lidas(marcas, todas))
-    return "Tudo lido" if n == 0 else ("1 não lida" if n == 1 else f"{n} não lidas")
+    texto = "Tudo lido" if n == 0 else ("1 não lida" if n == 1 else f"{n} não lidas")
+    if para_revisar:
+        texto += f" · {len(para_revisar)} para a administração"
+    return texto
 
 
 @callback(
@@ -1467,12 +1512,14 @@ def resumo_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> s
     Input({"tipo": "notif-lido", "k": ALL}, "data"),
 )
 def contar_no_sino(_: int | None, _versao: Any, _lido: Any = None) -> tuple[Any, ...]:
-    """O número no sino da barra do topo (as novidades do Visor que a pessoa ainda não abriu) e as últimas no quadro dele.
+    """O número no sino da barra do topo (as novidades do Visor que a pessoa ainda não abriu e, para a administração, os rascunhos a revisar
+    e as revisadas a publicar) e as últimas no quadro dele.
     No relógio vale a leitura guardada; depois de uma marca, lê fresco (a marca pode ter ido pelo outro processo)."""
     try:
         gatilho = dash.ctx.triggered_id
     except dash.exceptions.MissingCallbackContextException:
         gatilho = None
     marcas = _marcas(fresco=gatilho not in (None, "relogio"))
-    n = len(nao_lidas(marcas))
-    return str(n), n == 0, lista_do_sino(marcas), resumo_do_sino(marcas)
+    pendentes = _para_o_sino()
+    n = len(nao_lidas(marcas)) + len(pendentes)
+    return str(n), n == 0, lista_do_sino(marcas, None, pendentes), resumo_do_sino(marcas, None, pendentes)

@@ -356,3 +356,81 @@ def conteudo_dos_passos(passos: list[dict[str, str]]) -> list[dict[str, str]]:
     from painel.novidades_ia import conteudo
 
     return conteudo.passos_do_texto(conteudo.passos_em_texto(passos) + "\n\n")
+
+
+# ── O aviso da administração no sino ──────────────────────────────────────────────────────────────────────────
+
+
+def _notificacoes() -> Any:
+    import dash
+
+    return next(p for p in dash.page_registry.values() if p["path"] == "/notificacoes")["layout"].__globals__
+
+
+def _arvore(no: Any) -> Iterator[Any]:
+    yield no
+    filhos = getattr(no, "children", None)
+    for f in filhos if isinstance(filhos, list) else [filhos] if filhos is not None else []:
+        yield from _arvore(f)
+
+
+def _textos_de(no: Any) -> list[str]:
+    return [str(x) for x in _arvore(no) if isinstance(x, str)]
+
+
+def test_o_sino_da_administracao_avisa_cada_rascunho_e_leva_a_revisao(rascunho_gravado: str) -> None:
+    from painel.notificacoes import Marcas
+
+    revisao.esquecer_a_lista()
+    tela = _notificacoes()
+    pend = revisao.para_revisar()
+    assert [p.chave for p in pend] == [rascunho_gravado]
+    lista = tela["lista_do_sino"](Marcas(), None, pend)
+    avisos = [x for x in lista if getattr(x, "href", "") == f"/notificacoes/{rascunho_gravado}/revisao"]
+    assert len(avisos) == 1 and "revisar" in avisos[0].className.split()
+    textos = " ".join(t for x in lista for t in _textos_de(x))
+    assert "Para revisar" in textos and "Tela de teste da novidade" in textos
+    assert "ana@" not in textos and "@" not in textos  # só título e tipo, nunca dado pessoal
+    assert tela["resumo_do_sino"](Marcas(), None, pend).endswith("· 1 para a administração")
+
+
+def test_o_aviso_vira_para_publicar_depois_de_revisado_e_some_ao_publicar(rascunho_gravado: str) -> None:
+    revisao.esquecer_a_lista()
+    revisao.marcar_revisado(rascunho_gravado, "p")
+    assert [(p.chave, p.status) for p in revisao.para_revisar()] == [(rascunho_gravado, "revisado")]
+    assert revisao.pendentes() >= 1
+    revisao.publicar(rascunho_gravado, "p")
+    assert revisao.para_revisar() == []
+
+
+def test_o_numero_do_sino_soma_os_avisos_so_para_a_administracao(rascunho_gravado: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from painel import notificacoes
+    from painel.componentes.administracao import QuemVe
+
+    revisao.esquecer_a_lista()
+    tela = _notificacoes()
+    monkeypatch.setattr(notificacoes, "guarda", lambda: notificacoes.Guarda())
+    com = int(tela["contar_no_sino"](0, 0)[0])
+    monkeypatch.setitem(tela, "quem_ve", lambda: QuemVe(False, "a@b", None))
+    sem = int(tela["contar_no_sino"](0, 0)[0])
+    assert com == sem + 1
+
+
+def test_o_sino_nao_quebra_com_o_banco_fora(monkeypatch: pytest.MonkeyPatch) -> None:
+    tela = _notificacoes()
+
+    def fora() -> Any:
+        raise banco.BancoIndisponivel("fora")
+
+    monkeypatch.setattr(revisao, "para_revisar", fora)
+    assert tela["_para_o_sino"]() == []
+
+
+def test_o_script_acha_as_telas_pelo_path_mesmo_com_constante() -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import gerar_novidade
+
+    codigo = 'import dash\nPAGINA = "/x"\ndash.register_page(__name__, path=PAGINA)\ndash.register_page("m", path_template="/x/<c>")\ndash.register_page(__name__, path="/y")\n'
+    assert gerar_novidade.enderecos_da_pagina(codigo) == ["/x", "/y"]
