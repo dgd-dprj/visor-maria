@@ -37,6 +37,11 @@ resource "aws_instance" "painel" {
     imagem   = "${aws_ecr_repository.painel.repository_url}:latest"
     segredo  = aws_secretsmanager_secret.github.name
     grupo    = aws_cloudwatch_log_group.painel.name
+    # O banco e o bucket das novidades geradas por IA (novidades_ia.tf).
+    banco_segredo  = aws_db_instance.visor.master_user_secret[0].secret_arn
+    banco_endereco = aws_db_instance.visor.address
+    banco_nome     = aws_db_instance.visor.db_name
+    bucket         = aws_s3_bucket.novidades.bucket
   })
 
   # A imagem do sistema muda a cada release do Amazon Linux: trocar a instância por isso, não. O script de subida

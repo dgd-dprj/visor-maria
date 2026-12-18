@@ -20,7 +20,7 @@ HIFENS = "-‐‑‒–—−"
 ATRIBUTOS_LIDOS = ("aria-label", "title")
 NOMES_DAS_TELAS = [nome for nome, _, _ in TELAS]
 # As Notificações (14/12) são as novidades do Visor, escritas no código: não leem fonte nenhuma.
-COM_LEITURA = [nome for nome in NOMES_DAS_TELAS if nome != "Notificações"]
+COM_LEITURA = [nome for nome in NOMES_DAS_TELAS if nome not in ("Notificações", "Novidades para revisar")]  # a fila lê o banco do Visor, não uma fonte da AWS
 
 
 def _props(no: Component) -> dict[str, Any]:

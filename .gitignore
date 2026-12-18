@@ -18,3 +18,6 @@ Painel da Maria.html
 *.tfstate.*
 *.tfvars
 
+
+# Prints das novidades geradas por IA (issue #118): ficam no S3 em produção; localmente, aqui.
+src/painel/assets/novidades/geradas/

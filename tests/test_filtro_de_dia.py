@@ -49,6 +49,7 @@ COM_FILTRO_DE_DIA = [
         "Sistema",
         "Credencial do Verde",
         "Notificações",
+        "Novidades para revisar",
         "Skills",
         "Conectores de IA",
         "Acessos e mudanças",

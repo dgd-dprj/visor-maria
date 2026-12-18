@@ -163,6 +163,38 @@ PAINEL_DEPURACAO=1 uv run python -m painel.app
 $env:PAINEL_DEPURACAO = "1"; uv run python -m painel.app
 ```
 
+### O banco do Visor (novidades)
+
+As novidades (Notificações) vivem num Postgres só do Visor, separado do banco da Maria (issue #118): schema `visor`,
+ids `uuid`, esquema em `src/painel/migracoes/`. O painel lê só as de status `publicado`.
+
+```sh
+docker compose up -d banco                                     # Postgres 16 em 127.0.0.1:5442
+export VISOR_BANCO_URL=postgresql://visor:visor@127.0.0.1:5442/visor
+uv run python -m painel.dados.banco migrar                     # aplica o que falta (e semeia as novidades antigas)
+```
+
+Sem `VISOR_BANCO_URL`, a tela Notificações avisa que não leu as novidades; as outras telas seguem normais.
+
+### Novidade gerada por IA (issue #118, em teste local)
+
+Para um PR de feature já mergeado, o script sobe o Visor no commit-base e no do PR (dados simulados), tira os prints, pede o
+rascunho ao Bedrock (`sa-east-1`, perfil global do Claude Sonnet 5.5, projeto com retenção zero), varre dado pessoal e texto e
+grava como `rascunho`. Quem revisa abre `/notificacoes/<chave>/revisao`, marca revisado e publica. Nada publica sozinho.
+
+```sh
+export VISOR_BANCO_URL=postgresql://visor:visor@127.0.0.1:5442/visor
+# precisa do Node com o pacote playwright (NODE_PATH) e, se não for o do Playwright, CHROME=<navegador>
+uv run python scripts/gerar_novidade.py --pr 116 --telas /notificacoes
+```
+
+**Na CI** (`.github/workflows/novidade-ia.yml`, a cada push na `main`): para cada PR de feature da subida, o mesmo script roda com
+`--destino pacote` (as telas saem do que o PR mexeu em `src/painel/pages`). O banco fica em rede privada, então a CI só fala com o S3
+(`VISOR_BUCKET_IMAGENS`): guarda as imagens com nome uuid e um JSON em `pendentes/pr-<n>.json`. O Visor importa os pendentes para o
+banco ao abrir a fila (no máximo uma vez por minuto), conferindo de novo o texto, e serve as imagens por
+`/imagens-das-novidades/<uuid>.png`, só depois do login. Sem `VISOR_BUCKET_IMAGENS`, as imagens ficam em
+`src/painel/assets/novidades/geradas/` (ignorada pelo git).
+
 ### Variáveis de ambiente
 
 | Variável | Valores | Para quê |
@@ -172,6 +204,9 @@ $env:PAINEL_DEPURACAO = "1"; uv run python -m painel.app
 | `GITHUB_TOKEN` | um token | Leitura do repositório da Maria no GitHub. Sem ele, o painel usa o login do `gh` da máquina. |
 | `PAINEL_CENARIO` | `normal` (padrão), `vazio`, `falha` | O que o simulado devolve em todas as leituras. `vazio` e `falha` servem para conferir o texto próprio de cada estado. |
 | `PAINEL_DEPURACAO` | `1` | Liga o modo de depuração do Dash (só fora do Docker). |
+| `VISOR_BANCO_URL` | `postgresql://usuario:senha@maquina:5432/banco` | O banco do Visor (as novidades). Sem ela, a tela Notificações mostra um aviso. |
+| `VISOR_BUCKET_IMAGENS` | nome de um bucket S3 | Onde ficam as imagens das novidades geradas e os pacotes da CI. Sem ela, as imagens ficam numa pasta local. |
+| `VISOR_BANCO_URL_TESTE` | idem | Só nos testes: o banco que a suíte apaga e refaz a cada execução. Padrão: `postgresql://visor:visor@127.0.0.1:5442/visor_teste`. |
 | `PAINEL_CACHE` | uma pasta | Onde o cache das leituras fica em disco, dividido pelos processos do servidor. Sem ela, uma pasta `visor-maria-cache` na área temporária do sistema. |
 
 Exemplo, para ver todas as telas com a fonte fora do ar:
@@ -181,6 +216,9 @@ PAINEL_CENARIO=falha docker compose up --build
 ```
 
 ## Verificação
+
+Os testes precisam do banco de testes (`docker compose up -d banco` e
+`docker compose exec banco psql -U visor -c "create database visor_teste"`, uma vez só).
 
 ```sh
 uv run ruff check
