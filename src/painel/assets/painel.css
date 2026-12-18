@@ -185,6 +185,7 @@ code, .mono { font-family: var(--fonte-mono); }
   color: var(--texto);
   text-decoration: none;
   font-weight: 500;
+  font-size: 14px;
 }
 
 .menu-item:hover { background: var(--superficie); }
