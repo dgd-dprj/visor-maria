@@ -1478,7 +1478,8 @@ def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> li
             dcc.Link(
                 [
                     html.Span(
-                        className="menu-sino-ponto" + (" lida" if lida else "") + (" revisar" if n.a_revisar else ""), title="Lida" if lida else "Não lida"
+                        className="menu-sino-ponto" + (" lida" if lida else "") + (f" revisar {n.status}" if n.a_revisar else ""),
+                        title="Lida" if lida else "Não lida",
                     ),
                     html.Span(
                         [
