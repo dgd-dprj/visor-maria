@@ -77,12 +77,12 @@ TELAS = tuple(t for t in ENTRADA + GESTAO + TECNICA + NOTIFICACOES if t[0] not i
 VISOES = (("gestao", "Gestão", GESTAO), ("tecnica", "Técnica", TECNICA))
 # #92: o símbolo de cada visão, para a chave Gestão/Técnica caber no menu recolhido (só os símbolos).
 ICONE_DA_VISAO = {"gestao": "pasta", "tecnica": "ferramenta"}
-RECOLHER = "Recolher o menu"
+RECOLHER = "Recolher menu"
 # O símbolo do Visor (#92, proposta B escolhida em 11/12): em palha, para o fundo verde do menu; e no quadrado
 # verde, para o fundo claro do topo do celular e para o ícone da aba do navegador.
 SIMBOLO = "/assets/visor-simbolo.svg"
 SIMBOLO_EM_FUNDO = "/assets/visor-icone.svg"
-EXPANDIR = "Expandir o menu"
+EXPANDIR = "Expandir menu"
 SEM_LOGIN = "Sem login nesta máquina"
 
 

@@ -451,7 +451,8 @@ CARTAO_DO_MENU = """(function () {
     atual = null;
   }
   function abrir(alvo) {
-    if (!recolhido()) { return; }
+    // O botão de recolher/expandir mostra o cartão nos dois estados ("Recolher menu" / "Expandir menu").
+    if (!recolhido() && !alvo.classList.contains("menu-recolher")) { return; }
     var nome = nomeDe(alvo);
     if (!nome) { return; }
     if (atual && atual !== alvo) { fechar(); }
