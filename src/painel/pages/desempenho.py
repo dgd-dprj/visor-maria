@@ -34,6 +34,7 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import conversas, filtro_de_dia, graficos, intervalo, regua
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, quadro_do_canvas, texto_de_falha
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import Dia, anterior, faixa_de_horas, maior_sequencia, variacao
 from painel.componentes.conversas import dia_de as _dia_de
 from painel.componentes.conversas import dias_do_verde_recusando as _dias_do_verde_recusando
@@ -1561,30 +1562,15 @@ def layout(
     )
     return html.Div(
         [
-            # Como no canvas (NegocioApp, 01/12): o ícone, o sobretítulo, o nome e o selo dos dados.
-            html.Header(
-                [
-                    html.Div(
-                        [
-                            html.Span(icone("conversa"), className="app-titulo-icone porapp-titulo-icone"),
-                            html.Div(
-                                [
-                                    html.P("MARIA · GESTÃO · CAMADA 3 DO PADRÃO", className="app-sobretitulo"),
-                                    html.H1("Desempenho do atendimento", className="tela-nome"),
-                                ]
-                            ),
-                            html.Span(_selo(dados), id="desemp-selo"),
-                        ],
-                        className="app-titulo",
-                    ),
-                    html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro"),
-                ],
-                className="tela-cabecalho app-cabecalho",
-            ),
-            html.P(
+            # O cabeçalho padrão (#112): Voltar, trilha, ícone, título com o selo dos dados, descrição e o período.
+            cabecalho_da_tela(
+                "Desempenho do atendimento",
                 "Se a Maria está resolvendo as conversas: quantas terminam nela, quantas vão para o atendimento humano e por quê, e se as "
                 "regras do atendimento estão sendo cumpridas.",
-                className="tela-pergunta",
+                trilha="MARIA · GESTÃO · DESEMPENHO DO ATENDIMENTO",
+                tela="Desempenho do atendimento",
+                selo=html.Span(_selo(dados), id="desemp-selo"),
+                filtros=[("PERÍODO E HORÁRIO", filtros)],
             ),
             filtro_de_dia.armazem(TELA, escolhido),
             filtro_de_dia.faixa(TELA, escolhido),

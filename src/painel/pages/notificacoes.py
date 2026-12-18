@@ -37,6 +37,7 @@ from dash.exceptions import PreventUpdate
 
 from painel import notificacoes
 from painel.componentes.blocos import aria, icone
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.dados.modelo import FUSO
 from painel.notificacoes import Marcas
 from painel.novidades import MESES, NOVIDADES, TIPOS, Novidade
@@ -398,7 +399,8 @@ def corpo(guardado: Any, marcas: Marcas | None = None) -> list[Any]:
             id="notif-par",
             className=classe,
         ),
-        _telegram(),
+        # 18/12 (pedido do Icaro): o quadro do grupo do Telegram saiu da tela; as instruções vão para o Guia do Visor
+        # (issue). `_telegram()` e as listas ficam aqui até lá, para o texto ser levado para o guia.
     ]
 
 
@@ -913,19 +915,14 @@ def layout_todas(**_: str) -> html.Div:
     )
     return html.Div(
         [
-            # Como Todas as mudanças: a volta para a tela de cima.
-            dcc.Link([icone("voltar"), "Novidades do Visor"], href="/notificacoes", className="hpub-voltar"),
-            # O alto só com o título e a frase (14/12, escolha da Nicole).
-            html.Header(
-                [
-                    html.P("VISOR · O QUE MUDOU", className="app-sobretitulo"),
-                    html.H1("Todas as novidades", className="tela-nome"),
-                    html.P(
-                        f"Lista de todas as novidades do Visor, desde {desde}." if desde else "Lista de todas as novidades do Visor.",
-                        className="tela-pergunta nvt-frase",
-                    ),
-                ],
-                className="nvt-cabecalho",
+            # O cabeçalho padrão (18/12): ← Voltar para a tela de cima, trilha, ícone, título e frase.
+            cabecalho_da_tela(
+                "Todas as novidades",
+                f"Lista de todas as novidades do Visor, desde {desde}." if desde else "Lista de todas as novidades do Visor.",
+                trilha="VISOR · NOVIDADES DO VISOR · TODAS AS NOVIDADES",
+                voltar=("Novidades do Visor", "/notificacoes"),
+                icone_do_titulo="sino",
+                classe="nvt-cabecalho nvt-frase-do-topo",
             ),
             dcc.Store(id="nvt-filtro", data=f._asdict()),
             dcc.Store(id="notif-marcou", data=0),  # o mesmo do salvar e marcar da tela Notificações (`anotar`)

@@ -31,7 +31,8 @@ from dash.exceptions import PreventUpdate
 from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.administracao import QuemVe, quem_ve, selo, so_administracao
-from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.blocos import aria, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES, data_curta, hora_curta, numero
 from painel.componentes.mudancas import Mudanca, mudancas_de
@@ -317,27 +318,6 @@ def _filtro(p: periodo.Periodo, faixa: tuple[int, int] | None) -> list[Any]:
     ]
 
 
-def _trilha() -> list[Any]:
-    seta = html.Span("›", **aria(hidden="true"))
-    return ["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Acessos e mudanças", " ", seta, " ", "Todas as mudanças"]
-
-
-def _topo(filtros: Any, visivel: bool) -> html.Div:
-    """Sem a administração, os filtros ficam escondidos, sem dado nenhum: os callbacks da tela precisam deles na
-    página (sem eles, o Dash acusa erro no console a cada volta do relógio)."""
-    return html.Div(
-        [
-            html.P(_trilha(), className="flx-trilha"),
-            html.Div(
-                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
-                className="flx-filtros",
-                style=None if visivel else ESCONDIDO,
-            ),
-        ],
-        className="flx-topo",
-    )
-
-
 def texto_do_periodo(p: periodo.Periodo, faixa: tuple[int, int] | None) -> str:
     return f"{periodo.descrever(p)}{', ' + escrever_faixa(faixa) if faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}"
 
@@ -364,21 +344,17 @@ def layout(
     )
     return html.Div(
         [
-            _topo(filtros, ve.administracao),
-            dcc.Link([icone("voltar"), "Acessos e mudanças"], href="/acessos", className="hpub-voltar"),
-            html.Header(
-                [
-                    html.Div(
-                        [
-                            html.Span("TÉCNICA · SÓ ADMINISTRAÇÃO", className="hpub-sobre"),
-                            html.H1("Todas as mudanças", className="tela-nome"),
-                            html.P("O que mudou em cada aplicação no período, com quem fez e onde ficou registrado.", className="tela-pergunta"),
-                        ],
-                        className="ver-cabecalho-texto",
-                    ),
-                    html.Div(selo(ve), className="tmud-cabecalho-direita"),
-                ],
-                className="ver-cabecalho",
+            cabecalho_da_tela(
+                "Todas as mudanças",
+                "O que mudou em cada aplicação no período, com quem fez e onde ficou registrado.",
+                trilha="MARIA · TÉCNICA · ACESSOS E MUDANÇAS · TODAS AS MUDANÇAS",
+                tela="Todas as mudanças",
+                icone_do_titulo="escudo",
+                selo=selo(ve),
+                # Sem a administração, os filtros ficam na página, escondidos, sem dado nenhum: os callbacks da tela
+                # precisam deles (sem eles, o Dash acusa erro no console a cada volta do relógio).
+                filtros=[("PERÍODO E HORÁRIO", filtros)],
+                esconder_filtros=not ve.administracao,
             ),
             dcc.Store(id=ID_DA_ESCOLHA, data=Escolha()._asdict()),
             # O calendário lê e grava o dia escolhido da tela; esta tela não tem filtro de dia, e ele fica vazio.

@@ -232,16 +232,91 @@ def filtro_de_mes(id_: str, agora: datetime, mes: date) -> html.Div:
     )
 
 
-def cabecalho(nome: Any, pergunta: Any, acoes: list[Any] | None = None, filtro: Any = None) -> html.Header:
-    """Como no canvas (01/12): o nome à esquerda e o `filtro` (o período) no canto direito, com o
-    rótulo "PERÍODO" em cima; a `pergunta` vem embaixo, na largura toda. Em tela estreita o
-    filtro desce para baixo do nome. `pergunta` pode ser um componente com id, para um callback trocá-la."""
-    return html.Header(
+_RAIZ = ("Todas as aplicações", "/")
+# O "← Voltar" de cada tela (nome da tela registrada -> (nome da tela-mãe, endereço)): as de primeiro nível voltam
+# para a entrada; as de dentro, para a tela de onde se chega a elas.
+VOLTAR_DAS_TELAS: dict[str, tuple[str, str]] = {
+    "Visão geral": _RAIZ,
+    "Por aplicação": _RAIZ,
+    "Resultados": _RAIZ,
+    "Desempenho do atendimento": _RAIZ,
+    "Custos": _RAIZ,
+    "Custos da Aplicação": ("Custos", "/custos"),
+    "Aplicação": _RAIZ,
+    "Conectar aplicação": _RAIZ,
+    "Fluxos": _RAIZ,
+    "Histórico dos fluxos": ("Fluxos", "/fluxos"),
+    "Sistema": _RAIZ,
+    "Credencial do Verde": _RAIZ,
+    "Observatório da IA": _RAIZ,
+    "Skills": _RAIZ,
+    "Conectores de IA": _RAIZ,
+    "Versões e publicações": _RAIZ,
+    "Histórico de publicações": ("Versões e publicações", "/versoes"),
+    "Acessos e mudanças": _RAIZ,
+    "Todas as mudanças": ("Acessos e mudanças", "/acessos"),
+    "Conversas": _RAIZ,
+    "Análise do tom": ("Conversas", "/conversas"),
+    "Todas as novidades": ("Novidades do Visor", "/notificacoes"),
+}
+_PADRAO: Any = object()
+
+
+def _icone_do_menu(tela: str | None) -> str | None:
+    """O ícone que o menu lateral dá à tela, para o título ter o mesmo."""
+    from painel.componentes.menu import ENTRADA, GESTAO, NOTIFICACOES, TECNICA
+
+    for nome, _rotulo, simbolo in ENTRADA + GESTAO + TECNICA + NOTIFICACOES:
+        if nome == tela:
+            return simbolo
+    return None
+
+
+def cabecalho_da_tela(
+    titulo: Any,
+    descricao: Any,
+    *,
+    trilha: Any,
+    tela: str | None = None,
+    voltar: Any = _PADRAO,
+    icone_do_titulo: Any = None,
+    selo: Any = None,
+    filtros: list[tuple[str, Any]] | None = None,
+    acoes: list[Any] | None = None,
+    classe: str = "",
+    esconder_filtros: bool = False,
+) -> html.Div:
+    """O cabeçalho padrão de todas as telas (18/12, issue #112), de cima para baixo: o "← Voltar" para a tela-mãe, a
+    trilha pequena, o ícone ao lado do título (e o selo, se houver), a descrição e, à direita, os filtros, cada um com o
+    rótulo em cima. As partes que um callback troca (trilha, título, descrição, ícone, selo) podem vir como componentes
+    com id. `tela` é o nome da tela registrada: dele saem o ícone do menu e o destino do Voltar; `voltar` (nome, endereço)
+    ou `None` substitui o destino; `esconder_filtros` deixa os filtros na página, sem aparecer (os callbacks precisam deles); `classe` entra no <header> para a tela ainda ajustar o espaçamento."""
+    if voltar is _PADRAO:
+        voltar = VOLTAR_DAS_TELAS.get(tela or "")
+    figura = icone_do_titulo if icone_do_titulo is not None else _icone_do_menu(tela)
+    if isinstance(figura, str):
+        figura = html.Span(icone(figura), className="tela-nome-icone")
+    titulo_com_figura = [figura, html.H1(titulo, className="tela-nome"), selo]
+    cabeca = html.Header(
         [
-            html.H1(nome, className="tela-nome"),
-            html.Div([html.P("PERÍODO", className="tela-filtro-rotulo"), filtro], className="tela-filtro") if filtro is not None else None,
-            html.P(pergunta, className="tela-pergunta"),
-            html.Div(acoes or [], className="tela-acoes") if acoes else None,
+            html.Div(titulo_com_figura, className="tela-titulo"),
+            html.Div(
+                [html.Div([html.P(rotulo, className="tela-filtro-rotulo"), filtro], className="tela-filtro") for rotulo, filtro in filtros],
+                className="tela-filtros",
+                hidden=esconder_filtros,
+            )
+            if filtros
+            else None,
+            descricao if not isinstance(descricao, str) else html.P(descricao, className="tela-pergunta"),
+            html.Div(acoes, className="tela-acoes") if acoes else None,
         ],
-        className="tela-cabecalho" + (" com-filtro" if filtro is not None else ""),
+        className=" ".join(c for c in ("tela-cabecalho", "com-filtro" if filtros else "", classe) if c),
+    )
+    return html.Div(
+        [
+            dcc.Link([icone("voltar"), voltar[0]], href=voltar[1], className="hpub-voltar tela-voltar") if voltar else None,
+            trilha if not isinstance(trilha, str) else html.P(trilha, className="tela-sobretitulo"),
+            cabeca,
+        ],
+        className="tela-topo",
     )

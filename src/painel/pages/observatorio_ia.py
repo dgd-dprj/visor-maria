@@ -21,7 +21,7 @@ from dash import Input, Output, callback, html
 
 from painel.componentes import filtro_de_dia, graficos
 from painel.componentes.blocos import Pendencia, Valor, indicador, lista_de_fontes, quadro, reservado, selo, texto_de_falha
-from painel.componentes.cabecalho import cabecalho, filtro_de_ambiente
+from painel.componentes.cabecalho import cabecalho_da_tela, filtro_de_ambiente
 from painel.componentes.formato import contagem, data_curta, data_e_hora_curta, dinheiro, numero, sem_hifen
 from painel.dados.modelo import (
     FUSO,
@@ -589,10 +589,12 @@ def layout(dia: str | None = None, **_: str) -> html.Div:
     d = ler_ia(Ambiente.PRODUCAO, filtro_de_dia.ler(dia, agora))
     tela = html.Div(
         [
-            cabecalho(
+            cabecalho_da_tela(
                 "Observatório da IA",
                 "A IA está respondendo bem, e onde ela erra?",
-                [html.Span("Ambiente", className="rotulo-filtro"), filtro_de_ambiente(ID_DO_AMBIENTE)],
+                trilha="MARIA · TÉCNICA · OBSERVATÓRIO DA IA",
+                tela="Observatório da IA",
+                filtros=[("AMBIENTE", filtro_de_ambiente(ID_DO_AMBIENTE))],
             ),
             filtro_de_dia.armazem("ia", d.dia),
             filtro_de_dia.faixa("ia", d.dia),

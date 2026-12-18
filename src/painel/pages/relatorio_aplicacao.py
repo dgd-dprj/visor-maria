@@ -40,7 +40,7 @@ from painel.componentes.blocos import (
     selo,
     texto_de_falha,
 )
-from painel.componentes.cabecalho import cabecalho, filtro_de_ambiente, filtro_de_periodo, registrar_calendario
+from painel.componentes.cabecalho import cabecalho_da_tela, filtro_de_ambiente, filtro_de_periodo, registrar_calendario
 from painel.componentes.formato import MESES, data_curta, dia_da_semana_e_data, dinheiro, numero
 from painel.dados.fontes import DIAS_DO_REGISTRO, REGISTRO_DO
 from painel.dados.modelo import (
@@ -1128,10 +1128,13 @@ def layout(**_: str) -> html.Div:
     dados = _ler(None, None, None)
     tela = html.Div(
         [
-            cabecalho(
+            cabecalho_da_tela(
                 "Custos da Aplicação",
                 "De onde vem o gasto, em que dia e em que mês?",
-                filtro=filtro_de_periodo(ID_DO_PERIODO, dados.agora, com_data=True),
+                trilha="MARIA · GESTÃO · CUSTOS · DETALHE DA APLICAÇÃO",
+                tela="Custos da Aplicação",
+                icone_do_titulo="carteira",
+                filtros=[("PERÍODO", filtro_de_periodo(ID_DO_PERIODO, dados.agora, com_data=True))],
             ),
             html.Div(_antes(dados, None), id="aplicacao-antes", className="tela-corpo"),
             _quadro_dos_assuntos(dados),

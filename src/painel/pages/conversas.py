@@ -42,6 +42,7 @@ from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
 from painel.componentes.administracao import QuemVe, quem_ve, registrar, selo, so_administracao
 from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte, texto_de_falha
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import data_curta, data_e_hora_curta, hora_curta, lista, numero
 from painel.componentes.graficos_do_tom import graficos
@@ -375,23 +376,6 @@ def _filtro(p: periodo.Periodo, faixa: tuple[int, int] | None) -> list[Any]:
         html.Span(dica, className="flx-filtro-dica"),
         html.Span(intervalo.botao_copiar(ID_DO_PERIODO), className="result-filtros-acoes"),
     ]
-
-
-def _trilha() -> list[Any]:
-    seta = html.Span("›", **aria(hidden="true"))
-    return ["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Conversas"]
-
-
-def _topo(filtros: Any | None) -> html.Div:
-    pecas: list[Any] = [html.P(_trilha(), className="flx-trilha")]
-    if filtros is not None:
-        pecas.append(
-            html.Div(
-                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
-                className="flx-filtros",
-            )
-        )
-    return html.Div(pecas, className="flx-topo")
 
 
 # ── A conversa ───────────────────────────────────────────────────────────────
@@ -1012,13 +996,13 @@ def layout(
         )
     return html.Div(
         [
-            _topo(filtros),
-            html.Header(
-                [
-                    html.Div([html.H1("Conversas", className="tela-nome"), html.P(APRESENTACAO, className="tela-pergunta")], className="gov-cabecalho-texto"),
-                    _acoes_do_cabecalho(ve),
-                ],
-                className="gov-cabecalho",
+            cabecalho_da_tela(
+                "Conversas",
+                APRESENTACAO,
+                trilha="MARIA · TÉCNICA · CONVERSAS",
+                tela="Conversas",
+                acoes=[_acoes_do_cabecalho(ve)],
+                filtros=[("PERÍODO E HORÁRIO", filtros)] if filtros is not None else None,
             ),
             dcc.Store(id=ID_DA_ESCOLHA, data=""),
             dcc.Store(id=ID_DO_MODO, data=BALOES),

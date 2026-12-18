@@ -49,6 +49,7 @@ PAGINA = (
     + navegador.GRAFICO_ACOMPANHA_A_CAIXA
     + navegador.SESSAO
     + navegador.TOUR
+    + navegador.CARTAO_DO_MENU
     + """</script>
 </head>
 <body>

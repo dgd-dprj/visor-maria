@@ -30,7 +30,8 @@ from dash.exceptions import PreventUpdate
 
 from painel import periodo
 from painel.componentes import filtro_de_dia, intervalo, regua
-from painel.componentes.blocos import aria, icone, lista_de_fontes, nota_de_fonte
+from painel.componentes.blocos import aria, lista_de_fontes, nota_de_fonte
+from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.componentes.conversas import escrever_faixa, faixa_de_horas
 from painel.componentes.formato import MESES, hora_curta, numero
 from painel.componentes.mudancas import titulo_curto
@@ -505,25 +506,6 @@ def _filtro(p: periodo.Periodo, faixa: tuple[int, int] | None) -> list[Any]:
     ]
 
 
-def _trilha() -> list[Any]:
-    seta = html.Span("›", **aria(hidden="true"))
-    # Versões e publicações fica no link de voltar, logo acima.
-    return ["Maria", " ", seta, " ", "Técnica", " ", seta, " ", "Histórico"]
-
-
-def _topo(filtros: Any) -> html.Div:
-    return html.Div(
-        [
-            html.P(_trilha(), className="flx-trilha"),
-            html.Div(
-                html.Div([html.P("PERÍODO E HORÁRIO", className="tela-filtro-rotulo"), filtros], className="tela-filtro flx-grupo"),
-                className="flx-filtros",
-            ),
-        ],
-        className="flx-topo",
-    )
-
-
 def _texto(dados: Leituras) -> str:
     return f"{periodo.descrever(dados.periodo)}{', ' + escrever_faixa(dados.faixa) if dados.faixa else ''} · {intervalo.FUSO_ESCRITO.lower()}"
 
@@ -557,17 +539,12 @@ def layout(
     )
     return html.Div(
         [
-            dcc.Link([icone("voltar"), "Versões e publicações"], href="/versoes", className="hpub-voltar"),
-            _topo(filtros),
-            html.Header(
-                html.Div(
-                    [
-                        html.H1("Histórico de publicações", className="tela-nome"),
-                        html.P("Todas as publicações em produção, mês a mês, com quem publicou e se deu certo.", className="tela-pergunta"),
-                    ],
-                    className="ver-cabecalho-texto",
-                ),
-                className="ver-cabecalho",
+            cabecalho_da_tela(
+                "Histórico de publicações",
+                "Todas as publicações em produção, mês a mês, com quem publicou e se deu certo.",
+                trilha="MARIA · TÉCNICA · VERSÕES E PUBLICAÇÕES · HISTÓRICO",
+                tela="Histórico de publicações",
+                filtros=[("PERÍODO E HORÁRIO", filtros)],
             ),
             # O calendário lê e grava o dia escolhido da tela; aqui o dia é o do calendário do período, e ele fica vazio.
             filtro_de_dia.armazem(TELA, None),
