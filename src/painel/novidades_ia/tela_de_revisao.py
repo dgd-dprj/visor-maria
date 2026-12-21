@@ -105,12 +105,22 @@ def painel_de_revisao(n: Novidade, aviso: str = "") -> list[Any]:
         html.Div(
             [
                 html.Span("ORIGEM", className="alr-rotulo"),
-                _linha("PR", html.A(f"#{origem['pr']}", href=origem["pr_url"], target="_blank", rel="noopener noreferrer") if origem["pr"] else "sem PR"),
-                _linha("Modelo", origem["modelo"] or "nenhum"),
-                _linha("Região", origem["regiao"] or "nenhuma"),
-                _linha("Prompt", origem["versao_prompt"] or "nenhum"),
-                _linha(
-                    "Tokens", f"{origem['tokens_entrada']} de entrada, {origem['tokens_saida']} de saída" if origem["tokens_entrada"] is not None else "nenhum"
+                _linha("Origem", "Manual (escrita por uma pessoa)") if origem["manual"] else None,
+                *(
+                    []
+                    if origem["manual"]
+                    else [
+                        _linha(
+                            "PR", html.A(f"#{origem['pr']}", href=origem["pr_url"], target="_blank", rel="noopener noreferrer") if origem["pr"] else "sem PR"
+                        ),
+                        _linha("Modelo", origem["modelo"] or "nenhum"),
+                        _linha("Região", origem["regiao"] or "nenhuma"),
+                        _linha("Prompt", origem["versao_prompt"] or "nenhum"),
+                        _linha(
+                            "Tokens",
+                            f"{origem['tokens_entrada']} de entrada, {origem['tokens_saida']} de saída" if origem["tokens_entrada"] is not None else "nenhum",
+                        ),
+                    ]
                 ),
             ],
             className="rev-bloco",
@@ -155,7 +165,7 @@ def _versao(chave: str) -> Any:
     if not v:
         return None
     return html.Span(
-        f"Versão {v[-1].numero} de {len(v)} ({ {'gerada': 'gerada pela IA', 'editada': 'editada à mão', 'regerada': 'outra da IA'}[v[-1].origem] })",
+        f"Versão {v[-1].numero} de {len(v)} ({ {'gerada': 'gerada pela IA', 'editada': 'editada à mão', 'regerada': 'outra da IA', 'manual': 'escrita à mão'}[v[-1].origem] })",
         className="rev-versao",
     )
 
@@ -168,6 +178,7 @@ def _evento_em_texto(e: revisao.Evento) -> str:
 
 NOMES_DOS_EVENTOS = {
     "gerado": "gerado pela IA",
+    "criado_manualmente": "criada à mão",
     "editado": "texto editado",
     "pedida_outra": "outra versão pedida à IA",
     "revisado": "revisado",
@@ -182,10 +193,12 @@ def _origem(n: Novidade) -> dict[str, Any]:
 
     with banco.conectar() as c:
         linha = c.execute(
-            "select pr_numero, pr_url, modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem from visor.novidades where chave = %s", (n.chave,)
+            "select pr_numero, pr_url, modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem, origem from visor.novidades where chave = %s",
+            (n.chave,),
         ).fetchone()
-    pr, pr_url, modelo, regiao, versao, entrada, saida, checagem = linha or (None,) * 8
+    pr, pr_url, modelo, regiao, versao, entrada, saida, checagem, de_onde = linha or (None,) * 8 + ("ia",)
     return {
+        "manual": de_onde == "manual",
         "pr": pr, "pr_url": pr_url, "modelo": modelo, "regiao": regiao, "versao_prompt": versao, "tokens_entrada": entrada, "tokens_saida": saida,
         "checagem": {**(checagem or {}), "revisado_por_pessoa": n.status in ("revisado", "publicado")},
         "eventos": revisao.eventos(n.chave),
@@ -205,6 +218,7 @@ def editor(n: Novidade, aviso: str = "") -> list[Any]:
         )
         return [html.Span("EDITAR O TEXTO", className="alr-rotulo"), html.P(motivo, className="rev-dica")]
     feitas = sum(1 for e in revisao.eventos(n.chave) if e.evento == "pedida_outra")
+    manual = any(e.evento == "criado_manualmente" for e in revisao.eventos(n.chave))
     telas = telas_do_visor()
     campos: list[Any] = []
     for id_, rotulo, chave, linhas in CAMPOS:
@@ -251,27 +265,32 @@ def editor(n: Novidade, aviso: str = "") -> list[Any]:
             ],
             className="rev-botoes",
         ),
-        html.Span("PEDIR OUTRA À IA", className="alr-rotulo rev-separador"),
-        html.Label(
+        html.Div(  # só a IA pede outra; os ids ficam na página para os callbacks
             [
-                html.Span("O que mudar? (opcional, até 300 caracteres)", className="rev-rotulo"),
-                dcc.Textarea(
-                    id=ED_PEDIDO,
-                    value="",
-                    rows=2,
-                    maxLength=300,
-                    placeholder="Ex.: mais curto, falando de quem usa o Visor no dia a dia",
-                    className="rev-campo",
+                html.Span("PEDIR OUTRA À IA", className="alr-rotulo rev-separador"),
+                html.Label(
+                    [
+                        html.Span("O que mudar? (opcional, até 300 caracteres)", className="rev-rotulo"),
+                        dcc.Textarea(
+                            id=ED_PEDIDO,
+                            value="",
+                            rows=2,
+                            maxLength=300,
+                            placeholder="Ex.: mais curto, falando de quem usa o Visor no dia a dia",
+                            className="rev-campo",
+                        ),
+                    ],
+                    className="rev-rotulo-campo",
+                ),
+                html.Div(
+                    [
+                        html.Button("Pedir outra", id=OUTRA, n_clicks=0, className="alr-naolida", disabled=feitas >= revisao.MAXIMO_DE_OUTRAS),
+                        html.Span(f"Usadas {feitas} de {revisao.MAXIMO_DE_OUTRAS}. A versão de agora fica guardada.", className="rev-dica"),
+                    ],
+                    className="rev-botoes",
                 ),
             ],
-            className="rev-rotulo-campo",
-        ),
-        html.Div(
-            [
-                html.Button("Pedir outra", id=OUTRA, n_clicks=0, className="alr-naolida", disabled=feitas >= revisao.MAXIMO_DE_OUTRAS),
-                html.Span(f"Usadas {feitas} de {revisao.MAXIMO_DE_OUTRAS}. A versão de agora fica guardada.", className="rev-dica"),
-            ],
-            className="rev-botoes",
+            hidden=manual,
         ),
         html.P(aviso, className="rev-aviso", role="status") if aviso else None,
     ]

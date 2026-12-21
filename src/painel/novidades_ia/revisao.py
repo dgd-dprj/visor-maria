@@ -238,6 +238,7 @@ class Linha(NamedTuple):
     pr_url: str | None
     quando: Any  # datetime: a geração (publicado: a publicação)
     verificacoes: tuple[bool, bool, bool, bool]  # prints fictícios, sem dado pessoal, texto, revisado por pessoa
+    origem: str = "ia"  # ia ou manual
 
 
 def contagens() -> dict[str, int]:
@@ -286,7 +287,7 @@ def fila(status: str, mes: str = "", aplicacao: str = "", busca: str = "") -> li
     with banco.conectar() as c:
         linhas = c.execute(
             """select chave, titulo, status, tipo, aplicacao, pr_numero, pr_url,
-                      case when status = 'publicado' then coalesce(publicado_em, criado_em) else criado_em end as quando, checagem
+                      case when status = 'publicado' then coalesce(publicado_em, criado_em) else criado_em end as quando, checagem, origem
                from visor.novidades
                where status = %s
                  and (%s = '' or to_char((case when status = 'publicado' then coalesce(publicado_em, criado_em) else criado_em end) at time zone 'America/Sao_Paulo', 'YYYY-MM') = %s)
@@ -295,7 +296,7 @@ def fila(status: str, mes: str = "", aplicacao: str = "", busca: str = "") -> li
                order by quando desc, chave""",
             (status, mes, mes, aplicacao, aplicacao, busca, f"%{busca}%", f"%{busca}%", busca.strip()),
         ).fetchall()
-    return [Linha(l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], _verificacoes(l[8], l[2])) for l in linhas]  # noqa: E741
+    return [Linha(l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], _verificacoes(l[8], l[2]), l[9]) for l in linhas]  # noqa: E741
 
 
 def _sim(valor: Any) -> bool:

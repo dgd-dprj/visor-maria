@@ -3998,3 +3998,22 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 a.alr-item { text-decoration: none; color: inherit; }
 a.nov-fila-de-revisao { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .nov-fila-de-revisao .menu-contador { margin-left: 0; }
+
+.menu-sino-secao { display: block; padding: 8px 6px 2px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #55605a; }
+.menu-sino-ponto.revisar { background: #c98a12; }
+.menu-sino-selo { display: inline-block; padding: 0 8px; border-radius: 999px; background: #fff7e0; color: #6b5200; font-weight: 700; }
+.menu-sino-item.revisar .menu-sino-titulo { font-weight: 700; }
+.topo-painel a.menu-sino-tela, .menu .menu-sino-painel a.menu-sino-tela { display: block; padding: 6px 6px 10px; font-size: 0.84rem; font-weight: 700; }
+
+/* ── Nova novidade, escrita à mão (issue #123) ───────────────────────────────────────────────────────────────────── */
+.nova-grade { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; align-items: start; }
+.nova-formulario { display: flex; flex-direction: column; gap: 14px; background: #ffffff; border: 1px solid #dfe3dc; border-radius: 16px; padding: 20px; }
+.nova-par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.nova-envio { display: flex; align-items: center; justify-content: center; min-height: 72px; border: 2px dashed #b9c4bc; border-radius: 12px; background: #f7f8f4; cursor: pointer; text-align: center; padding: 8px; }
+.nova-envio:hover, .nova-envio:focus-within { border-color: #114e2f; background: #eef3ee; }
+.nova-envio-texto { font-size: 0.85rem; color: #114e2f; font-weight: 600; }
+.nova-previa { position: sticky; top: 16px; background: #ffffff; border: 1px solid #dfe3dc; border-radius: 16px; padding: 20px; max-height: calc(100vh - 32px); overflow: auto; }
+a.nova-cancelar { text-decoration: none; display: inline-flex; align-items: center; }
+a.nov-nova { display: inline-flex; align-items: center; text-decoration: none; }
+.fil-origem { font-size: 0.85rem; font-weight: 600; color: #114e2f; }
+@media (max-width: 899px) { .nova-grade, .nova-par { grid-template-columns: 1fr; } .nova-previa { position: static; max-height: none; } }
