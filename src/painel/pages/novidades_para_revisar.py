@@ -33,7 +33,6 @@ AVISO_SEM_BANCO = "Não consegui ler as novidades agora. Tente de novo em instan
 APLICACOES = ("Visor", "Maria", "Todas as aplicações")
 ABA, MES, APP, BUSCA, LISTA, AVISO = "fila-aba", "fila-mes", "fila-aplicacao", "fila-busca", "fila-lista", "fila-aviso"
 ABAS, ACAO = "fila-abas", "fila-acao"
-CONTADOR = "menu-revisar-n"
 
 
 def _quando(lin: Linha) -> str:
@@ -239,15 +238,3 @@ def _agir(acao: str, chave: str, ve: QuemVe) -> str:
         return f"Não deu: {erro}"
     registrar("novidade_" + acao, chave, ve)
     return {"publicar": "Publicada.", "rejeitar": "Rejeitada.", "reabrir": "Voltou a rascunho."}[acao]
-
-
-@callback(Output(CONTADOR, "children"), Input("relogio", "n_intervals"), Input("url", "pathname"))
-def contar_no_menu(_n: Any, _caminho: Any) -> str:
-    """O contador de rascunhos no menu lateral (só a administração vê; vazio quando não há nenhum)."""
-    if not quem_ve().administracao:
-        return ""
-    try:
-        n = revisao.pendentes()
-    except BancoIndisponivel:
-        return ""
-    return str(n) if n else ""

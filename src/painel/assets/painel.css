@@ -3986,8 +3986,15 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 @media (max-width: 1000px) { .rev-trio { grid-template-columns: minmax(0, 1fr); } }
 
 /* #118: avisos da administração no sino (rascunho a revisar, revisada a publicar) */
-.menu-sino-secao { display: block; padding: 8px 6px 2px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #55605a; }
-.menu-sino-ponto.revisar { background: #c98a12; }
-.menu-sino-selo { display: inline-block; padding: 0 8px; border-radius: 999px; background: #fff7e0; color: #6b5200; font-weight: 700; }
-.menu-sino-item.revisar .menu-sino-titulo { font-weight: 700; }
-.topo-painel a.menu-sino-tela, .menu .menu-sino-painel a.menu-sino-tela { display: block; padding: 6px 6px 10px; font-size: 0.84rem; font-weight: 700; }
+
+/* ── Rascunhos a revisar junto das novidades (issue #124) ─────────────────────────────────────────────────────────── */
+/* Badge própria da revisão: Revisar em roxo e Publicar em azul, cheias, para não se confundir com o verde do tipo nem com a
+   aplicação, e para continuarem legíveis com o item aberto (fundo verde claro). */
+.nov-tag-revisar { display: inline-flex; align-items: center; min-height: 20px; padding: 0 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1; white-space: nowrap; background: #5b34a0; color: #ffffff; }
+.nov-tag-revisar.revisado { background: #0d5a8c; color: #ffffff; }
+.alr-item.aberto .nov-tag-revisar, .nvt-linha.aberta .nov-tag-revisar { box-shadow: 0 0 0 2px #ffffff; }
+.menu-sino-ponto.revisar { background: #5b34a0; }
+.menu-sino-ponto.revisar.revisado { background: #0d5a8c; }
+a.alr-item { text-decoration: none; color: inherit; }
+a.nov-fila-de-revisao { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.nov-fila-de-revisao .menu-contador { margin-left: 0; }
