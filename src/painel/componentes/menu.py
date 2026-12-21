@@ -52,6 +52,8 @@ TECNICA = (
     ("Acessos e mudanças", "Acessos e mudanças", "escudo"),
     # 07/12, sem desenho no canvas: a conversa inteira de cada atendimento do release, só para a administração.
     ("Conversas", "Conversas", "conversa"),
+    # 18/12 (issue #118; de volta em 21/12, issue #129): a fila dos rascunhos de novidade, só para a administração (a tela confere). O contador vai ao lado do nome.
+    ("Novidades para revisar", "Novidades para revisar", "sino"),
 )
 # A tela de entrada, que o seletor de aplicação no topo do menu abre. Desde 01/12, a marca
 # VISOR (e "Visor Maria", no topo do celular) também volta para ela, de qualquer tela.
@@ -111,6 +113,7 @@ def _itens(telas: tuple[tuple[str, str, str], ...] = TELAS) -> list[dcc.Link | h
                     [
                         icone(nome_do_icone),
                         html.Span(rotulo, className="menu-item-rotulo"),
+                        html.Span("", id="menu-revisar-n", className="menu-contador") if nome == "Novidades para revisar" else None,
                     ],
                     href=caminhos[nome],
                     className="menu-item",
