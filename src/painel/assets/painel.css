@@ -3107,6 +3107,8 @@ a.topo-marca { display: inline-flex; align-items: center; gap: 8px; }
   :root[data-menu="recolhido"] .visao-opcao .icone { width: 18px; height: 18px; }
   /* O número das notificações vira um selo sobre o sino. */
   :root[data-menu="recolhido"] .menu-alertas-n { position: absolute; top: 3px; right: 6px; margin: 0; padding: 0 5px; font-size: 10px; line-height: 16px; }
+  /* O contador de Novidades para revisar faz o mesmo: selo vermelho sobre o canto do ícone, como o do sino. */
+  :root[data-menu="recolhido"] .menu-item .menu-contador { position: absolute; top: 3px; right: 6px; margin: 0; min-width: 0; padding: 0 5px; font-size: 10px; line-height: 16px; background: #b3261e; color: #ffffff; }
   :root[data-menu="recolhido"] .menu-app { justify-content: center; padding: 6px 0; }
   :root[data-menu="recolhido"] .menu-conta { flex-direction: column; gap: 6px; padding: 10px 0 0; }
 }
