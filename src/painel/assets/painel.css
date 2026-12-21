@@ -3974,6 +3974,8 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 .fil-legenda li { display: flex; align-items: center; gap: 8px; }
 .menu-contador { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #c98a12; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
 .menu-contador:empty { display: none; }
+/* No menu lateral, aberto ou recolhido, o contador é o mesmo selo vermelho do sino de Notificações (issue #135). */
+.menu-item .menu-contador { background: #b3261e; color: #ffffff; }
 
 /* Editar o texto e pedir outra (issue #118) */
 .rev-esquerda { display: grid; gap: 18px; min-width: 0; }
