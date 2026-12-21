@@ -1347,10 +1347,10 @@ TODAS_AS_MUDANCAS = Tela(
 NOVIDADES_PARA_REVISAR = Tela(
     chave="/novidades-para-revisar",
     nome="Novidades para revisar",
-    onde_fica="No sino do alto e na tela Novidades do Visor, os rascunhos aparecem junto das novidades com a tag Revisar ou Publicar; o botão Fila de revisão, no alto da tela Novidades do Visor, abre esta fila. Só a administração vê a tela.",
+    onde_fica="No menu, na visão Técnica, o item Novidades para revisar, com o número de rascunhos e revisadas esperando; também pelo botão Fila de revisão, no alto da tela Novidades do Visor. Os rascunhos aparecem ainda no sino e em Novidades do Visor, com a tag Revisar ou Publicar. Só a administração vê a tela.",
     em_uma_frase="A fila dos rascunhos de novidade que a IA escreve a partir dos PRs de feature em produção: a administração revisa, publica ou rejeita.",
     para_quem="Para a administração do Visor, que decide o que a equipe vai ler em Novidades do Visor.",
-    quando_usar="Quando o sino mostrar uma novidade com a tag Revisar ou Publicar: há rascunho esperando.",
+    quando_usar="Quando o menu mostrar um número ao lado de Novidades para revisar, ou o sino uma novidade com a tag Revisar ou Publicar: há rascunho esperando.",
     quadros=(
         Quadro(
             "Abas",
@@ -1410,7 +1410,7 @@ NOVIDADES_PARA_REVISAR = Tela(
         ),
     ),
     cuidados=("A equipe só vê o que está publicado; rascunho, revisado e rejeitado ficam só aqui.",),
-    codigo="pages/novidades_para_revisar.py (path /novidades-para-revisar); migrações 0001 a 0003 em painel/migracoes/.",
+    codigo="pages/novidades_para_revisar.py (path /novidades-para-revisar); contador menu-revisar-n no menu; migrações 0001 a 0005 em painel/migracoes/.",
     apelidos=("fila de novidades", "revisar novidades", "rascunhos"),
 )
 
