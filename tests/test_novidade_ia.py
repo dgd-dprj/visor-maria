@@ -445,10 +445,11 @@ def test_o_painel_de_leitura_nunca_abre_um_rascunho_sozinho(rascunho_gravado: st
     assert aberta is not None and not aberta.a_revisar
 
 
-def test_o_menu_lateral_nao_tem_o_item_da_fila_e_a_notificacoes_tem_o_atalho(rascunho_gravado: str) -> None:
+def test_o_menu_lateral_tem_o_item_da_fila_e_a_notificacoes_tem_o_atalho(rascunho_gravado: str) -> None:
     from painel.componentes import menu
 
-    assert all(nome != "Novidades para revisar" for nome, *_ in menu.TECNICA)
+    assert any(nome == "Novidades para revisar" for nome, *_ in menu.TECNICA)
+    assert _fila()["contar_no_menu"](0, "/") == str(revisao.pendentes())
     atalho = _notificacoes()["_atalho_da_fila"]()
     assert atalho and atalho[0].href == "/novidades-para-revisar" and "Fila de revisão" in _textos_de(atalho[0])
 
