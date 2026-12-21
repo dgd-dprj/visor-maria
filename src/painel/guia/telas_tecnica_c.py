@@ -1361,7 +1361,7 @@ NOVIDADES_PARA_REVISAR = Tela(
         ),
         Quadro(
             "Lista",
-            "Para cada novidade: título, PR de origem, tipo, aplicação, data e quatro verificações (prints com dados fictícios, sem dado pessoal, texto sem hífen e em português, revisado por uma pessoa).",
+            "Para cada novidade: título, origem (IA com o PR, ou Manual), tipo, aplicação, data e quatro verificações (prints com dados fictícios, sem dado pessoal, texto sem hífen e em português, revisado por uma pessoa).",
             "Círculo verde é verificação feita; vazio, ainda não. As três primeiras vêm da geração; a quarta só fica verde depois que uma pessoa revisa.",
             "O campo checagem da novidade.",
             "novidades_ia/varredura.py faz a varredura; novidades_ia/revisao.py marca a revisão.",
@@ -1372,6 +1372,13 @@ NOVIDADES_PARA_REVISAR = Tela(
             "Publicar só libera depois de revisado. Cada ação entra no histórico da novidade, com o resumo de quem agiu, nunca o email.",
             "A tabela novidade_eventos.",
             "revisao.publicar, rejeitar e reabrir: cada uma muda o status e grava o evento na mesma transação.",
+        ),
+        Quadro(
+            "+ Nova novidade",
+            "O botão do cabeçalho abre a tela de nova novidade, onde a administração escreve uma novidade à mão: tipo, aplicação, título, resumo, onde fica, de 2 a 5 passos, a tela do botão e, se quiser, os prints do antes e do depois. A prévia fica ao lado.",
+            "Salvar cria um rascunho com origem Manual e abre a revisão. O texto passa pelas mesmas regras e pela mesma varredura de dado pessoal da IA; texto recusado não é salvo e a tela diz o motivo. Prints só com dados fictícios.",
+            "As tabelas novidades (origem manual), novidade_versoes (versão 1, manual) e novidade_eventos (criado_manualmente).",
+            "pages/nova_novidade.py; novidades_ia/manual.py (criar, conferir); migração 0005.",
         ),
     ),
     tarefas=(
