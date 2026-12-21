@@ -28,12 +28,12 @@ dash.register_page(__name__, path="/novidades-para-revisar", name=NOME, title="N
 
 NOMES_DAS_ABAS = {"rascunho": "Rascunho", "revisado": "Revisado", "rejeitado": "Rejeitado", "publicado": "Publicado"}
 VERIFICACOES = ("Prints com dados fictícios", "Sem dado pessoal", "Texto sem hífen, em português", "Revisado por uma pessoa")
-DESCRICAO = "Rascunhos gerados pela IA a partir dos PRs de feature em produção. Só a administração vê esta página."
+DESCRICAO = "Rascunhos gerados pela IA a partir dos PRs de feature em produção e novidades escritas à mão. Só a administração vê esta página."
+NOVA = "/novidades-para-revisar/nova"
 AVISO_SEM_BANCO = "Não consegui ler as novidades agora. Tente de novo em instantes."
 APLICACOES = ("Visor", "Maria", "Todas as aplicações")
 ABA, MES, APP, BUSCA, LISTA, AVISO = "fila-aba", "fila-mes", "fila-aplicacao", "fila-busca", "fila-lista", "fila-aviso"
 ABAS, ACAO = "fila-abas", "fila-acao"
-CONTADOR = "menu-revisar-n"
 
 
 def _quando(lin: Linha) -> str:
@@ -81,15 +81,22 @@ def _menu_da_linha(lin: Linha) -> html.Details:
     )
 
 
+def _origem(lin: Linha) -> Any:
+    """ "IA · PR #N" (com o link do PR) ou "Manual"."""
+    if lin.origem == "manual":
+        return html.Span("Manual", className="fil-origem")
+    if lin.pr_numero and lin.pr_url:
+        return html.Span(
+            ["IA · ", html.A(f"PR #{lin.pr_numero}", href=lin.pr_url, target="_blank", rel="noopener noreferrer", className="fil-pr")], className="fil-origem"
+        )
+    return html.Span("IA", className="fil-origem")
+
+
 def _linha(lin: Linha) -> html.Tr:
     return html.Tr(
         [
             html.Td([dcc.Link(lin.titulo, href=f"/notificacoes/{lin.chave}/revisao", className="nvt-titulo"), html.Div(lin.chave, className="fil-chave")]),
-            html.Td(
-                html.A(f"#{lin.pr_numero}", href=lin.pr_url, target="_blank", rel="noopener noreferrer", className="fil-pr")
-                if lin.pr_numero and lin.pr_url
-                else "sem PR"
-            ),
+            html.Td(_origem(lin)),
             html.Td(html.Span(TIPOS.get(lin.tipo, lin.tipo), className="nov-badge-tipo")),
             html.Td(html.Span(lin.aplicacao, className="nov-badge-app")),
             html.Td(_quando(lin)),
@@ -108,7 +115,7 @@ def _linha(lin: Linha) -> html.Tr:
 def montar_lista(linhas: list[Linha], aba: str) -> Any:
     if not linhas:
         return html.P(f"Nenhuma novidade em {NOMES_DAS_ABAS[aba].lower()} com esses filtros.", className="texto-vazio fil-vazio")
-    titulos = ("NOVIDADE", "PR", "TIPO", "APLICAÇÃO", "PUBLICADA EM" if aba == "publicado" else "GERADA EM", "VERIFICAÇÕES", "AÇÕES")
+    titulos = ("NOVIDADE", "ORIGEM", "TIPO", "APLICAÇÃO", "PUBLICADA EM" if aba == "publicado" else "GERADA EM", "VERIFICAÇÕES", "AÇÕES")
     return html.Table(
         [html.Thead(html.Tr([html.Th(t, scope="col") for t in titulos])), html.Tbody([_linha(lin) for lin in linhas])],
         className="nvt-tabela fil-tabela",
@@ -158,6 +165,7 @@ def layout() -> html.Div:
         tela=NOME,
         voltar=("Novidades do Visor", "/notificacoes"),
         selo=selo(ve) if ve.administracao else None,
+        acoes=[dcc.Link("+ Nova novidade", href=NOVA, className="alr-tg-entrar nov-nova")] if ve.administracao else None,
         filtros=[
             ("MÊS", dcc.Dropdown(id=MES, options=_opcoes_do_mes(), value="", clearable=False, searchable=False, className="fil-filtro")),
             (
@@ -239,15 +247,3 @@ def _agir(acao: str, chave: str, ve: QuemVe) -> str:
         return f"Não deu: {erro}"
     registrar("novidade_" + acao, chave, ve)
     return {"publicar": "Publicada.", "rejeitar": "Rejeitada.", "reabrir": "Voltou a rascunho."}[acao]
-
-
-@callback(Output(CONTADOR, "children"), Input("relogio", "n_intervals"), Input("url", "pathname"))
-def contar_no_menu(_n: Any, _caminho: Any) -> str:
-    """O contador de rascunhos no menu lateral (só a administração vê; vazio quando não há nenhum)."""
-    if not quem_ve().administracao:
-        return ""
-    try:
-        n = revisao.pendentes()
-    except BancoIndisponivel:
-        return ""
-    return str(n) if n else ""

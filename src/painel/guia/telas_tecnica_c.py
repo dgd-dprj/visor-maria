@@ -1347,10 +1347,10 @@ TODAS_AS_MUDANCAS = Tela(
 NOVIDADES_PARA_REVISAR = Tela(
     chave="/novidades-para-revisar",
     nome="Novidades para revisar",
-    onde_fica="No menu, na visão Técnica, o item Novidades para revisar, com o número de rascunhos esperando. Só a administração vê a tela.",
+    onde_fica="No sino do alto e na tela Novidades do Visor, os rascunhos aparecem junto das novidades com a tag Revisar ou Publicar; o botão Fila de revisão, no alto da tela Novidades do Visor, abre esta fila. Só a administração vê a tela.",
     em_uma_frase="A fila dos rascunhos de novidade que a IA escreve a partir dos PRs de feature em produção: a administração revisa, publica ou rejeita.",
     para_quem="Para a administração do Visor, que decide o que a equipe vai ler em Novidades do Visor.",
-    quando_usar="Quando o menu mostrar um número ao lado de Novidades para revisar: há rascunho esperando.",
+    quando_usar="Quando o sino mostrar uma novidade com a tag Revisar ou Publicar: há rascunho esperando.",
     quadros=(
         Quadro(
             "Abas",
@@ -1361,7 +1361,7 @@ NOVIDADES_PARA_REVISAR = Tela(
         ),
         Quadro(
             "Lista",
-            "Para cada novidade: título, PR de origem, tipo, aplicação, data e quatro verificações (prints com dados fictícios, sem dado pessoal, texto sem hífen e em português, revisado por uma pessoa).",
+            "Para cada novidade: título, origem (IA com o PR, ou Manual), tipo, aplicação, data e quatro verificações (prints com dados fictícios, sem dado pessoal, texto sem hífen e em português, revisado por uma pessoa).",
             "Círculo verde é verificação feita; vazio, ainda não. As três primeiras vêm da geração; a quarta só fica verde depois que uma pessoa revisa.",
             "O campo checagem da novidade.",
             "novidades_ia/varredura.py faz a varredura; novidades_ia/revisao.py marca a revisão.",
@@ -1373,12 +1373,19 @@ NOVIDADES_PARA_REVISAR = Tela(
             "A tabela novidade_eventos.",
             "revisao.publicar, rejeitar e reabrir: cada uma muda o status e grava o evento na mesma transação.",
         ),
+        Quadro(
+            "+ Nova novidade",
+            "O botão do cabeçalho abre a tela de nova novidade, onde a administração escreve uma novidade à mão: tipo, aplicação, título, resumo, onde fica, de 2 a 5 passos, a tela do botão e, se quiser, os prints do antes e do depois. A prévia fica ao lado.",
+            "Salvar cria um rascunho com origem Manual e abre a revisão. O texto passa pelas mesmas regras e pela mesma varredura de dado pessoal da IA; texto recusado não é salvo e a tela diz o motivo. Prints só com dados fictícios.",
+            "As tabelas novidades (origem manual), novidade_versoes (versão 1, manual) e novidade_eventos (criado_manualmente).",
+            "pages/nova_novidade.py; novidades_ia/manual.py (criar, conferir); migração 0005.",
+        ),
     ),
     tarefas=(
         Tarefa(
             "Publicar um rascunho",
             (
-                "Abra Novidades para revisar e fique na aba Rascunho.",
+                "Abra a Fila de revisão, no alto da tela Novidades do Visor, e fique na aba Rascunho.",
                 "Clique em Abrir revisão, leia o anúncio e os prints, marque que leu e clique em Marcar como revisado.",
                 "Clique em Publicar: a novidade aparece em Novidades do Visor.",
             ),
@@ -1386,7 +1393,7 @@ NOVIDADES_PARA_REVISAR = Tela(
         Tarefa(
             "Achar um rascunho de um PR",
             (
-                "Abra Novidades para revisar.",
+                "Abra a Fila de revisão, no alto da tela Novidades do Visor.",
                 "Escreva o número do PR, como 116, ou uma palavra do título na busca.",
                 "Se precisar, escolha o mês e a aplicação nos filtros do alto, à direita.",
             ),
@@ -1403,7 +1410,7 @@ NOVIDADES_PARA_REVISAR = Tela(
         ),
     ),
     cuidados=("A equipe só vê o que está publicado; rascunho, revisado e rejeitado ficam só aqui.",),
-    codigo="pages/novidades_para_revisar.py (path /novidades-para-revisar); contador menu-revisar-n no menu; migrações 0001 a 0003 em painel/migracoes/.",
+    codigo="pages/novidades_para_revisar.py (path /novidades-para-revisar); migrações 0001 a 0003 em painel/migracoes/.",
     apelidos=("fila de novidades", "revisar novidades", "rascunhos"),
 )
 

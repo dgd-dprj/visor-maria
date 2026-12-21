@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from typing import Any, NamedTuple
 
 from painel import novidades
@@ -53,6 +54,7 @@ def _mudar(chave: str, de: tuple[str, ...], para: str, evento: str, por: str, sq
             (linha[0], evento, por, json.dumps({"de": linha[1]})),
         )
     novidades.esquecer()
+    esquecer_a_lista()
 
 
 def marcar_revisado(chave: str, por: str) -> None:
@@ -236,6 +238,7 @@ class Linha(NamedTuple):
     pr_url: str | None
     quando: Any  # datetime: a geração (publicado: a publicação)
     verificacoes: tuple[bool, bool, bool, bool]  # prints fictícios, sem dado pessoal, texto, revisado por pessoa
+    origem: str = "ia"  # ia ou manual
 
 
 def contagens() -> dict[str, int]:
@@ -247,8 +250,34 @@ def contagens() -> dict[str, int]:
 
 
 def pendentes() -> int:
-    """Os rascunhos que esperam uma pessoa (o contador do menu)."""
-    return contagens()["rascunho"]
+    """O que espera uma pessoa: rascunhos a revisar e revisadas a publicar (o contador do menu)."""
+    c = contagens()
+    return c["rascunho"] + c["revisado"]
+
+
+VALIDADE_DA_LISTA_EM_SEGUNDOS = 20.0
+_lista: tuple[float, tuple[novidades.Novidade, ...]] | None = None
+
+
+def para_revisar() -> tuple[novidades.Novidade, ...]:
+    """Os rascunhos a revisar e as revisadas a publicar, a mais nova primeiro (entram, com a tag, na lista de novidades da administração).
+
+    Com cache curto: o sino pergunta a cada minuto, em cada aba aberta. Importa antes os pacotes da CI (pacote.py), para o aviso
+    chegar sem ninguém abrir a fila. Levanta `BancoIndisponivel` se o banco não responde."""
+    global _lista
+    agora = time.monotonic()
+    if _lista and agora - _lista[0] < VALIDADE_DA_LISTA_EM_SEGUNDOS:
+        return _lista[1]
+    pacote.importar_se_preciso()
+    achadas = novidades.ler_para_revisar()
+    _lista = (agora, achadas)
+    return achadas
+
+
+def esquecer_a_lista() -> None:
+    """Quem muda um estado chama isto, para o sino refletir na hora (os testes também)."""
+    global _lista
+    _lista = None
 
 
 def fila(status: str, mes: str = "", aplicacao: str = "", busca: str = "") -> list[Linha]:
@@ -258,7 +287,7 @@ def fila(status: str, mes: str = "", aplicacao: str = "", busca: str = "") -> li
     with banco.conectar() as c:
         linhas = c.execute(
             """select chave, titulo, status, tipo, aplicacao, pr_numero, pr_url,
-                      case when status = 'publicado' then coalesce(publicado_em, criado_em) else criado_em end as quando, checagem
+                      case when status = 'publicado' then coalesce(publicado_em, criado_em) else criado_em end as quando, checagem, origem
                from visor.novidades
                where status = %s
                  and (%s = '' or to_char((case when status = 'publicado' then coalesce(publicado_em, criado_em) else criado_em end) at time zone 'America/Sao_Paulo', 'YYYY-MM') = %s)
@@ -267,7 +296,7 @@ def fila(status: str, mes: str = "", aplicacao: str = "", busca: str = "") -> li
                order by quando desc, chave""",
             (status, mes, mes, aplicacao, aplicacao, busca, f"%{busca}%", f"%{busca}%", busca.strip()),
         ).fetchall()
-    return [Linha(l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], _verificacoes(l[8], l[2])) for l in linhas]  # noqa: E741
+    return [Linha(l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], _verificacoes(l[8], l[2]), l[9]) for l in linhas]  # noqa: E741
 
 
 def _sim(valor: Any) -> bool:

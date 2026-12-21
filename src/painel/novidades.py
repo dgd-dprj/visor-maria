@@ -66,6 +66,16 @@ class Novidade(NamedTuple):
         return TIPOS[self.tipo]
 
     @property
+    def a_revisar(self) -> bool:
+        """Rascunho ou revisada: ainda não saiu para a equipe."""
+        return self.status in ("rascunho", "revisado")
+
+    @property
+    def tag_da_revisao(self) -> str:
+        """A tag que a administração vê na lista: Revisar (rascunho) ou Publicar (revisada); vazia nas publicadas."""
+        return {"rascunho": "Revisar", "revisado": "Publicar"}.get(self.status, "")
+
+    @property
     def nome_da_aplicacao(self) -> str:
         """A aplicação de que a novidade fala: Maria, todas as aplicações ou o próprio Visor."""
         return self.aplicacao or VISOR
@@ -82,6 +92,7 @@ from visor.novidade_imagens i join visor.novidades n on n.id = i.novidade_id
 where {onde} order by i.papel, i.ordem"""
 
 _SQL = f"select {_COLUNAS} from visor.novidades n where n.status = 'publicado' order by n.publicado_em desc, n.chave"
+_SQL_PARA_REVISAR = f"select {_COLUNAS} from visor.novidades n where n.status in ('rascunho', 'revisado') order by n.criado_em desc, n.chave"
 _SQL_DA_CHAVE = f"select {_COLUNAS} from visor.novidades n where n.chave = %s"
 
 
@@ -115,6 +126,13 @@ def ler_do_banco() -> tuple[Novidade, ...]:
     with banco.conectar() as conexao:
         imagens = _imagens_por_chave(conexao, "n.status = 'publicado'")
         return tuple(_da_linha(linha, tuple(imagens.get(linha[1], ()))) for linha in conexao.execute(_SQL))
+
+
+def ler_para_revisar() -> tuple[Novidade, ...]:
+    """Os rascunhos a revisar e as revisadas a publicar (só a administração os vê), a mais nova primeiro."""
+    with banco.conectar() as conexao:
+        imagens = _imagens_por_chave(conexao, "n.status in ('rascunho', 'revisado')")
+        return tuple(_da_linha(linha, tuple(imagens.get(linha[1], ()))) for linha in conexao.execute(_SQL_PARA_REVISAR))
 
 
 def ler_uma(chave: str) -> Novidade | None:
