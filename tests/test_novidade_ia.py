@@ -472,3 +472,26 @@ def test_o_script_acha_as_telas_pelo_path_mesmo_com_constante() -> None:
 
     codigo = 'import dash\nPAGINA = "/x"\ndash.register_page(__name__, path=PAGINA)\ndash.register_page("m", path_template="/x/<c>")\ndash.register_page(__name__, path="/y")\n'
     assert gerar_novidade.enderecos_da_pagina(codigo) == ["/x", "/y"]
+
+
+def _gravar_com(adm: object, pr: int, tmp_path: Path) -> str:
+    conteudo = {**BOM, "titulo": f"Novidade da IA {pr}"} | ({} if adm is None else {"apenas_administracao": adm})
+    r = _gerar(_Cliente([json.dumps(conteudo)]))
+    id_, novo = gravar.gravar(r, pr_numero=pr, pr_url="", commit_sha="abc", antes=None, depois=b"d", pasta=tmp_path)
+    assert novo
+    novidades.esquecer()
+    return id_
+
+
+def test_a_ia_decide_se_a_novidade_e_so_da_administracao(tmp_path: Path) -> None:
+    ids = {adm: _gravar_com(adm, 9100 + i, tmp_path) for i, adm in enumerate((True, False, None))}
+    try:
+        for adm, esperado in ((True, "administracao"), (False, "todos"), (None, "todos")):  # sem resposta: para todos
+            with banco.conectar() as c:
+                assert c.execute("select publico from visor.novidades where id = %s::uuid", (ids[adm],)).fetchone() == (esperado,)
+        assert esquema.validar({**BOM, "apenas_administracao": "sim"}, TELAS)[1]
+    finally:
+        with banco.conectar() as c:
+            for id_ in ids.values():
+                c.execute("delete from visor.novidades where id = %s::uuid", (id_,))
+        novidades.esquecer()

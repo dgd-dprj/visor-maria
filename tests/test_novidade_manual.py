@@ -98,6 +98,10 @@ def test_o_print_vai_para_o_armazenamento_com_nome_uuid(criada: str, tmp_path: P
     assert next((tmp_path / "geradas").iterdir()).read_bytes() == PNG
 
 
+def _valores_da_pagina() -> tuple[Any, ...]:
+    return (*(v for k, v in CAMPOS.items() if k != "publico"), [])
+
+
 def _pagina() -> Any:
     return next(p for p in dash.page_registry.values() if p["path"] == "/novidades-para-revisar/nova")["layout"].__globals__
 
@@ -114,7 +118,7 @@ def test_quem_nao_e_administracao_nao_ve_o_formulario(monkeypatch: pytest.Monkey
     assert "Salvar como rascunho" in str(pagina["layout"]())
     monkeypatch.setitem(pagina, "quem_ve", lambda: QuemVe(False, "a@b", None))
     assert "Salvar como rascunho" not in str(pagina["layout"]())
-    aviso, destino = pagina["salvar"](1, None, None, [], *CAMPOS.values())
+    aviso, destino = pagina["salvar"](1, None, None, [], *_valores_da_pagina())
     assert "administração" in aviso and destino is dash.no_update
 
 
@@ -122,7 +126,7 @@ def test_salvar_pelo_formulario_abre_a_revisao_e_recusa_com_o_motivo(tmp_path: P
     pagina = _pagina()
     monkeypatch.setattr(armazenamento, "PASTA_LOCAL", tmp_path)
     monkeypatch.setattr(armazenamento, "do_ambiente", lambda pasta=None: armazenamento.Local(tmp_path))
-    valores = (
+    valores: tuple[Any, ...] = (
         CAMPOS["tipo"],
         CAMPOS["aplicacao"],
         CAMPOS["titulo"],
@@ -132,7 +136,7 @@ def test_salvar_pelo_formulario_abre_a_revisao_e_recusa_com_o_motivo(tmp_path: P
         CAMPOS["tela"],
         CAMPOS["rotulo_do_botao"],
         CAMPOS["legenda"],
-        CAMPOS["publico"],
+        [],  # o checkbox Apenas administração, desmarcado
     )
     contents = "data:image/png;base64," + base64.b64encode(PNG).decode()
     aviso, destino = pagina["salvar"](1, contents, None, [], *valores)
@@ -152,4 +156,4 @@ def test_salvar_pelo_formulario_abre_a_revisao_e_recusa_com_o_motivo(tmp_path: P
 def test_a_previa_aparece_conforme_se_escreve() -> None:
     pagina = _pagina()
     assert "aparece conforme" in str(pagina["desenhar_previa"](*([None] * 10)))
-    assert CAMPOS["titulo"] in str(pagina["desenhar_previa"](*CAMPOS.values()))
+    assert CAMPOS["titulo"] in str(pagina["desenhar_previa"](*_valores_da_pagina()))
