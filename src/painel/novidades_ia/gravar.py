@@ -1,5 +1,7 @@
 """Grava o rascunho no banco do Visor (issue #118): a novidade, as imagens e o evento "gerado".
 
+A IA decide se a novidade é "Apenas administração" (`apenas_administracao`); na dúvida nasce para todos. Quem revisa ajusta na revisão.
+
 Um PR gera no máximo um rascunho (`unique (aplicacao, pr_numero)`): rodar de novo para o mesmo PR não duplica.
 """
 
@@ -79,8 +81,8 @@ def gravar_guardadas(
             chave = f"{chave[:50]}-pr{pr_numero}"
         linha = conexao.execute(
             """insert into visor.novidades (chave, tipo, aplicacao, titulo, resumo, corpo, status, pr_numero, pr_url, issue_numero, commit_sha,
-                   modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem, entrada)
-               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb) returning id::text""",
+                   modelo, regiao, versao_prompt, tokens_entrada, tokens_saida, checagem, entrada, publico)
+               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s) returning id::text""",
             (
                 chave,
                 c["tipo"],
@@ -99,6 +101,7 @@ def gravar_guardadas(
                 rascunho.tokens_saida,
                 json.dumps(checagem),
                 json.dumps(entrada, ensure_ascii=False) if entrada else None,
+                "administracao" if c.get("apenas_administracao") is True else "todos",
             ),
         ).fetchone()
         assert linha
