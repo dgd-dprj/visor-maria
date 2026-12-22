@@ -9,6 +9,7 @@ por uma pessoa", marca como revisado, publica ou rejeita. Publicar só vale depo
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import dash
@@ -131,7 +132,7 @@ def painel_de_revisao(n: Novidade, aviso: str = "") -> list[Any]:
                 html.Span("REVISÃO", className="alr-rotulo"),
                 dcc.Checklist(
                     id=SO_ADM,
-                    options=[{"label": " Apenas administração (a equipe não vê esta novidade)", "value": "adm"}],
+                    options=[{"label": " Administração (a equipe não vê esta novidade)", "value": "adm"}],
                     value=["adm"] if n.so_administracao else [],
                     className="rev-confere",
                 ),
@@ -348,6 +349,7 @@ def layout(chave: str | None) -> html.Div:
     Output(PAINEL, "children"),
     Output(ANUNCIO, "children"),
     Output(EDITOR, "children"),
+    Output("notificacoes-versao", "data", allow_duplicate=True),  # o sino lê de novo: Publicar ou Revisar vira a novidade normal
     Input("rev-revisar", "n_clicks"),
     Input("rev-publicar", "n_clicks"),
     Input("rev-rejeitar", "n_clicks"),
@@ -366,7 +368,7 @@ def layout(chave: str | None) -> html.Div:
 )
 def agir(
     _r: Any, _p: Any, _x: Any, _s: Any, _o: Any, so_adm: Any, confere: Any, chave: Any, tipo: Any, app: Any, tela: Any, passos: Any, pedido: Any, *textos: Any
-) -> tuple[list[Any], list[Any], list[Any]]:
+) -> tuple[list[Any], list[Any], list[Any], float]:
     acao = dash.ctx.triggered_id
     if acao not in ("rev-revisar", "rev-publicar", "rev-rejeitar", SALVAR, OUTRA, SO_ADM) or not chave:
         raise PreventUpdate
@@ -402,4 +404,5 @@ def agir(
         painel_de_revisao(n, aviso if acao in ("rev-revisar", "rev-publicar", "rev-rejeitar", SO_ADM) else ""),
         anuncio(n),
         editor(n, aviso if acao in (SALVAR, OUTRA) else ""),
+        time.time(),
     )

@@ -112,7 +112,7 @@ def _formulario() -> html.Div:
             _campo("Legenda do antes e depois (opcional)", dcc.Textarea(id=LEGENDA, rows=2, className="rev-campo")),
             dcc.Checklist(
                 id=PUBLICO,
-                options=[{"label": " Apenas administração (a equipe não vê esta novidade)", "value": "adm"}],
+                options=[{"label": " Administração (a equipe não vê esta novidade)", "value": "adm"}],
                 value=[],
                 className="rev-confere",
             ),

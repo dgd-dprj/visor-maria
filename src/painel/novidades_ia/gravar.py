@@ -1,6 +1,6 @@
 """Grava o rascunho no banco do Visor (issue #118): a novidade, as imagens e o evento "gerado".
 
-A IA decide se a novidade é "Apenas administração" (`apenas_administracao`); na dúvida nasce para todos. Quem revisa ajusta na revisão.
+A IA decide se a novidade é "Administração" (`apenas_administracao`); na dúvida nasce para todos. Quem revisa ajusta na revisão.
 
 Um PR gera no máximo um rascunho (`unique (aplicacao, pr_numero)`): rodar de novo para o mesmo PR não duplica.
 """
