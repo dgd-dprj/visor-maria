@@ -11,6 +11,7 @@ from typing import Any, NamedTuple
 
 from painel import novidades
 from painel.dados import banco
+from painel.novidades import PUBLICOS
 from painel.novidades_ia import armazenamento, conteudo, esquema, gravar, revisao, varredura
 
 ASSINATURA_PNG = b"\x89PNG\r\n\x1a\n"
@@ -57,6 +58,8 @@ def conferir_print(dados: bytes) -> None:
 def conferir(campos: dict[str, Any], telas: tuple[str, ...]) -> dict[str, Any]:
     """O texto pronto para gravar, ou `Recusada` com todos os motivos."""
     texto, problemas = esquema.validar(montar_texto(campos), telas)
+    if campos.get("publico", "todos") not in PUBLICOS:
+        problemas.append("público fora de todos ou só administração")
     if not problemas:
         problemas = varredura.varrer(texto, ignorar=("tela",))
     if problemas:
@@ -89,9 +92,18 @@ def criar(
         if c.execute("select 1 from visor.novidades where chave = %s", (chave,)).fetchone():
             chave = f"{chave[:48]}-{c.execute('select substr(gen_random_uuid()::text, 1, 8)').fetchone()[0]}"  # type: ignore[index]
         linha = c.execute(
-            """insert into visor.novidades (chave, tipo, aplicacao, titulo, resumo, corpo, status, origem, checagem)
-               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', 'manual', %s::jsonb) returning id""",
-            (chave, texto["tipo"], texto["aplicacao"], texto["titulo"], texto["resumo"], json.dumps(corpo, ensure_ascii=False), json.dumps(checagem)),
+            """insert into visor.novidades (chave, tipo, aplicacao, titulo, resumo, corpo, status, origem, checagem, publico)
+               values (%s, %s, %s, %s, %s, %s::jsonb, 'rascunho', 'manual', %s::jsonb, %s) returning id""",
+            (
+                chave,
+                texto["tipo"],
+                texto["aplicacao"],
+                texto["titulo"],
+                texto["resumo"],
+                json.dumps(corpo, ensure_ascii=False),
+                json.dumps(checagem),
+                campos.get("publico", "todos"),
+            ),
         ).fetchone()
         assert linha
         for papel, onde in guardadas:

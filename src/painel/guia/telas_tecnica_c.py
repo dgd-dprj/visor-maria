@@ -1375,7 +1375,7 @@ NOVIDADES_PARA_REVISAR = Tela(
         ),
         Quadro(
             "+ Nova novidade",
-            "O botão do cabeçalho abre a tela de nova novidade, onde a administração escreve uma novidade à mão: tipo, aplicação, título, resumo, onde fica, de 2 a 5 passos, a tela do botão e, se quiser, os prints do antes e do depois. A prévia fica ao lado.",
+            "O botão do cabeçalho abre a tela de nova novidade, onde a administração escreve uma novidade à mão: tipo, aplicação, quem vê (todos ou só a administração), título, resumo, onde fica, de 2 a 5 passos, a tela do botão e, se quiser, os prints do antes e do depois. A prévia fica ao lado.",
             "Salvar cria um rascunho com origem Manual e abre a revisão. O texto passa pelas mesmas regras e pela mesma varredura de dado pessoal da IA; texto recusado não é salvo e a tela diz o motivo. Prints só com dados fictícios.",
             "As tabelas novidades (origem manual), novidade_versoes (versão 1, manual) e novidade_eventos (criado_manualmente).",
             "pages/nova_novidade.py; novidades_ia/manual.py (criar, conferir); migração 0005.",
