@@ -136,7 +136,7 @@ def test_salvar_pelo_formulario_abre_a_revisao_e_recusa_com_o_motivo(tmp_path: P
         CAMPOS["tela"],
         CAMPOS["rotulo_do_botao"],
         CAMPOS["legenda"],
-        [],  # o checkbox Apenas administração, desmarcado
+        [],  # o checkbox Administração, desmarcado
     )
     contents = "data:image/png;base64," + base64.b64encode(PNG).decode()
     aviso, destino = pagina["salvar"](1, contents, None, [], *valores)
