@@ -27,6 +27,7 @@ CAMPOS: dict[str, Any] = {
     "tela": "/notificacoes",
     "rotulo_do_botao": "Ver as novidades",
     "legenda": "",
+    "publico": "todos",
 }
 
 
@@ -131,6 +132,7 @@ def test_salvar_pelo_formulario_abre_a_revisao_e_recusa_com_o_motivo(tmp_path: P
         CAMPOS["tela"],
         CAMPOS["rotulo_do_botao"],
         CAMPOS["legenda"],
+        CAMPOS["publico"],
     )
     contents = "data:image/png;base64," + base64.b64encode(PNG).decode()
     aviso, destino = pagina["salvar"](1, contents, None, [], *valores)
@@ -149,5 +151,5 @@ def test_salvar_pelo_formulario_abre_a_revisao_e_recusa_com_o_motivo(tmp_path: P
 
 def test_a_previa_aparece_conforme_se_escreve() -> None:
     pagina = _pagina()
-    assert "aparece conforme" in str(pagina["desenhar_previa"](*([None] * 9)))
+    assert "aparece conforme" in str(pagina["desenhar_previa"](*([None] * 10)))
     assert CAMPOS["titulo"] in str(pagina["desenhar_previa"](*CAMPOS.values()))

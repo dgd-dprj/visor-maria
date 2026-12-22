@@ -26,6 +26,7 @@ from painel.dados import banco
 
 TIPOS = {"tela": "Tela nova", "botao": "Botão novo", "mudanca": "Mudança"}
 VISOR, MARIA, TODAS_AS_APLICACOES = "Visor", "Maria", "Todas as aplicações"
+PUBLICOS = {"todos": "Para todos", "administracao": "Apenas administração"}
 MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
 
 
@@ -60,6 +61,15 @@ class Novidade(NamedTuple):
     status: str = "publicado"
     corpo: dict[str, Any] = {}  # o conteúdo estruturado (capa, antes_depois, passos...); vazio nas antigas
     imagens: tuple[Imagem, ...] = ()
+    publico: str = "todos"  # uma chave de PUBLICOS: quem lê a novidade
+
+    @property
+    def so_administracao(self) -> bool:
+        return self.publico == "administracao"
+
+    @property
+    def nome_do_publico(self) -> str:
+        return PUBLICOS.get(self.publico, PUBLICOS["todos"])
 
     @property
     def nome_do_tipo(self) -> str:
@@ -86,7 +96,7 @@ class Novidade(NamedTuple):
 
 
 _COLUNAS = """n.id::text, n.chave, n.tipo, n.titulo, n.resumo, n.aplicacao, n.corpo,
-       (coalesce(n.publicado_em, n.criado_em) at time zone 'America/Sao_Paulo')::date, n.status"""
+       (coalesce(n.publicado_em, n.criado_em) at time zone 'America/Sao_Paulo')::date, n.status, n.publico"""
 _IMAGENS = """select n.chave, i.papel, i.ordem, coalesce(i.arquivo, ''), i.alt, coalesce(i.legenda, ''), coalesce(i.s3_chave, '')
 from visor.novidade_imagens i join visor.novidades n on n.id = i.novidade_id
 where {onde} order by i.papel, i.ordem"""
@@ -105,12 +115,12 @@ _falhou_em: float | None = None
 
 
 def _da_linha(linha: tuple[Any, ...], imagens: tuple[Imagem, ...]) -> Novidade:
-    id_, chave, tipo, titulo, resumo, aplicacao, corpo, quando, status = linha
+    id_, chave, tipo, titulo, resumo, aplicacao, corpo, quando, status, publico = linha
     passos = tuple(p["titulo"] for p in corpo.get("passos", []))
     capa = next((i for i in imagens if i.papel == "capa"), None)
     return Novidade(
         chave, quando, tipo, titulo, resumo, corpo.get("onde_fica", ""), passos, corpo.get("tela", "/"),
-        capa.arquivo if capa else "", capa.alt if capa else "", aplicacao, id_, status, corpo, imagens,
+        capa.arquivo if capa else "", capa.alt if capa else "", aplicacao, id_, status, corpo, imagens, publico,
     )  # fmt: skip
 
 

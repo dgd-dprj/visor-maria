@@ -21,7 +21,7 @@ from painel.componentes.anuncio import anuncio
 from painel.componentes.blocos import aria
 from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.dados.banco import BancoIndisponivel
-from painel.novidades import TIPOS, Novidade
+from painel.novidades import PUBLICOS, TIPOS, Novidade
 from painel.novidades_ia import conteudo, manual, revisao
 from painel.novidades_ia.esquema import APLICACOES, MAXIMO_DE_PASSOS, MINIMO_DE_PASSOS
 from painel.novidades_ia.tela_de_revisao import telas_do_visor
@@ -31,7 +31,9 @@ CAMINHO = "/novidades-para-revisar/nova"
 FILA = "/novidades-para-revisar"
 dash.register_page(__name__, path=CAMINHO, name=NOME, title="Nova novidade · Visor Maria", layout=lambda **_: layout())
 
-TIPO, APP, TITULO, RESUMO, ONDE, PASSOS, TELA, BOTAO, LEGENDA = (f"nova-{c}" for c in "tipo aplicacao titulo resumo onde passos tela botao legenda".split())
+TIPO, APP, TITULO, RESUMO, ONDE, PASSOS, TELA, BOTAO, LEGENDA, PUBLICO = (
+    f"nova-{c}" for c in "tipo aplicacao titulo resumo onde passos tela botao legenda publico".split()
+)
 DEPOIS, ANTES, FICTICIOS, SALVAR, AVISO, PREVIA, DESTINO = (
     "nova-depois",
     "nova-antes",
@@ -42,7 +44,7 @@ DEPOIS, ANTES, FICTICIOS, SALVAR, AVISO, PREVIA, DESTINO = (
     "nova-destino",
 )
 TELA_PADRAO = "/notificacoes"
-CAMPOS = (TIPO, APP, TITULO, RESUMO, ONDE, PASSOS, TELA, BOTAO, LEGENDA)
+CAMPOS = (TIPO, APP, TITULO, RESUMO, ONDE, PASSOS, TELA, BOTAO, LEGENDA, PUBLICO)
 
 
 def _campo(rotulo: str, controle: Any, dica: str = "") -> html.Label:
@@ -80,8 +82,9 @@ def _formulario() -> html.Div:
                 [
                     _campo("Tipo", _seletor(TIPO, "mudanca", [{"label": nome, "value": chave} for chave, nome in TIPOS.items()])),
                     _campo("Aplicação", _seletor(APP, "Visor", [{"label": a, "value": a} for a in APLICACOES])),
+                    _campo("Quem vê", _seletor(PUBLICO, "todos", [{"label": nome, "value": chave} for chave, nome in PUBLICOS.items()])),
                 ],
-                className="nova-par",
+                className="nova-par nova-trio",
             ),
             _campo("Título (até 60 caracteres)", dcc.Input(id=TITULO, type="text", maxLength=60, className="rev-campo", autoComplete="off")),
             _campo(
@@ -168,10 +171,10 @@ def layout() -> html.Div:
 
 
 def _campos(valores: tuple[Any, ...]) -> dict[str, Any]:
-    tipo, app, titulo, resumo, onde, passos, tela, botao, legenda = valores
+    tipo, app, titulo, resumo, onde, passos, tela, botao, legenda, publico = valores
     return {
         "tipo": tipo, "aplicacao": app, "titulo": titulo, "resumo": resumo, "onde_fica": onde,
-        "passos": passos, "tela": tela, "rotulo_do_botao": botao, "legenda": legenda,
+        "passos": passos, "tela": tela, "rotulo_do_botao": botao, "legenda": legenda, "publico": publico,
     }  # fmt: skip
 
 
@@ -185,7 +188,7 @@ def desenhar_previa(*valores: Any) -> Any:
     n = Novidade(
         chave="previa", quando=date.today(), tipo=str(texto["tipo"]) if texto["tipo"] in TIPOS else "mudanca", titulo=texto["titulo"], resumo=texto["resumo"],
         onde=texto["onde_fica"], passos=tuple(p["titulo"] for p in texto["passos"]), tela=str(texto["tela"] or ""), aplicacao=str(texto["aplicacao"] or "Visor"),
-        status="rascunho", corpo=corpo,
+        status="rascunho", corpo=corpo, publico=str(campos.get("publico") or "todos"),
     )  # fmt: skip
     return html.Div(anuncio(n), className="anu-previa")
 

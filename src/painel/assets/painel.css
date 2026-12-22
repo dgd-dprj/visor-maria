@@ -3982,7 +3982,7 @@ a.nov-proxima, a.nov-ir { text-decoration: none; }
 .rev-editor { gap: 12px; }
 .rev-rotulo-campo { display: grid; gap: 4px; font-size: 13px; }
 .rev-campo { width: 100%; padding: 8px 12px; border: 1px solid #c9d3cc; border-radius: 9px; background: #fff; font: inherit; font-size: 13px; resize: vertical; box-sizing: border-box; }
-.rev-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rev-trio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .rev-seletor { font-size: 13px; }
 .rev-dica { margin: 0; font-size: 12px; color: #5d6f63; align-self: center; }
 .rev-separador { margin-top: 10px; padding-top: 14px; border-top: 1px solid #e6e9e2; }
@@ -4021,3 +4021,6 @@ a.nova-cancelar { text-decoration: none; display: inline-flex; align-items: cent
 a.nov-nova { display: inline-flex; align-items: center; text-decoration: none; }
 .fil-origem { font-size: 0.85rem; font-weight: 600; color: #114e2f; }
 @media (max-width: 899px) { .nova-grade, .nova-par { grid-template-columns: 1fr; } .nova-previa { position: static; max-height: none; } }
+.nova-trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nov-tag-adm { display: inline-flex; align-items: center; min-height: 20px; padding: 0 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1; white-space: nowrap; background: #e8e3d0; color: #5a4a0a; box-shadow: inset 0 0 0 1px #c9bd86; }
+@media (max-width: 899px) { .nova-trio { grid-template-columns: 1fr; } }

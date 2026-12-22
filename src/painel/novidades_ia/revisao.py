@@ -125,6 +125,7 @@ def _aplicar(
     por: str,
     detalhe: dict[str, Any],
     gerado: gerador.Rascunho | None = None,
+    publico: str | None = None,
 ) -> int:
     """Grava o texto como a versão nova: o rascunho volta a precisar de revisão. Devolve o número da versão."""
     with banco.conectar() as conexao:
@@ -139,10 +140,11 @@ def _aplicar(
         try:
             conexao.execute(
                 """update visor.novidades set tipo = %s, aplicacao = %s, titulo = %s, resumo = %s, corpo = %s::jsonb, status = 'rascunho',
+                       publico = coalesce(%s, publico),
                        revisado_em = null, revisado_por = null, atualizado_em = now(),
                        checagem = checagem || '{"revisado_por_pessoa": false, "varredura_de_dado_pessoal": "ok", "texto": "ok"}'::jsonb
                    where id = %s""",
-                (c["tipo"], c["aplicacao"], c["titulo"], c["resumo"], json.dumps(corpo, ensure_ascii=False), id_),
+                (c["tipo"], c["aplicacao"], c["titulo"], c["resumo"], json.dumps(corpo, ensure_ascii=False), publico, id_),
             )
         except banco.ViolacaoDeUnicidade as erro:
             raise Recusado("já existe rascunho desta aplicação para este PR") from erro
@@ -170,18 +172,23 @@ def _aplicar(
     return numero
 
 
-def editar(chave: str, novo: dict[str, Any], por: str, telas: tuple[str, ...]) -> int:
+def editar(chave: str, novo: dict[str, Any], por: str, telas: tuple[str, ...], publico: str | None = None) -> int:
     """Grava o texto editado como versão nova. Confere o esquema e a varredura, como na geração: com problema, nada muda."""
     c, problemas = esquema.validar(novo, telas)
     if not problemas:
         problemas = varredura.varrer(c, ignorar=("tela",))
     if problemas:
         raise Recusado("; ".join(problemas))
+    if publico is not None and publico not in novidades.PUBLICOS:
+        raise Recusado("público fora de todos ou apenas administração")
     antigo = texto_atual(chave)
     mudou = sorted(k for k in c if c.get(k) != antigo.get(k))
+    atual = novidades.ler_uma(chave)
+    if publico is not None and atual is not None and atual.publico != publico:
+        mudou.append("publico")
     if not mudou:
         raise Recusado("nada mudou no texto")
-    return _aplicar(chave, c, "editada", "editado", por, {"campos": mudou})
+    return _aplicar(chave, c, "editada", "editado", por, {"campos": mudou}, publico=publico)
 
 
 def regerar(chave: str, instrucao: str, por: str, cliente: Any = None, pasta: Any = None) -> int:
