@@ -20,7 +20,7 @@ from painel.componentes.anuncio import anuncio
 from painel.componentes.blocos import aria
 from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.dados.banco import BancoIndisponivel
-from painel.novidades import PUBLICOS, TIPOS, Novidade
+from painel.novidades import TIPOS, Novidade
 from painel.novidades_ia import conteudo, revisao
 from painel.novidades_ia.esquema import APLICACOES
 
@@ -48,7 +48,8 @@ CAMPOS = (
     ("ed-onde", "Onde fica", "onde_fica", 0),
     ("ed-legenda", "Legenda do antes e depois", "legenda_antes_depois", 2),
 )
-ED_TIPO, ED_APP, ED_TELA, ED_PASSOS, ED_PEDIDO, ED_PUBLICO = "ed-tipo", "ed-aplicacao", "ed-tela", "ed-passos", "ed-pedido", "ed-publico"
+ED_TIPO, ED_APP, ED_TELA, ED_PASSOS, ED_PEDIDO = "ed-tipo", "ed-aplicacao", "ed-tela", "ed-passos", "ed-pedido"
+SO_ADM = "rev-apenas-adm"
 SALVAR, OUTRA = "rev-salvar", "rev-outra"
 
 
@@ -106,7 +107,6 @@ def painel_de_revisao(n: Novidade, aviso: str = "") -> list[Any]:
             [
                 html.Span("ORIGEM", className="alr-rotulo"),
                 _linha("Origem", "Manual (escrita por uma pessoa)") if origem["manual"] else None,
-                _linha("Quem vê", n.nome_do_publico),
                 *(
                     []
                     if origem["manual"]
@@ -129,6 +129,12 @@ def painel_de_revisao(n: Novidade, aviso: str = "") -> list[Any]:
         html.Div(
             [
                 html.Span("REVISÃO", className="alr-rotulo"),
+                dcc.Checklist(
+                    id=SO_ADM,
+                    options=[{"label": " Apenas administração (a equipe não vê esta novidade)", "value": "adm"}],
+                    value=["adm"] if n.so_administracao else [],
+                    className="rev-confere",
+                ),
                 dcc.Checklist(
                     id=CHECAGEM,
                     options=[{"label": " Li o texto e os prints: não há dado pessoal e está correto", "value": "ok"}],
@@ -242,10 +248,6 @@ def editor(n: Novidade, aviso: str = "") -> list[Any]:
                     className="rev-rotulo-campo",
                 ),
                 html.Label(
-                    [html.Span("Quem vê", className="rev-rotulo"), _seletor(ED_PUBLICO, n.publico, [{"label": v, "value": k} for k, v in PUBLICOS.items()])],
-                    className="rev-rotulo-campo",
-                ),
-                html.Label(
                     [
                         html.Span("Tela que o botão abre", className="rev-rotulo"),
                         _seletor(ED_TELA, atual.get("tela"), [{"label": c, "value": c} for c in telas]),
@@ -351,6 +353,7 @@ def layout(chave: str | None) -> html.Div:
     Input("rev-rejeitar", "n_clicks"),
     Input(SALVAR, "n_clicks"),
     Input(OUTRA, "n_clicks"),
+    Input(SO_ADM, "value"),
     State(CHECAGEM, "value"),
     State(CHAVE, "data"),
     State(ED_TIPO, "value"),
@@ -358,20 +361,22 @@ def layout(chave: str | None) -> html.Div:
     State(ED_TELA, "value"),
     State(ED_PASSOS, "value"),
     State(ED_PEDIDO, "value"),
-    State(ED_PUBLICO, "value"),
     *(State(id_, "value") for id_, _r, _c, _l in CAMPOS),
     prevent_initial_call=True,
 )
 def agir(
-    _r: Any, _p: Any, _x: Any, _s: Any, _o: Any, confere: Any, chave: Any, tipo: Any, app: Any, tela: Any, passos: Any, pedido: Any, publico: Any, *textos: Any
+    _r: Any, _p: Any, _x: Any, _s: Any, _o: Any, so_adm: Any, confere: Any, chave: Any, tipo: Any, app: Any, tela: Any, passos: Any, pedido: Any, *textos: Any
 ) -> tuple[list[Any], list[Any], list[Any]]:
     acao = dash.ctx.triggered_id
-    if acao not in ("rev-revisar", "rev-publicar", "rev-rejeitar", SALVAR, OUTRA) or not chave:
+    if acao not in ("rev-revisar", "rev-publicar", "rev-rejeitar", SALVAR, OUTRA, SO_ADM) or not chave:
         raise PreventUpdate
     por = revisao.quem_agiu(notificacoes.quem())
     aviso = ""
     try:
-        if acao == "rev-revisar":
+        if acao == SO_ADM:
+            revisao.mudar_publico(chave, "administracao" if "adm" in (so_adm or []) else "todos", por)
+            aviso = "Só a administração vê esta novidade." if so_adm else "A equipe também vê esta novidade, depois de publicada."
+        elif acao == "rev-revisar":
             if "ok" not in (confere or []):
                 aviso = "Marque que leu o texto e os prints antes de revisar."
             else:
@@ -383,7 +388,7 @@ def agir(
         elif acao == SALVAR:
             novo: dict[str, Any] = {"tipo": tipo, "aplicacao": app, "tela": tela, "passos": conteudo.passos_do_texto(str(passos or ""))}
             novo.update({c: str(v or "").strip() for (_i, _r, c, _l), v in zip(CAMPOS, textos, strict=True)})
-            aviso = f"Texto salvo como versão {revisao.editar(chave, novo, por, telas_do_visor(), str(publico or 'todos'))}. Revise de novo."
+            aviso = f"Texto salvo como versão {revisao.editar(chave, novo, por, telas_do_visor())}. Revise de novo."
         else:
             aviso = f"Pronto: versão {revisao.regerar(chave, str(pedido or ''), por)} da IA. Revise de novo."
     except (revisao.Recusado, BancoIndisponivel) as erro:
@@ -394,7 +399,7 @@ def agir(
     if n is None:
         raise PreventUpdate
     return (
-        painel_de_revisao(n, aviso if acao in ("rev-revisar", "rev-publicar", "rev-rejeitar") else ""),
+        painel_de_revisao(n, aviso if acao in ("rev-revisar", "rev-publicar", "rev-rejeitar", SO_ADM) else ""),
         anuncio(n),
         editor(n, aviso if acao in (SALVAR, OUTRA) else ""),
     )

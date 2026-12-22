@@ -65,16 +65,39 @@ def test_a_lista_marca_e_agrupa_por_publico(so_adm: str) -> None:
     assert tela["_tag_do_publico"](next(x for x in tela["_todas"]() if not x.so_administracao)) is None
 
 
-def test_editar_o_publico_na_revisao(tmp_path: Path) -> None:
+def test_mudar_o_publico_na_revisao(tmp_path: Path) -> None:
     chave = manual.criar({**CAMPOS, "publico": "todos"}, "p", TELAS, (), armazenamento.Local(tmp_path))
     try:
-        revisao.editar(chave, revisao.texto_atual(chave), "p", TELAS, "administracao")
+        revisao.mudar_publico(chave, "administracao", "p")
         n = novidades.ler_uma(chave)
-        assert n is not None and n.publico == "administracao"
-        with pytest.raises(revisao.Recusado, match="nada mudou"):
-            revisao.editar(chave, revisao.texto_atual(chave), "p", TELAS, "administracao")
+        assert n is not None and n.publico == "administracao" and n.status == "rascunho"  # não pede nova revisão
+        revisao.mudar_publico(chave, "administracao", "p")  # igual: nada acontece
+        assert [e.evento for e in revisao.eventos(chave)] == ["criado_manualmente", "editado"]
+        revisao.mudar_publico(chave, "todos", "p")
+        n = novidades.ler_uma(chave)
+        assert n is not None and n.publico == "todos"
         with pytest.raises(revisao.Recusado, match="público"):
-            revisao.editar(chave, revisao.texto_atual(chave), "p", TELAS, "x")
+            revisao.mudar_publico(chave, "x", "p")
+        with pytest.raises(revisao.Recusado, match="não encontrada"):
+            revisao.mudar_publico("nao-existe", "todos", "p")
+    finally:
+        with banco.conectar() as c:
+            c.execute("delete from visor.novidades where chave = %s", (chave,))
+        novidades.esquecer()
+
+
+def test_o_checkbox_da_revisao_marca_e_desmarca(tmp_path: Path) -> None:
+    from painel.novidades_ia import tela_de_revisao
+
+    chave = manual.criar({**CAMPOS, "publico": "todos"}, "p", TELAS, (), armazenamento.Local(tmp_path))
+    try:
+        n = novidades.ler_uma(chave)
+        assert n is not None
+        painel = str(tela_de_revisao.painel_de_revisao(n))
+        assert "Apenas administração (a equipe não vê esta novidade)" in painel and "value=['adm']" not in painel
+        revisao.mudar_publico(chave, "administracao", "p")
+        n = novidades.ler_uma(chave)
+        assert n is not None and "value=['adm']" in str(tela_de_revisao.painel_de_revisao(n))
     finally:
         with banco.conectar() as c:
             c.execute("delete from visor.novidades where chave = %s", (chave,))

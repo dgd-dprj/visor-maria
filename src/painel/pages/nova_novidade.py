@@ -21,7 +21,7 @@ from painel.componentes.anuncio import anuncio
 from painel.componentes.blocos import aria
 from painel.componentes.cabecalho import cabecalho_da_tela
 from painel.dados.banco import BancoIndisponivel
-from painel.novidades import PUBLICOS, TIPOS, Novidade
+from painel.novidades import TIPOS, Novidade
 from painel.novidades_ia import conteudo, manual, revisao
 from painel.novidades_ia.esquema import APLICACOES, MAXIMO_DE_PASSOS, MINIMO_DE_PASSOS
 from painel.novidades_ia.tela_de_revisao import telas_do_visor
@@ -82,9 +82,8 @@ def _formulario() -> html.Div:
                 [
                     _campo("Tipo", _seletor(TIPO, "mudanca", [{"label": nome, "value": chave} for chave, nome in TIPOS.items()])),
                     _campo("Aplicação", _seletor(APP, "Visor", [{"label": a, "value": a} for a in APLICACOES])),
-                    _campo("Quem vê", _seletor(PUBLICO, "todos", [{"label": nome, "value": chave} for chave, nome in PUBLICOS.items()])),
                 ],
-                className="nova-par nova-trio",
+                className="nova-par",
             ),
             _campo("Título (até 60 caracteres)", dcc.Input(id=TITULO, type="text", maxLength=60, className="rev-campo", autoComplete="off")),
             _campo(
@@ -111,6 +110,12 @@ def _formulario() -> html.Div:
             ),
             html.Div([_envio(DEPOIS, "Print do depois (PNG)"), _envio(ANTES, "Print do antes (PNG, opcional)")], className="nova-par"),
             _campo("Legenda do antes e depois (opcional)", dcc.Textarea(id=LEGENDA, rows=2, className="rev-campo")),
+            dcc.Checklist(
+                id=PUBLICO,
+                options=[{"label": " Apenas administração (a equipe não vê esta novidade)", "value": "adm"}],
+                value=[],
+                className="rev-confere",
+            ),
             dcc.Checklist(
                 id=FICTICIOS,
                 options=[{"label": " Os prints usam só dados fictícios, nunca de pessoa atendida", "value": "ok"}],
@@ -174,7 +179,7 @@ def _campos(valores: tuple[Any, ...]) -> dict[str, Any]:
     tipo, app, titulo, resumo, onde, passos, tela, botao, legenda, publico = valores
     return {
         "tipo": tipo, "aplicacao": app, "titulo": titulo, "resumo": resumo, "onde_fica": onde,
-        "passos": passos, "tela": tela, "rotulo_do_botao": botao, "legenda": legenda, "publico": publico,
+        "passos": passos, "tela": tela, "rotulo_do_botao": botao, "legenda": legenda, "publico": "administracao" if publico else "todos",
     }  # fmt: skip
 
 
