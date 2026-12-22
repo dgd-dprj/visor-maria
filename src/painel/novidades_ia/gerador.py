@@ -22,7 +22,7 @@ registro = logging.getLogger(__name__)
 
 REGIAO = "sa-east-1"
 MODELO = "global.anthropic.claude-sonnet-5-5"
-VERSAO_PROMPT = "v1"
+VERSAO_PROMPT = "v2"
 TENTATIVAS = 3
 
 PROMPT = """Você escreve o anúncio de uma novidade do Visor Maria, o painel da equipe da Defensoria Pública que acompanha a Maria, \
@@ -40,6 +40,8 @@ Regras:
 - Os passos (de 2 a 5) começam com verbo no imperativo e dizem o que clicar e o que a pessoa vai ver.
 - "tela" é o endereço da tela que o botão abre, um dos informados.
 - Sem print do "antes" (tela nova), deixe a legenda_antes_depois vazia.
+- "apenas_administracao" é true só quando a novidade serve a quem administra o sistema (telas de administração, custos, fila de revisão,
+  permissões, ajustes internos). Se a equipe toda usa ou percebe a mudança, ou se há dúvida, é false.
 """
 
 
