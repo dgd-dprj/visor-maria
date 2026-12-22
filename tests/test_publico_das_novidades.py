@@ -40,7 +40,7 @@ def so_adm(tmp_path: Path) -> Iterator[str]:
 
 def test_a_novidade_vem_para_todos_por_padrao_e_a_manual_guarda_o_publico(so_adm: str) -> None:
     n = novidades.ler_uma(so_adm)
-    assert n is not None and n.publico == "administracao" and n.so_administracao and n.nome_do_publico == "Só administração"
+    assert n is not None and n.publico == "administracao" and n.so_administracao and n.nome_do_publico == "Apenas administração"
     assert all(x.publico == "todos" for x in novidades.todas() if x.chave != so_adm)
 
 
@@ -60,8 +60,8 @@ def test_a_administracao_ve_e_a_equipe_nao(so_adm: str, monkeypatch: pytest.Monk
 def test_a_lista_marca_e_agrupa_por_publico(so_adm: str) -> None:
     tela = _notificacoes()
     n = next(x for x in tela["_todas"]() if x.chave == so_adm)
-    assert "Só administração" in str(tela["_tag_do_publico"](n))
-    assert tela["nome_do_grupo"](n, "publico") == "Só administração"
+    assert "Apenas administração" in str(tela["_tag_do_publico"](n))
+    assert tela["nome_do_grupo"](n, "publico") == "Apenas administração"
     assert tela["_tag_do_publico"](next(x for x in tela["_todas"]() if not x.so_administracao)) is None
 
 

@@ -180,7 +180,7 @@ def editar(chave: str, novo: dict[str, Any], por: str, telas: tuple[str, ...], p
     if problemas:
         raise Recusado("; ".join(problemas))
     if publico is not None and publico not in novidades.PUBLICOS:
-        raise Recusado("público fora de todos ou só administração")
+        raise Recusado("público fora de todos ou apenas administração")
     antigo = texto_atual(chave)
     mudou = sorted(k for k in c if c.get(k) != antigo.get(k))
     atual = novidades.ler_uma(chave)

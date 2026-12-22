@@ -59,7 +59,7 @@ def conferir(campos: dict[str, Any], telas: tuple[str, ...]) -> dict[str, Any]:
     """O texto pronto para gravar, ou `Recusada` com todos os motivos."""
     texto, problemas = esquema.validar(montar_texto(campos), telas)
     if campos.get("publico", "todos") not in PUBLICOS:
-        problemas.append("público fora de todos ou só administração")
+        problemas.append("público fora de todos ou apenas administração")
     if not problemas:
         problemas = varredura.varrer(texto, ignorar=("tela",))
     if problemas:

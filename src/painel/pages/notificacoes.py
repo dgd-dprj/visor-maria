@@ -108,7 +108,7 @@ def _todas(todas: Sequence[Novidade] | None = None) -> Sequence[Novidade]:
         if quem_ve().administracao:
             lidas = _com_os_a_revisar(lidas, revisao.para_revisar())
         else:
-            lidas = tuple(n for n in lidas if not n.so_administracao)  # a novidade só da administração não chega à equipe
+            lidas = tuple(n for n in lidas if not n.so_administracao)  # a novidade apenas da administração não chega à equipe
     except BancoIndisponivel:
         _banco_fora = True
         return ()
@@ -221,8 +221,8 @@ def _tag(n: Novidade) -> html.Span | None:
 
 
 def _tag_do_publico(n: Novidade) -> html.Span | None:
-    """ "Só administração" nas novidades que a equipe não vê (quem vê esta lista é a administração)."""
-    return html.Span("Só administração", className="nov-tag-adm", title="A equipe não vê esta novidade") if n.so_administracao else None
+    """ "Apenas administração" nas novidades que a equipe não vê (quem vê esta lista é a administração)."""
+    return html.Span("Apenas administração", className="nov-tag-adm", title="A equipe não vê esta novidade") if n.so_administracao else None
 
 
 # ── Como ver: o menu Exibir ──────────────────────────────────────────────────
