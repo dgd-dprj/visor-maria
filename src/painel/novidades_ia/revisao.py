@@ -87,7 +87,7 @@ def reabrir(chave: str, por: str) -> None:
 def mudar_publico(chave: str, publico: str, por: str) -> None:
     """Quem vê a novidade: todos ou apenas a administração. Vale em qualquer estado e não pede nova revisão; fica no histórico."""
     if publico not in novidades.PUBLICOS:
-        raise Recusado("público fora de todos ou apenas administração")
+        raise Recusado("público fora de todos ou administração")
     with banco.conectar() as c:
         linha = c.execute("select id, publico from visor.novidades where chave = %s for update", (chave,)).fetchone()
         if linha is None:

@@ -7,6 +7,7 @@ Abrir o PR. Cada ação grava um evento no histórico da novidade. O contador de
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from typing import Any
 
@@ -212,29 +213,33 @@ def layout() -> html.Div:
     Output(LISTA, "children"),
     Output(AVISO, "children"),
     Output("fila-aba-escolhida", "data"),
+    Output("notificacoes-versao", "data", allow_duplicate=True),  # publicar, rejeitar ou reabrir: o sino lê de novo
     Input({"tipo": ABA, "aba": ALL}, "n_clicks"),
     Input({"tipo": ACAO, "acao": ALL, "chave": ALL}, "n_clicks"),
     Input(MES, "value"),
     Input(APP, "value"),
     Input(BUSCA, "value"),
     State("fila-aba-escolhida", "data"),
+    prevent_initial_call="initial_duplicate",
 )
-def desenhar(_abas_cliques: Any, _acoes_cliques: Any, mes: Any, app: Any, busca: Any, aba_anterior: Any) -> tuple[Any, Any, str, str]:
+def desenhar(_abas_cliques: Any, _acoes_cliques: Any, mes: Any, app: Any, busca: Any, aba_anterior: Any) -> tuple[Any, Any, str, str, Any]:
     aba = aba_anterior if aba_anterior in revisao.STATUS else "rascunho"
     aviso = ""
+    agiu = False
     gatilho = dash.ctx.triggered_id
     ve = quem_ve()
     if not ve.administracao:
-        return [], [], "", aba
+        return [], [], "", aba, dash.no_update
     try:
         if isinstance(gatilho, dict) and gatilho.get("tipo") == ABA and dash.ctx.triggered[0]["value"]:
             aba = str(gatilho["aba"])
         elif isinstance(gatilho, dict) and gatilho.get("tipo") == ACAO and dash.ctx.triggered[0]["value"]:
             aviso = _agir(str(gatilho["acao"]), str(gatilho["chave"]), ve)
+            agiu = True
         linhas = revisao.fila(aba, str(mes or ""), str(app or ""), str(busca or "").strip())
-        return _abas(aba, revisao.contagens()), montar_lista(linhas, aba), aviso, aba
+        return _abas(aba, revisao.contagens()), montar_lista(linhas, aba), aviso, aba, time.time() if agiu else dash.no_update
     except BancoIndisponivel:
-        return [], html.P(AVISO_SEM_BANCO, className="texto-vazio", role="alert"), "", aba
+        return [], html.P(AVISO_SEM_BANCO, className="texto-vazio", role="alert"), "", aba, dash.no_update
 
 
 def _agir(acao: str, chave: str, ve: QuemVe) -> str:

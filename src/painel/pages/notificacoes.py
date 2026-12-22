@@ -221,8 +221,8 @@ def _tag(n: Novidade) -> html.Span | None:
 
 
 def _tag_do_publico(n: Novidade) -> html.Span | None:
-    """ "Apenas administração" nas novidades que a equipe não vê (quem vê esta lista é a administração)."""
-    return html.Span("Apenas administração", className="nov-tag-adm", title="A equipe não vê esta novidade") if n.so_administracao else None
+    """ "Administração" nas novidades que a equipe não vê (quem vê esta lista é a administração)."""
+    return html.Span("Administração", className="nov-tag-adm", title="A equipe não vê esta novidade") if n.so_administracao else None
 
 
 # ── Como ver: o menu Exibir ──────────────────────────────────────────────────
@@ -1498,7 +1498,7 @@ def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> li
                         [
                             html.Span(n.titulo, className="menu-sino-titulo"),
                             html.Span(
-                                [_tag(n), " " if n.a_revisar else "", _tag_do_publico(n), " " if n.so_administracao else "", f"{n.nome_do_tipo} · {_data(n)}"],
+                                [_tag(n), " " if n.a_revisar else "", f"{n.nome_do_tipo} · {_data(n)}"],
                                 className="menu-sino-quando",
                             ),
                         ],

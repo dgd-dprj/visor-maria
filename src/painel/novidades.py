@@ -26,7 +26,7 @@ from painel.dados import banco
 
 TIPOS = {"tela": "Tela nova", "botao": "Botão novo", "mudanca": "Mudança"}
 VISOR, MARIA, TODAS_AS_APLICACOES = "Visor", "Maria", "Todas as aplicações"
-PUBLICOS = {"todos": "Para todos", "administracao": "Apenas administração"}
+PUBLICOS = {"todos": "Para todos", "administracao": "Administração"}
 MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
 
 
