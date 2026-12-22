@@ -107,6 +107,8 @@ def _todas(todas: Sequence[Novidade] | None = None) -> Sequence[Novidade]:
         lidas = novidades.todas()
         if quem_ve().administracao:
             lidas = _com_os_a_revisar(lidas, revisao.para_revisar())
+        else:
+            lidas = tuple(n for n in lidas if not n.so_administracao)  # a novidade apenas da administração não chega à equipe
     except BancoIndisponivel:
         _banco_fora = True
         return ()
@@ -213,14 +215,21 @@ def _link_da_novidade(n: Novidade) -> str:
 
 def _tag(n: Novidade) -> html.Span | None:
     """A tag Revisar ou Publicar, só nas que esperam a administração."""
-    return html.Span(n.tag_da_revisao, className=f"nov-tag-revisar {n.status}", title="Espera a revisão da administração") if n.a_revisar else None
+    if n.a_revisar:
+        return html.Span(n.tag_da_revisao, className=f"nov-tag-revisar {n.status}", title="Espera a revisão da administração")
+    return None
+
+
+def _tag_do_publico(n: Novidade) -> html.Span | None:
+    """ "Apenas administração" nas novidades que a equipe não vê (quem vê esta lista é a administração)."""
+    return html.Span("Apenas administração", className="nov-tag-adm", title="A equipe não vê esta novidade") if n.so_administracao else None
 
 
 # ── Como ver: o menu Exibir ──────────────────────────────────────────────────
 
 PAINEIS = (("direita", "À direita"), ("embaixo", "Embaixo"), ("desligado", "Desligado"))
 DENSIDADES = (("confortavel", "Confortável (título, resumo e data)"), ("compacta", "Compacta (uma linha por novidade)"))
-AGRUPAMENTOS = (("data", "Data"), ("tipo", "Tipo"), ("aplicacao", "Aplicação"), ("nenhum", "Nenhum"))
+AGRUPAMENTOS = (("data", "Data"), ("tipo", "Tipo"), ("aplicacao", "Aplicação"), ("publico", "Quem vê"), ("nenhum", "Nenhum"))
 CAMPOS_DA_ORDEM = (("data", "Data"), ("titulo", "Título"), ("tipo", "Tipo"), ("aplicacao", "Aplicação"))
 ORDEM_PADRAO = {"data": "data-desc", "titulo": "titulo-asc", "tipo": "tipo-asc", "aplicacao": "aplicacao-asc"}  # o primeiro clique numa coluna
 ORDENS = ("data-desc", "data-asc", "titulo-asc", "titulo-desc", "tipo-asc", "tipo-desc", "aplicacao-asc", "aplicacao-desc")
@@ -508,6 +517,8 @@ def nome_do_grupo(n: Novidade, modo: str, agora: date | None = None) -> str:
         return n.nome_do_tipo
     if modo == "aplicacao":
         return n.nome_da_aplicacao
+    if modo == "publico":
+        return n.nome_do_publico
     if modo != "data":
         return ""
     dias = ((agora or hoje()) - n.quando).days
@@ -683,6 +694,7 @@ def _item(n: Novidade, aberta: bool, marcas: Marcas, ex: Exibir) -> Any:
                     [
                         _ponto(lida, ex),
                         _tag(n),
+                        _tag_do_publico(n),
                         html.Span(n.nome_do_tipo, className="alr-item-sit nov-tipo") if not compacta else None,
                         html.Span(n.nome_da_aplicacao, className="alr-item-sit nov-app " + CHIP_DO_ITEM.get(n.nome_da_aplicacao, "")) if not compacta else None,
                         html.Span("★", className="alr-item-salvo", title="Salva") if salva else None,
@@ -886,6 +898,7 @@ def _linha(n: Novidade, marcas: Marcas, ex: Exibir, aberta: bool = False, agora:
                             if ex.painel == "desligado" or n.a_revisar
                             else _botao(CLIQUE, "abrir", n.chave, n.titulo, "nvt-titulo", k="linha", **aria(pressed="true" if aberta else "false")),
                             _tag(n),
+                            _tag_do_publico(n),
                             html.Span("★", className="nvt-salva", title="Salva") if salva else None,
                         ],
                         className="nvt-titulo-linha",
@@ -1484,7 +1497,10 @@ def lista_do_sino(marcas: Marcas, todas: Sequence[Novidade] | None = None) -> li
                     html.Span(
                         [
                             html.Span(n.titulo, className="menu-sino-titulo"),
-                            html.Span([_tag(n), " " if n.a_revisar else "", f"{n.nome_do_tipo} · {_data(n)}"], className="menu-sino-quando"),
+                            html.Span(
+                                [_tag(n), " " if n.a_revisar else "", _tag_do_publico(n), " " if n.so_administracao else "", f"{n.nome_do_tipo} · {_data(n)}"],
+                                className="menu-sino-quando",
+                            ),
                         ],
                         className="menu-sino-texto",
                     ),
